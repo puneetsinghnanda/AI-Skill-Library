@@ -1,8 +1,8 @@
 @echo off
 rem tsl-hook.cmd <event>: Windows launcher for the truminds plugin hooks (SDD-05 s.5.2, s.5.4).
-rem Same contract as bin/tsl-hook (POSIX sh): find tsl, check its version equals the plugin version,
-rem pipe stdin to `tsl hook <event>`, and apply the SDD-05 s.5.4 failure rules (fail closed in a run for
-rem pre-tool and pre-mcp, fail open otherwise). The logic after the PowerShell marker line runs in Windows
+rem Same contract as bin/tsl-hook (POSIX sh): find tsl, pipe stdin to `tsl hook-run <event> --plugin-root
+rem <dir>` (tsl checks the versions itself), and when tsl is missing or dies apply the SDD-05 s.5.4 failure
+rem rules (fail closed in a run for pre-tool and pre-mcp, fail open otherwise). The logic after the PowerShell marker line runs in Windows
 rem PowerShell 5.1+, which every supported Windows build ships; cmd.exe has no usable timeout or JSON parser.
 rem Claude Code normally runs hook commands through Git Bash on Windows, which uses bin/tsl-hook; this file
 rem is the fallback when the command is resolved by cmd.exe.
@@ -60,6 +60,9 @@ function Find-Tsl {
 function Invoke-Bounded([string]$Exe, [string[]]$Arguments, [int]$Seconds) {
   $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -NoNewWindow -PassThru `
        -RedirectStandardInput $InFile -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+  # Read the handle now: without it Windows PowerShell's Process.ExitCode is $null after the wait,
+  # and an answer from tsl was taken for a crash.
+  $null = $p.Handle
   if (-not $p.WaitForExit($Seconds * 1000)) {
     try { $p.Kill() } catch { }
     return @{ Code = 124; TimedOut = $true }
@@ -94,7 +97,7 @@ function Test-RunActive {
 }
 
 # No published package: tsl and the plugin both come from the library clone.
-function Get-InstallHint([string]$V) { 'update tsl and the plugin from your AI-Skill-Library clone: git pull; uv tool install --python 3.12 --reinstall --no-cache ./tsl (TSL_ORG_FILE set, see docs/testing/team-setup-guide.md section 7a); claude plugin marketplace update truminds-skill-library; claude plugin update truminds@truminds-skill-library' }
+function Get-InstallHint([string]$V) { 'tsl is not available, so from a terminal outside Claude Code, in your AI-Skill-Library clone: git pull; uv tool install --python 3.12 --reinstall --no-cache --no-config ./tsl with TSL_ORG_FILE set to the absolute path of deploy/render/tsl-org.github.toml (docs/testing/team-setup-guide.md section 7a); then claude plugin marketplace update truminds-skill-library; claude plugin update truminds@truminds-skill-library' }
 
 function Out-Json($Obj) { [Console]::Out.WriteLine(($Obj | ConvertTo-Json -Compress -Depth 5)) }
 
@@ -130,18 +133,14 @@ $PV = Get-PluginVersion
 $Tsl = Find-Tsl
 if (-not $Tsl) { Exit-Fail 'missing' "tsl is not installed. Install tsl ${PV}: $(Get-InstallHint $PV)" }
 
-$r = Invoke-Bounded $Tsl @('--version') 5
-if ($r.TimedOut) { Exit-Fail 'timeout' 'tsl --version did not answer within 5 s' }
-if ($r.Code -ne 0) { Exit-Fail 'crash' "tsl --version exited with status $($r.Code)" }
-$TV = ''
-$m = [regex]::Match([IO.File]::ReadAllText($OutFile), '^tsl\s+([0-9A-Za-z.+-]+)', 'Multiline')
-if ($m.Success) { $TV = $m.Groups[1].Value }
-if (-not $TV) { Exit-Fail 'version' "tsl did not report a version. Install tsl ${PV}: $(Get-InstallHint $PV)" }
-if ($TV -ne $PV) { Exit-Fail 'version' "tsl $TV does not match plugin $PV (E-VER-01). Install tsl ${PV}: $(Get-InstallHint $PV)" }
-
-$r = Invoke-Bounded $Tsl @('hook', $HookEvent) $Budget
+# As bin/tsl-hook does: tsl itself does the version check (E-VER-01, with the update commands it
+# still allows in a run, SDD-05 s.5.4), the time budget and the fail rules, and exits 0 once it has
+# answered. Any other exit means tsl died or is older than this plugin (no hook-run), and the rules
+# above apply. A second of slack over the budget lets tsl's own watchdog answer first.
+# Start-Process joins its arguments without quoting them: quote the root, which may hold spaces.
+$r = Invoke-Bounded $Tsl @('hook-run', $HookEvent, '--plugin-root', ('"' + $PluginRoot + '"')) ($Budget + 1)
 if ($r.TimedOut) { Exit-Fail 'timeout' "tsl hook $HookEvent timed out after $Budget s" }
-if ($r.Code -ne 0) { Exit-Fail 'crash' "tsl hook $HookEvent exited with status $($r.Code)" }
+if ($r.Code -ne 0) { Exit-Fail 'crash' "tsl hook $HookEvent exited with status $($r.Code) (tsl crashed, failed to start, or is older than this plugin)" }
 [Console]::Error.Write([IO.File]::ReadAllText($ErrFile))
 [Console]::Out.Write([IO.File]::ReadAllText($OutFile))
 Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue

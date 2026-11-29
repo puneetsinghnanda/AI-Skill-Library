@@ -144,8 +144,12 @@ MARKETPLACE = "truminds-skill-library"
 def _absolute(p: str) -> bool:
     """An absolute path that bash and this hook resolve the same way. On Windows: C:/..., C:\\...
     or Git Bash's /c/...; never another /... (Git Bash maps it under its own root) or ~ (bash takes
-    $HOME, Python USERPROFILE). Elsewhere: /...."""
+    $HOME, Python USERPROFILE). Elsewhere: /.... No `.` or `..` part: bash's cd drops `..` from the
+    text (logical, -L) while realpath first follows a symlink, so `<dir>/link/..` would be checked
+    as one folder and entered as another."""
     p = p[1:-1] if p.startswith('"') else p
+    if any(part in (".", "..") for part in re.split(r"[/\\]", p)):
+        return False
     if os.name == "nt":
         return re.match(r"(?:[A-Za-z]:[/\\]|/[A-Za-z](?:/|$))", p) is not None
     return p.startswith("/")
@@ -194,6 +198,18 @@ def plugin_clone(root: str | None, env: Mapping[str, str] | None = None) -> str 
     up = os.path.realpath(os.path.join(root, os.pardir, os.pardir))
     if _is_clone(up) and _same(os.path.join(up, "plugins", "truminds"), os.path.realpath(root)):
         return up
+    src = _cached_source(root, env)
+    path = src.get("path") if src and src.get("source") == "directory" else None
+    if not isinstance(path, str) or not path:
+        return None
+    folder = os.path.realpath(path)
+    return folder if _is_clone(folder) else None
+
+
+def _cached_source(root: str, env: Mapping[str, str] | None) -> dict[str, object] | None:
+    """The marketplace source of an installed copy of this marketplace's truminds plugin
+    (~/.claude/plugins/cache/truminds-skill-library/truminds/<version>), from
+    known_marketplaces.json; None for any other root, or when the file can't be read."""
     parts = os.path.realpath(root).replace("\\", "/").split("/")
     # Only the truminds plugin of this marketplace: the hint names both in its update commands.
     if len(parts) < 5 or parts[-5:-1] != ["plugins", "cache", MARKETPLACE, "truminds"]:
@@ -205,11 +221,16 @@ def plugin_clone(root: str | None, env: Mapping[str, str] | None = None) -> str 
             src = json.load(fh)[MARKETPLACE]["source"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    path = src.get("path") if isinstance(src, dict) and src.get("source") == "directory" else None
-    if not isinstance(path, str) or not path:
-        return None
-    folder = os.path.realpath(path)
-    return folder if _is_clone(folder) else None
+    return src if isinstance(src, dict) else None
+
+
+def plugin_from_github(root: str | None, env: Mapping[str, str] | None = None) -> bool:
+    """True only when known_marketplaces.json positively shows this plugin's marketplace comes
+    from GitHub: then `claude plugin ... update` copies nothing the run's agent could have
+    written. Any doubt (unreadable file, a --plugin-dir root, a folder that no longer looks like
+    a clone) is False."""
+    src = _cached_source(root, env) if root else None
+    return src is not None and src.get("source") == "github"
 
 
 def _run_folders(data: Mapping[str, object], home: str) -> list[str] | None:
@@ -264,24 +285,26 @@ def _clone_trusted(data: Mapping[str, object], clone: str, home: str) -> bool:
     return folders is not None and not any(_inside(f, clone) or _inside(clone, f) for f in folders)
 
 
-def update_hint(clone: str | None) -> str:
-    """How to end the mismatch: the commands update_command_allowed lets through in a run."""
+def update_hint(clone: str | None, github: bool = False) -> str:
+    """How to end the mismatch: exactly the commands update_command_allowed lets through in a run
+    (the clone's path goes through the same checks), or where a terminal is needed instead."""
     head = (
         "While a run is open, only the update commands run until the versions match, each as its "
         "own command with the Bash tool. "
     )
-    anywhere = (
+    plugin = (
         "claude plugin marketplace update truminds-skill-library; claude plugin update "
-        "truminds@truminds-skill-library; then /reload-plugins or restart Claude Code. "
-        "See docs/testing/team-setup-guide.md section 7a."
+        "truminds@truminds-skill-library"
     )
+    done = "then /reload-plugins or restart Claude Code. See docs/testing/team-setup-guide.md §7a."
+    anywhere = f"{plugin}; {done}"
     c = clone.replace(os.sep, "/") if clone else None
-    if c is None or not re.fullmatch(_QUOTED, f'"{c}"'):
+    if c is None or not (re.fullmatch(_QUOTED, f'"{c}"') and _absolute(f'"{c}"')):
+        from_here = f"from here: {anywhere}" if github else f"there too: {plugin}; {done}"
         return head + (
             "tsl cannot be updated from here (your plugin does not come from an AI-Skill-Library "
-            "clone on this machine, or its path has characters this check refuses), so update tsl "
-            "from a terminal outside Claude Code (in your clone: git pull, then the uv tool "
-            f"install line of section 5); from here: {anywhere}"
+            "clone this check can use), so update tsl from a terminal outside Claude Code (in "
+            f"your clone: git pull, then the uv tool install line of section 5); {from_here}"
         )
     return head + (
         f'In the clone, each as one command: cd "{c}" && git pull (on the branch you update '
@@ -290,8 +313,11 @@ def update_hint(clone: str | None) -> str:
     )
 
 
-def update_command_allowed(data: Mapping[str, object], clone: str | None, home: str) -> bool:
-    """True when this pre-tool call is one of the update commands above, run where it may run."""
+def update_command_allowed(
+    data: Mapping[str, object], clone: str | None, home: str, github: bool = False
+) -> bool:
+    """True when this pre-tool call is one of the update commands above, run where it may run.
+    `github`: plugin_from_github() for this plugin (only checked when there is no clone)."""
     if data.get("tool_name") != "Bash":
         return False
     ti = data.get("tool_input")
@@ -309,8 +335,9 @@ def update_command_allowed(data: Mapping[str, object], clone: str | None, home: 
         return True
     if any(p.fullmatch(command) for p in _PLUGIN_UPDATE):
         # From a clone they copy its plugins/truminds (hooks included) into the plugin cache:
-        # the same trust as git pull and the reinstall. From GitHub (no clone) they don't.
-        return clone is None or _clone_trusted(data, clone, home)
+        # the same trust as git pull and the reinstall. Without a clone, only a marketplace that
+        # positively comes from GitHub: no clone may just mean a damaged or unreadable one.
+        return _clone_trusted(data, clone, home) if clone is not None else github
     if where is None or clone is None or not _same(where, clone):
         return False
     if not _clone_trusted(data, clone, home):
@@ -462,9 +489,11 @@ def guarded(
             # answer. Only then take the gate and answer.
             data = parse()
             try:
-                clone = plugin_clone(resolve_plugin_root(env, plugin_root), env)
-                allowed = event == "pre-tool" and update_command_allowed(data, clone, home)
-                hint = update_hint(clone)
+                root = resolve_plugin_root(env, plugin_root)
+                clone = plugin_clone(root, env)
+                github = clone is None and plugin_from_github(root, env)
+                allowed = event == "pre-tool" and update_command_allowed(data, clone, home, github)
+                hint = update_hint(clone, github)
             except Exception:
                 allowed, hint = False, update_hint(None)
             timer.cancel()

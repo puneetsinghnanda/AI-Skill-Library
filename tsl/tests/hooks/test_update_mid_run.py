@@ -246,7 +246,7 @@ def test_a_plugin_not_from_a_clone_gets_no_folder_command(
     out = run_hook(f"{cd(real)} git pull", companion, home, root, CLAUDE_CONFIG_DIR=str(conf))
     assert "terminal outside Claude Code" in denied(out)
     update = "claude plugin update truminds@truminds-skill-library"
-    assert run_hook(update, companion, home, root) == ""
+    denied(run_hook(update, companion, home, root, CLAUDE_CONFIG_DIR=str(conf)))
 
 
 def test_a_plugin_installed_from_a_folder_marketplace_finds_its_clone(
@@ -391,3 +391,60 @@ def test_only_this_marketplaces_truminds_plugin_in_the_cache(tmp_path: Path) -> 
     assert (
         entry.plugin_clone(str(cache / "truminds-skill-library" / "other" / "9.9.9"), env) is None
     )
+
+
+def test_dot_dot_in_a_cd_path_is_refused(companion: Path, home: Path, tmp_path: Path) -> None:
+    """bash's cd drops `..` from the text while realpath follows a symlink first: with
+    <companion>/sym -> <clone>/plugins, `cd <companion>/sym/..` is checked as the clone and
+    entered as the companion. Any . or .. part is refused."""
+    root = make_plugin(tmp_path)
+    clone = root.parent.parent.resolve().as_posix()
+    for command in (
+        f'cd "{companion.resolve().as_posix()}/sym/.." && {INSTALL}',
+        f'cd "{clone}/plugins/.." && git pull',
+        f'cd "{clone}/." && git pull',
+    ):
+        denied(run_hook(command, companion, home, root))
+
+
+def install_copy(tmp_path: Path, source: dict[str, str]) -> tuple[Path, dict[str, str]]:
+    """An installed copy of the plugin in the cache, with this marketplace source."""
+    conf = tmp_path / "claude"
+    root = conf / "plugins" / "cache" / "truminds-skill-library" / "truminds" / "9.9.9"
+    (root / ".claude-plugin").mkdir(parents=True)
+    (root / ".claude-plugin" / "plugin.json").write_text('{"version": "9.9.9"}', encoding="utf-8")
+    (conf / "plugins" / "known_marketplaces.json").write_text(
+        json.dumps({"truminds-skill-library": {"source": source}}), encoding="utf-8"
+    )
+    return root, {"CLAUDE_CONFIG_DIR": str(conf)}
+
+
+def test_plugin_updates_without_a_clone_need_proof_of_github(
+    companion: Path, home: Path, tmp_path: Path
+) -> None:
+    update = "claude plugin marketplace update truminds-skill-library"
+    root, env = install_copy(tmp_path / "gh", {"source": "github", "repo": "org/AI-Skill-Library"})
+    assert entry.plugin_from_github(str(root), env)
+    assert run_hook(update, companion, home, root, **env) == ""
+    reason = denied(run_hook("git pull", companion, home, root, **env))
+    assert "terminal outside Claude Code" in reason and "from here: claude plugin" in reason
+    # A folder marketplace whose clone no longer looks like one (the agent could have broken it):
+    # no clone, no proof of GitHub, so refused.
+    broken = make_plugin(tmp_path / "broken").parent.parent
+    (broken / "tsl" / "pyproject.toml").unlink()
+    root, env = install_copy(tmp_path / "dir", {"source": "directory", "path": str(broken)})
+    assert entry.plugin_clone(str(root), env) is None and not entry.plugin_from_github(
+        str(root), env
+    )
+    denied(run_hook(update, companion, home, root, **env))
+    # known_marketplaces.json unreadable: refused.
+    (tmp_path / "dir" / "claude" / "plugins" / "known_marketplaces.json").write_text(
+        "{", encoding="utf-8"
+    )
+    denied(run_hook(update, companion, home, root, **env))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a UNC path is not absolute here on Windows only")
+def test_the_hint_never_offers_a_path_the_check_refuses(tmp_path: Path) -> None:
+    hint = entry.update_hint("//server/share/AI-Skill-Library")
+    assert "terminal outside Claude Code" in hint and "cd " not in hint
