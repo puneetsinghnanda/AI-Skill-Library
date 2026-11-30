@@ -26,6 +26,10 @@ from app.timeutil import iso, utcnow
 
 router = APIRouter(tags=["read"])
 RUN_ID = r"^run_[0-9A-HJKMNP-TV-Z]{26}$"
+# A PR's CI status (`pr` aliases pull_requests) at its current head: insights_pr_ci_result()
+# (migration 0008) combines the harness verification with the product repo's own CI runs.
+# Bind :ci_pending_hours to Settings.ci_pending_max_hours.
+CI_RESULT_SQL = "insights_pr_ci_result(pr.repo_id, pr.head_sha, :ci_pending_hours)"
 STATUS_FILTERS = {
     "open": "r.status <> 'COMPLETED'",
     "RUNNING": "r.status = 'RUNNING'",
@@ -234,6 +238,71 @@ def list_runs(
     return envelope({"items": items}, meta={"scope": scope_meta(sc)}, page=pg)
 
 
+def attempt_metrics(a: Any) -> dict[str, Any] | None:
+    """One attempt's run metrics from `step.decided` (D1); None when tsl sent none."""
+    if a.metrics_source is None:
+        return None
+    tokens = None
+    if a.calls is not None:  # counts were stored (a transcript was read)
+        tokens = {
+            "input": a.tokens_in,
+            "output": a.tokens_out,
+            "cache_read": a.cache_read,
+            "cache_write": a.cache_write,
+            "calls": a.calls,
+            "subagent_calls": a.subagent_calls,
+        }
+    return {
+        "source": a.metrics_source,
+        "wait_s": a.wait_s,
+        "models": list(a.models or []),
+        "tokens": tokens,
+    }
+
+
+def step_metrics(attempts: Sequence[Any]) -> dict[str, Any] | None:
+    """Totals over the run's decided attempts (D1): attempts, retries, AI time, wait, tokens.
+
+    Steps only: model calls the run loop makes between attempts are not in any step.decided.
+    None when no attempt carries metrics (a run on an older tsl).
+    """
+    decided = [a for a in attempts if a.decided_at is not None]
+    measured = [a for a in decided if a.metrics_source is not None]
+    if not measured:
+        return None
+
+    def retry(a: Any) -> bool:
+        """A retry after failed checks, review or verifier, as insights counts retries; re-runs
+        after an answer, a gate decision or a stale input are not. Older events have no cause."""
+        cause = str(a.attempt_cause or "")
+        return cause.startswith("retry_") if cause else int(a.attempt) > 1
+
+    counted = [a for a in measured if a.calls is not None]  # token counts stored
+
+    def total(field: str, rows: Sequence[Any]) -> int:
+        return sum(int(getattr(a, field) or 0) for a in rows)
+
+    return {
+        "attempts": len(decided),
+        "retries": sum(1 for a in decided if retry(a)),
+        "measured_attempts": len(measured),
+        "token_attempts": len(counted),
+        "ai_ms": total("duration_ms", measured),
+        "wait_s": total("wait_s", measured),
+        # No transcript means unknown, not zero: null when no attempt has token counts.
+        "calls": total("calls", counted) if counted else None,
+        "subagent_calls": total("subagent_calls", counted) if counted else None,
+        "tokens": {
+            "input": total("tokens_in", counted),
+            "output": total("tokens_out", counted),
+            "cache_read": total("cache_read", counted),
+            "cache_write": total("cache_write", counted),
+        }
+        if counted
+        else None,
+    }
+
+
 @router.get("/v1/runs", summary="E21 runs in scope (class B)")
 def runs(
     request: Request,
@@ -333,17 +402,13 @@ def run_detail(
         prs = conn.execute(
             text(
                 "SELECT pr.number, pr.state, pr.draft, pr.head_sha, sr.name AS repo, "
-                "sr.github_full_name, "
-                "(SELECT c.result FROM ci_checks c WHERE c.repo_id = pr.repo_id AND c.head_sha = "
-                ""
-                "pr.head_sha "
-                " ORDER BY (c.source = 'event') DESC, c.checked_at DESC LIMIT 1) AS ci_result "
+                f"sr.github_full_name, {CI_RESULT_SQL} AS ci_result "
                 "FROM pull_requests pr JOIN system_repos sr ON sr.id = pr.repo_id WHERE "
                 "pr.run_id = "
                 ""
                 ":id ORDER BY pr.number"
             ),
-            {"id": run_id},
+            {"id": run_id, "ci_pending_hours": s.ci_pending_max_hours},
         ).all()
         usage = conn.execute(
             text("SELECT * FROM run_usage WHERE run_id = :id"), {"id": run_id}
@@ -387,6 +452,7 @@ def run_detail(
             "started_at": iso(a.started_at),
             "decided_at": iso(a.decided_at),
             "duration_ms": a.duration_ms,
+            "metrics": attempt_metrics(a),
             "record": rec,
         }
 
@@ -479,6 +545,7 @@ def run_detail(
             }
             for x in prs
         ],
+        "step_metrics": step_metrics(attempts),
         "usage": None
         if usage is None
         else {

@@ -15,6 +15,10 @@ import typer
 from tsl.core.envelope import human, make
 from tsl.core.errors import CATALOGUE, TslError, render
 
+# Set by CI runners: GitHub Actions, GitLab, CircleCI, Travis (CI); Jenkins; Azure Pipelines;
+# Buildkite; TeamCity.
+CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "JENKINS_URL", "TF_BUILD", "BUILDKITE", "TEAMCITY_VERSION")
+
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
@@ -24,6 +28,7 @@ app = typer.Typer(
 keys_app = typer.Typer(no_args_is_help=True, help="Signing keys (SDD-07 §5.5).")
 state_app = typer.Typer(no_args_is_help=True, help="Run state (SDD-02).")
 review_app = typer.Typer(no_args_is_help=True, help="Reviewer package and record (SDD-03 §7).")
+step_app = typer.Typer(no_args_is_help=True, help="A step run in a forked subagent (B1).")
 context_app = typer.Typer(no_args_is_help=True, help="Context pack (SDD-06).")
 eval_app = typer.Typer(no_args_is_help=True, help="Skill evals (SDD-01 §10).")
 improve_app = typer.Typer(no_args_is_help=True, help="Improvement loop (SDD-11).")
@@ -34,6 +39,7 @@ for name, sub in (
     ("keys", keys_app),
     ("state", state_app),
     ("review", review_app),
+    ("step", step_app),
     ("context", context_app),
     ("eval", eval_app),
     ("improve", improve_app),
@@ -493,6 +499,22 @@ def review_prepare(artifact: str) -> int:
         sys.stdout.write(data["package"] + "\n")
         return 0
     return emit_ok("Review package ready", data)
+
+
+@step_app.command("brief")
+@command
+def step_brief(
+    artifact: str,
+    context: Annotated[str, typer.Option("--context", help="artifacts or full")] = "artifacts",
+) -> int:
+    """Build the brief for a step run in a forked subagent: skill text, inputs, context."""
+    from tsl.harness.brief import build
+
+    data = build(rt(), comp(), artifact, context)
+    if not OPTS.json:
+        sys.stdout.write(data["brief"])
+        return 0
+    return emit_ok("Step brief ready", data)
 
 
 @review_app.command("record")
@@ -1027,13 +1049,27 @@ def companion_check(
     base: Annotated[str | None, typer.Option("--base", help="Check commits after this")] = None,
     event: Annotated[str | None, typer.Option("--event", help="push | pull_request")] = None,
     deny_hashes: Annotated[Path | None, typer.Option("--deny-hashes")] = None,
+    show_allow_hashes: Annotated[
+        bool,
+        typer.Option(
+            "--show-allow-hashes",
+            help="Local only: print the tsl.yaml h4_allow sha256 of each entropy finding",
+        ),
+    ] = False,
 ) -> int:
     """Companion CI: schemas, path ownership, append-only records, content, size."""
     from tsl.services.companion import check, first_error
 
     if event not in (None, "push", "pull_request"):
         raise TslError("E-USE-01", detail="--event is push or pull_request", cmd="companion check")
-    data = check(rt(), comp(), base, event, deny_hashes)
+    if show_allow_hashes and any(
+        os.environ.get(v, "").lower() not in ("", "0", "false") for v in CI_ENV_VARS
+    ):
+        # The hashes would land in a CI log anyone with the repo can read.
+        raise TslError(
+            "E-USE-01", detail="--show-allow-hashes is local only, not in CI", cmd="companion check"
+        )
+    data = check(rt(), comp(), base, event, deny_hashes, show_allow_hashes)
     if data["codes"]:
         raise first_error(data)
     return emit_ok(f"Companion check passed ({data['files_checked']} files)", data)
