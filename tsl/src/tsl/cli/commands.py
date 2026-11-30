@@ -15,6 +15,10 @@ import typer
 from tsl.core.envelope import human, make
 from tsl.core.errors import CATALOGUE, TslError, render
 
+# Set by CI runners: GitHub Actions, GitLab, CircleCI, Travis (CI); Jenkins; Azure Pipelines;
+# Buildkite; TeamCity.
+CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "JENKINS_URL", "TF_BUILD", "BUILDKITE", "TEAMCITY_VERSION")
+
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
@@ -24,6 +28,7 @@ app = typer.Typer(
 keys_app = typer.Typer(no_args_is_help=True, help="Signing keys (SDD-07 §5.5).")
 state_app = typer.Typer(no_args_is_help=True, help="Run state (SDD-02).")
 review_app = typer.Typer(no_args_is_help=True, help="Reviewer package and record (SDD-03 §7).")
+step_app = typer.Typer(no_args_is_help=True, help="A step run in a forked subagent (B1).")
 context_app = typer.Typer(no_args_is_help=True, help="Context pack (SDD-06).")
 eval_app = typer.Typer(no_args_is_help=True, help="Skill evals (SDD-01 §10).")
 improve_app = typer.Typer(no_args_is_help=True, help="Improvement loop (SDD-11).")
@@ -34,6 +39,7 @@ for name, sub in (
     ("keys", keys_app),
     ("state", state_app),
     ("review", review_app),
+    ("step", step_app),
     ("context", context_app),
     ("eval", eval_app),
     ("improve", improve_app),
@@ -80,10 +86,11 @@ def root(
     OPTS.color = not no_color and not os.environ.get("NO_COLOR") and sys.stderr.isatty()
 
 
-def _print(env_json: str, text: str) -> None:
+def _print(env_json: str, text: str, human_text: bool = True) -> None:
     if OPTS.json:
         sys.stdout.write(env_json + "\n")
-        sys.stderr.write(text + "\n")
+        if human_text:
+            sys.stderr.write(text + "\n")
     else:
         sys.stdout.write(text + "\n")
 
@@ -102,10 +109,11 @@ def emit_ok(
     data: dict[str, Any],
     warnings: list[dict[str, str]] | None = None,
     next_: str | None = None,
+    human_text: bool = True,
 ) -> int:
     env = make("OK", 0, message, next_, data, warnings)
     _flush_stderr()
-    _print(env.to_json(), human(env, OPTS.color))
+    _print(env.to_json(), human(env, OPTS.color), human_text)
     return 0
 
 
@@ -493,6 +501,22 @@ def review_prepare(artifact: str) -> int:
     return emit_ok("Review package ready", data)
 
 
+@step_app.command("brief")
+@command
+def step_brief(
+    artifact: str,
+    context: Annotated[str, typer.Option("--context", help="artifacts or full")] = "artifacts",
+) -> int:
+    """Build the brief for a step run in a forked subagent: skill text, inputs, context."""
+    from tsl.harness.brief import build
+
+    data = build(rt(), comp(), artifact, context)
+    if not OPTS.json:
+        sys.stdout.write(data["brief"])
+        return 0
+    return emit_ok("Step brief ready", data)
+
+
 @review_app.command("record")
 @command
 def review_record(
@@ -522,11 +546,14 @@ def state_start(
         str | None,
         typer.Option("--ticket-file", help="Ticket text (Markdown) to snapshot as ticket.md"),
     ] = None,
+    loop: Annotated[
+        str | None, typer.Option("--loop", help="code|model: who runs the loop for this run")
+    ] = None,
 ) -> int:
     """Start a run: take the lock, write state.json, the workflow snapshot and ticket.md."""
     from tsl.state.service import start
 
-    data, warnings = start(rt(), comp(), workflow, ticket, system, pod, ticket_file or None)
+    data, warnings = start(rt(), comp(), workflow, ticket, system, pod, ticket_file or None, loop)
     return emit_ok(f"Run {data['run_id']} started", data, warnings, f"tsl next {data['run_id']}")
 
 
@@ -553,11 +580,37 @@ def state_show(
     session: Annotated[
         str | None, typer.Option("--session", help="Claude session id (default: TSL_SESSION_ID)")
     ] = None,
+    metrics: Annotated[
+        bool,
+        typer.Option("--metrics", help="One run's tokens, retries, AI time and wait per attempt"),
+    ] = False,
 ) -> int:
     """Show runs in this companion repo.
 
     --progress shows one run for the Mods progress panel: the given run, else the run bound to
-    this Claude session, else none. Read only and local (no network, no lock)."""
+    this Claude session, else none. Read only and local (no network, no lock).
+
+    --metrics shows one run's metrics per attempt and in total (D1): tokens from this laptop's
+    Claude Code transcripts, retries, AI time and the engineer's wait. Read only and local."""
+    if metrics:
+        from tsl.core.errors import TslError
+        from tsl.state import metrics as run_metrics
+        from tsl.state.store import read_state_raw
+
+        if not run_id:
+            raise TslError("E-USE-01", detail="--metrics needs a run id", cmd="state show")
+        r, c = rt(), comp()
+        st = read_state_raw(c, run_id)
+        if st is None:
+            raise TslError("E-RUN-04", run_id=run_id)
+        rep = run_metrics.report(r.home, c, run_id, st, env=r.env)
+        if not OPTS.json:  # a table: longer than an envelope message
+            sys.stdout.write(run_metrics.render(rep) + "\n")
+            return 0
+        t = rep["total"]
+        return emit_ok(
+            f"{rep['ticket']}: {t['attempts']} attempts, {t['retries']} retries", {"metrics": rep}
+        )
     if progress:
         from tsl.state.progress import progress as prog
 
@@ -612,11 +665,27 @@ def state_repin(run_id: str) -> int:
 
 @app.command("next")
 @command
-def next_(run_id: str) -> int:
-    """Name the single next action of a run."""
-    from tsl.orchestrator.next import next_action
+def next_(
+    run_id: str,
+    take_over: Annotated[
+        bool, typer.Option("--take-over", help="code mode: take the run over from another session")
+    ] = False,
+) -> int:
+    """Name the single next action of a run.
 
-    data, instruction = next_action(rt(), comp(), run_id)
+    In code mode (the run's loop setting) it also runs the checks, records the review and
+    decides, and returns one next-action.v2 instruction."""
+    from tsl.orchestrator.next import next_action
+    from tsl.state.store import RunStore
+
+    c = comp()
+    if RunStore(rt(), c, run_id).load().get("run_loop") == "code":
+        from tsl.orchestrator.loop import code_next
+
+        v2, warns = code_next(rt(), c, run_id, take_over=take_over)
+        # JSON only: the caller shows "say"; the same text again on stderr doubles the output.
+        return emit_ok(v2["say"], v2, [*c.warnings, *warns], human_text=False)
+    data, instruction = next_action(rt(), c, run_id)
     msg = {
         "run_skill": f"Step {data.get('step')} ({data.get('progress', {}).get('index')}/"
         f"{data.get('progress', {}).get('total')})",
@@ -980,13 +1049,27 @@ def companion_check(
     base: Annotated[str | None, typer.Option("--base", help="Check commits after this")] = None,
     event: Annotated[str | None, typer.Option("--event", help="push | pull_request")] = None,
     deny_hashes: Annotated[Path | None, typer.Option("--deny-hashes")] = None,
+    show_allow_hashes: Annotated[
+        bool,
+        typer.Option(
+            "--show-allow-hashes",
+            help="Local only: print the tsl.yaml h4_allow sha256 of each entropy finding",
+        ),
+    ] = False,
 ) -> int:
     """Companion CI: schemas, path ownership, append-only records, content, size."""
     from tsl.services.companion import check, first_error
 
     if event not in (None, "push", "pull_request"):
         raise TslError("E-USE-01", detail="--event is push or pull_request", cmd="companion check")
-    data = check(rt(), comp(), base, event, deny_hashes)
+    if show_allow_hashes and any(
+        os.environ.get(v, "").lower() not in ("", "0", "false") for v in CI_ENV_VARS
+    ):
+        # The hashes would land in a CI log anyone with the repo can read.
+        raise TslError(
+            "E-USE-01", detail="--show-allow-hashes is local only, not in CI", cmd="companion check"
+        )
+    data = check(rt(), comp(), base, event, deny_hashes, show_allow_hashes)
     if data["codes"]:
         raise first_error(data)
     return emit_ok(f"Companion check passed ({data['files_checked']} files)", data)

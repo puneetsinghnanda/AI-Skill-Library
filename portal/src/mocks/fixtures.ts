@@ -18,10 +18,12 @@ import type {
   ReleaseItem,
   RunDetail,
   RunItem,
+  RunStep,
   SkillCard,
   SkillDetail,
   SkillStatus,
   StatusData,
+  StepMetricsTotals,
 } from '../api/types';
 
 export const ILLUSTRATIVE = 'Illustrative data';
@@ -844,6 +846,30 @@ const BROWNFIELD_FLOW: [number, string, string, string, string][] = [
   [11, 'pr', 'pr', 'Pull request', 'Engineer'],
 ];
 
+/** Run detail demo flows of the other workflows: their steps match `count` in RUN_ROWS. */
+const RUN_FLOWS: Record<string, [number, string, string][]> = {
+  'defect-fix': [
+    [1, 'skill', 'defect-triage'],
+    [2, 'skill', 'design'],
+    [3, 'skill', 'implement'],
+    [4, 'skill', 'unit-test'],
+    [5, 'skill', 'secure-code-review'],
+    [6, 'pr', 'pr'],
+  ],
+  'greenfield-feature': [
+    [1, 'skill', 'requirement-review'],
+    [2, 'skill', 'story-split'],
+    [3, 'skill', 'design'],
+    [4, 'gate', 'G-design'],
+    [5, 'skill', 'threat-model'],
+    [6, 'skill', 'implement'],
+    [7, 'skill', 'unit-test'],
+    [8, 'skill', 'secure-code-review'],
+    [9, 'skill', 'test-plan'],
+    [10, 'pr', 'pr'],
+  ],
+};
+
 export function podDetail(p: PodRow, viewerOnly: boolean): PodDetail {
   const flow = (
     p.id === 'brownfield-change-pod' ? BROWNFIELD_FLOW : BROWNFIELD_FLOW.slice(0, 5)
@@ -1220,7 +1246,14 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
   const item = runItem(r, me, revealNames);
   const sys = SYSTEMS.find((s) => s.code === r.system);
   const companion = `https://github.com/demo-companion-org/${sys?.companion ?? 'companion'}`;
-  const steps = BROWNFIELD_FLOW.map(([seq, kind, stepId]) => {
+  const flow: [number, string, string][] =
+    RUN_FLOWS[r.workflow] ?? BROWNFIELD_FLOW.map(([seq, kind, id]) => [seq, kind, id]);
+  const gateSeq = flow.find(([, kind]) => kind === 'gate')?.[0] ?? null;
+  // Minutes before now that the step with this seq ended.
+  const endedMin = (seq: number) => r.updatedMin + (r.position - seq) * 10;
+  const noMetrics = r.id === 'run_01J8WA1B2C3D4E5F6G7H8J9KW1'; // a run on tsl before 0.1.8
+  const atGate = r.status === 'PAUSED_APPROVAL' && r.position === gateSeq;
+  const steps: RunStep[] = flow.map(([seq, kind, stepId]) => {
     const done = seq < r.position || (r.status === 'COMPLETED' && r.endReason !== 'aborted');
     const current = seq === r.position;
     const record = (outcome: string, s1: number) => ({
@@ -1275,16 +1308,41 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
     const outcome =
       current && r.status === 'PAUSED_INPUT'
         ? 'NEEDS-INPUT'
-        : seq === 2
-          ? 'PASS-WITH-FINDINGS'
-          : 'PASS';
-    const retried = seq === 3;
+        : current && r.status === 'PAUSED_APPROVAL'
+          ? 'ESCALATE'
+          : current && r.endReason === 'aborted'
+            ? 'ABORT'
+            : seq === 2
+              ? 'PASS-WITH-FINDINGS'
+              : 'PASS';
+    const running = current && r.status === 'RUNNING';
+    const retried = seq === 3 && done;
     const attempts = (retried ? [1, 2] : [1]).map((a) => ({
       attempt: a,
-      started_at: ago(r.updatedMin + 300 - seq * 10 - a),
-      decided_at: ago(r.updatedMin + 290 - seq * 10 - a),
-      duration_ms: 41000,
-      record: record(retried && a === 1 ? 'RETRY' : outcome, retried && a === 1 ? 0.71 : 0.91),
+      outcome: running ? null : retried && a === 1 ? 'RETRY' : outcome,
+      cause: a === 1 ? 'first' : 'retry_checks',
+      started_at: ago(running ? r.updatedMin : endedMin(seq) + (retried && a === 1 ? 9 : 4)),
+      decided_at: running ? null : ago(endedMin(seq) + (retried && a === 1 ? 5 : 0)),
+      duration_ms: running ? null : 216000,
+      metrics:
+        running || noMetrics
+          ? null
+          : {
+              source: 'transcript' as const,
+              wait_s: seq === 2 && a === 1 ? 378 : 0,
+              models: ['claude-opus-5-5'],
+              tokens: {
+                input: 48,
+                output: 18890,
+                cache_read: 1693514,
+                cache_write: 72951,
+                calls: 23,
+                subagent_calls: 5,
+              },
+            },
+      record: running
+        ? null
+        : record(retried && a === 1 ? 'RETRY' : outcome, retried && a === 1 ? 0.71 : 0.91),
     }));
     return {
       seq,
@@ -1292,8 +1350,15 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
       kind,
       skill_id: kind === 'skill' ? stepId : null,
       skill_version: '1.0.0',
-      outcome: current && r.status === 'RUNNING' ? null : outcome,
-      band: outcome === 'NEEDS-INPUT' ? null : seq === 2 ? ('Medium' as const) : ('High' as const),
+      outcome: running ? null : outcome,
+      band:
+        running || outcome === 'NEEDS-INPUT' || outcome === 'ABORT'
+          ? null
+          : outcome === 'ESCALATE'
+            ? ('Low' as const)
+            : seq === 2
+              ? ('Medium' as const)
+              : ('High' as const),
       attempt_count: attempts.length,
       attempts,
     };
@@ -1324,22 +1389,20 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
           ]
         : [],
     approvals:
-      r.position >= 5
+      gateSeq !== null && r.position >= gateSeq
         ? [
             {
               gate: 'G-design',
-              reason_code: r.status === 'PAUSED_APPROVAL' ? 'S6' : null,
-              requested_at: ago(r.updatedMin + 30),
-              decision: r.status === 'PAUSED_APPROVAL' && r.position === 5 ? null : 'approved',
-              approver:
-                r.status === 'PAUSED_APPROVAL' && r.position === 5
-                  ? null
-                  : {
-                      pseudonym: 'eng-7a1c',
-                      display_name: revealNames ? (NAMES['eng-7a1c'] ?? null) : null,
-                    },
-              recorded_at:
-                r.status === 'PAUSED_APPROVAL' && r.position === 5 ? null : ago(r.updatedMin + 20),
+              reason_code: atGate ? 'S6' : null,
+              requested_at: ago(endedMin(gateSeq) + 8),
+              decision: atGate ? null : 'approved',
+              approver: atGate
+                ? null
+                : {
+                    pseudonym: 'eng-7a1c',
+                    display_name: revealNames ? (NAMES['eng-7a1c'] ?? null) : null,
+                  },
+              recorded_at: atGate ? null : ago(endedMin(gateSeq)),
             },
           ]
         : [],
@@ -1355,7 +1418,39 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
           },
         ]
       : [],
+    step_metrics: stepMetrics(steps),
     usage: { tokens_in: 812000, tokens_out: 96000, cost_usd: 4.21 },
+  };
+}
+
+/** The run's D1 totals, summed from the mock attempts as the service does. */
+function stepMetrics(steps: RunStep[]): StepMetricsTotals | null {
+  const atts = steps.flatMap((s) => s.attempts.filter((a) => a.decided_at !== null));
+  const measured = atts.filter((a) => a.metrics);
+  if (!measured.length) return null;
+  const counted = measured.filter((a) => a.metrics?.tokens);
+  const sum = (
+    rows: RunStep['attempts'],
+    f: (a: RunStep['attempts'][number]) => number | null | undefined,
+  ) => rows.reduce((n, a) => n + (f(a) ?? 0), 0);
+  const decidedPerStep = steps.map((s) => s.attempts.filter((a) => a.decided_at !== null).length);
+  return {
+    attempts: atts.length,
+    retries: decidedPerStep.reduce((n, k) => n + Math.max(0, k - 1), 0),
+    measured_attempts: measured.length,
+    token_attempts: counted.length,
+    ai_ms: sum(measured, (a) => a.duration_ms),
+    wait_s: sum(measured, (a) => a.metrics?.wait_s),
+    calls: counted.length ? sum(counted, (a) => a.metrics?.tokens?.calls) : null,
+    subagent_calls: counted.length ? sum(counted, (a) => a.metrics?.tokens?.subagent_calls) : null,
+    tokens: counted.length
+      ? {
+          input: sum(counted, (a) => a.metrics?.tokens?.input),
+          output: sum(counted, (a) => a.metrics?.tokens?.output),
+          cache_read: sum(counted, (a) => a.metrics?.tokens?.cache_read),
+          cache_write: sum(counted, (a) => a.metrics?.tokens?.cache_write),
+        }
+      : null,
   };
 }
 

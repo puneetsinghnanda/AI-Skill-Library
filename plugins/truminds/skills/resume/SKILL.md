@@ -3,16 +3,42 @@ name: resume
 description: Resume a paused or interrupted Truminds run after questions are answered or a gate is approved. Only when the user types /truminds:resume.
 argument-hint: <run_id>
 disable-model-invocation: true
-allowed-tools: Bash(tsl *), Read, Grep, Glob, Write, Edit
+allowed-tools: Bash(tsl *), Read, Grep, Glob, Write, Edit, AskUserQuestion
 ---
 Run state from tsl (do not edit):
-!`tsl state resume $0 --json`
+!`tsl state resume $0 --json --exit-zero`
 
-If "ok" is false, show "message" and "next" to the user and stop.
+If "data.repaired" lists anything, tell the user in one line each what tsl repaired (a companion
+sync that did not finish, a stale git lock) before going on.
+
+If "ok" is false with code E-RUN-11, another Claude Code session holds this run. Ask the user
+with AskUserQuestion, one question: "This run was last active at <data.holder.last_activity_at,
+as local time> in another Claude Code session. Is that session closed?", with the options
+"Yes, take the run over" and "No, stop here". On "Yes", run `tsl state resume $0 --take-over --json`
+and continue below with its output; on "No", stop. Never pass --take-over without asking: two
+sessions on one run write over each other's step.
+
+If "ok" is false otherwise, show "message" and "next" to the user and stop.
 (E-RUN-03 means a blocking question still has no valid answer; E-RUN-07 means a frozen answer was edited.
 Show the question ids from "data" and stop. Never fill in answers yourself.)
 
-Loop:
+## Code loop (when "data.loop" is "code")
+Run `tsl next <run_id> --json` and show "data.say" to the user unchanged. Then by
+"data.action":
+- run_step or fix: invoke the skill named in "data.skill" with "data.artifact_path" as its
+  argument, and tell it to read "data.instruction_path" first. It writes "data.artifact_path"
+  only (for fix: only what each "data.fix" item names, no full rewrite).
+  If run_step has "data.runner", do not invoke "data.skill". Invoke the `step` skill instead,
+  with `<data.artifact_path> --context <data.runner.context>`: it runs the step in a forked
+  subagent and answers with the path.
+- run_reviewer: invoke the `review` skill on "data.artifact_path".
+- ask: ask "data.ask.questions" with AskUserQuestion (the hook records the answers).
+- pause_approval, done, stopped: stop.
+After run_step, fix, run_reviewer or ask, run `tsl next <run_id> --json` again.
+If "ok" is false, show "message" and "next" and stop.
+Never run verify, review record, decide or pr yourself: tsl next does them.
+
+## Model loop (when "data.loop" is "model")
 1. Run `tsl next <run_id> --json` and read "data.action".
 2. run_skill: invoke the skill named in "data.skill" with "data.artifact_path" as its argument
    (its preamble runs `tsl verify <path> --inputs` from it). Give it "data.inputs",

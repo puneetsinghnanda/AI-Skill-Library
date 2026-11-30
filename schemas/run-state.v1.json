@@ -164,6 +164,32 @@
       },
       "description": "Pack status at start: SDD-02 §5.3 fields plus SDD-06 §7.4 fields."
     },
+    "step_runners": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/step_id"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "context"
+        ],
+        "properties": {
+          "mode": {
+            "const": "fork"
+          },
+          "context": {
+            "enum": [
+              "artifacts",
+              "full"
+            ]
+          }
+        }
+      },
+      "description": "Steps this run hands to a forked subagent (roadmap B1), fixed at tsl state start from TSL_STEP_RUNNER. tsl next reads only this, never the environment. Absent: every step runs in the main session."
+    },
     "branch": {
       "type": "object",
       "propertyNames": {
@@ -218,6 +244,10 @@
             },
             "since": {
               "$ref": "#/$defs/timestamp"
+            },
+            "ended_at": {
+              "$ref": "#/$defs/timestamp",
+              "description": "D2: set by the session-end hook when this session closed; another session may take the run over without --take-over."
             }
           }
         },
@@ -451,6 +481,105 @@
                   "type": "integer",
                   "minimum": 0,
                   "description": "Review records of this attempt rejected for citations that do not verify (E-REV-05); counted against retry.record, not retry.review. Optional (additive)."
+                },
+                "runner": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mode",
+                    "context"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "const": "fork"
+                    },
+                    "context": {
+                      "enum": [
+                        "artifacts",
+                        "full"
+                      ]
+                    }
+                  },
+                  "description": "Set by tsl step brief: the attempt ran in a forked subagent with this context (roadmap B1). Absent: the main session ran it."
+                },
+                "metrics": {
+                  "description": "Run metrics of one step attempt (roadmap D1): the model tokens read from the Claude Code session transcript (counts only, never text), the engineer's wait on IDE questions (ide-questions.json) and the AI time (decided_at - started_at - wait).",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tokens",
+                    "wait_s",
+                    "active_ms",
+                    "source"
+                  ],
+                  "properties": {
+                    "tokens": {
+                      "description": "null when no transcript was found (another host, or Claude Code wrote none).",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "input",
+                        "output",
+                        "cache_read",
+                        "cache_write",
+                        "calls",
+                        "subagent_calls"
+                      ],
+                      "properties": {
+                        "input": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "output": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "cache_read": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "cache_write": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "calls": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "subagent_calls": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "models": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]*$"
+                      }
+                    },
+                    "wait_s": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "active_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "source": {
+                      "enum": [
+                        "transcript",
+                        "none"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -614,6 +743,80 @@
     },
     "heartbeat_at": {
       "$ref": "#/$defs/timestamp"
+    },
+    "run_loop": {
+      "enum": [
+        "code",
+        "model"
+      ],
+      "description": "Who runs the loop (design A1 §4): code (tsl next does checks, review record and decide) or model (next-action.v1). Fixed at run start; absent means model."
+    },
+    "driver": {
+      "enum": [
+        "mod",
+        "skill"
+      ],
+      "description": "What calls tsl next in code mode: the mod when it is loaded, else the run skill."
+    },
+    "current_action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "step",
+            "attempt",
+            "started_at",
+            "driver",
+            "session_id",
+            "agent_id"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "run_step",
+                "fix",
+                "run_reviewer"
+              ]
+            },
+            "step": {
+              "$ref": "#/$defs/step_id"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "started_at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "driver": {
+              "enum": [
+                "mod",
+                "skill"
+              ]
+            },
+            "session_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 128
+            },
+            "agent_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Code mode: the step action last handed out, for stuck-run detection (D2)."
     }
   },
   "allOf": [

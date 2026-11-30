@@ -124,6 +124,18 @@ function fits(n: number, room: number): number {
   return n <= room - 1 ? n : Math.max(0, room - 2)
 }
 
+// Nothing has happened for longer than the open phase allows (D2): say since when, and how
+// to get going again if the session that ran it is gone.
+function stuckRows(p: Progress): Row[] {
+  const s = p.stuck
+  if (!s) return []
+  const since = localTime(s.since)
+  return [
+    { text: `No progress${since ? ` since ${since}` : ''} (${s.minutes} min)`, color: 'warning', bold: true },
+    { text: `  If its session is gone: ${s.command}` },
+  ]
+}
+
 // Asked in the chat right now (an AskUserQuestion dialog is open): answered there, not in a file.
 function ideRows(p: Progress, room: number): Row[] {
   const items = p.questions.items.filter((it) => it.ask === 'ide')
@@ -167,7 +179,7 @@ function panelRows(d: Panel, rows: number): Row[] {
   const out: Row[] = [{ text: `${p.ticket} · ${wf} · ${status}${pos}`, bold: true }]
   if (d.stale) out.push({ text: `as of ${d.at ?? '?'}: tsl did not answer the last refresh`, dim: true })
   const width = Math.max(10, ...p.steps.map((s) => s.id.length))
-  const wait = waitingRows(p)
+  const wait = [...stuckRows(p), ...waitingRows(p)]
   // An open chat ask comes first: when the step list leaves no room for its questions, the
   // steps fold to one line (the current step and how many are done).
   const ideCount = p.questions.items.filter((it) => it.ask === 'ide').length
@@ -239,6 +251,15 @@ async function fetchOnce($: any): Promise<void> {
     openedFor = p.run_id
     void $.ui.open({ id: PANE, title: TITLE }).catch(() => undefined)
   }
+}
+
+// A refresh shortly after an ask opens, and again after its dialog returns (the post-tool hook
+// may not have marked it answered yet). Top level on purpose: Claude Code's mod loader passes $
+// only to functions declared at the top of the file, and refuses the whole module otherwise.
+function later($: any): { cancel: () => void } {
+  return $.clock.after(ASK_REFRESH_MS, () => {
+    if (!idle) void refresh($).catch(() => undefined)
+  })
 }
 
 function refresh($: any): Promise<void> {
@@ -380,9 +401,6 @@ export const register: Register = (on) => {
   // tool call's next() runs the PreToolUse hooks and then the dialog, so refresh after a short
   // wait (the hook has recorded it by then), when the dialog returns, and once more a short
   // wait later: the post-tool hook that marks it answered may not have run yet.
-  const later = ($: any) => $.clock.after(ASK_REFRESH_MS, () => {
-    if (!idle) void refresh($).catch(() => undefined)
-  })
   on('tool.call', { tool: 'AskUserQuestion' } as any, async ($: any, e: any, next: any) => {
     afterAnswer?.cancel() // a new ask: the last one's late refresh is not needed
     afterAnswer = undefined

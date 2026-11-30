@@ -145,6 +145,7 @@ tsl/
 | `--repo PATH` | walk up from cwd to the first folder with `tsl.yaml` | Companion repo root |
 | `-v`, `-vv` | warning | Log level info / debug on stderr and in the log file |
 | `--no-color` | auto | Also honoured: `NO_COLOR` env var |
+| `--exit-zero` | off | Exit 0 whatever the result; read `ok` and `code` from the `--json` envelope. For skill `!` preambles: Claude Code refuses a skill whose preamble exits non-zero, so the model would never see the error (D2) |
 | `--version` | — | Prints `tsl <version>` and exits 0 |
 
 Environment variables read: `TSL_SESSION_ID` (written by the session-start hook, SDD-05 §5.5), `NO_COLOR`, `GITHUB_*` (only in `ci-verify`). No other variable changes behaviour.
@@ -275,9 +276,9 @@ leaves one cancelled run in the companion history.
 | `docker` | `docker info` succeeds within 3 s |
 | `version` | `tsl` version equals `--plugin-version`, or the version in `$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json` |
 | `keychain` | An allowed keyring backend (SDD-07 §4.3) |
-| `login` | Silent token acquisition succeeds |
-| `key` | This device's key is registered and active; warns 14 days before max age |
 | `service` | `GET /v1/health` returns 200 within 3 s |
+| `login` | Silent token acquisition succeeds and `GET /v1/me` accepts it; on 401 the token is force-refreshed once (for GitHub this deletes a token GitHub rejects). Fails on 401 after the refresh (expired or revoked sign-in) or 403 (no role); warns when the service or provider cannot be reached to confirm it |
+| `key` | This device's key is registered and active; warns 14 days before max age |
 | `outbox` | No pending events older than 24 h; no dead events |
 | `repo` | If inside a companion repo: `tsl.yaml` valid; pack present and fresh |
 

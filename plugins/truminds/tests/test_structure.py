@@ -52,8 +52,8 @@ PREAMBLE = (
     'If the JSON above has "ok": false, show its "message" and "next" to the user and stop. Write nothing.\n'
 )
 COMMAND_PREAMBLES = {
-    "run": '!`tsl state start $0 $1 --ticket-file "$2" --json`',
-    "resume": "!`tsl state resume $0 --json`",
+    "run": '!`tsl state start $0 $1 --ticket-file "$2" --json --exit-zero`',
+    "resume": "!`tsl state resume $0 --json --exit-zero`",
     "status": "!`tsl state show $0 --json`",
     "eval": "!`tsl eval plan $0 --json`",
     "improve": "!`tsl improve plan $0 --json`",
@@ -192,6 +192,19 @@ def test_review_reruns_never_carry_the_error_text() -> None:
         assert '--unavailable "reviewer output still invalid (E-REV-02)"' in text, name
 
 
+def test_step_skill_forks_into_the_step_runner() -> None:
+    """B1: a step run in a forked subagent gets the step's tools; the hook narrows Bash to tsl."""
+    agent = front_matter(PLUGIN / "agents" / "step-runner.md")
+    assert agent and agent["name"] == "step-runner"
+    tools = [t.strip() for t in agent["tools"].split(",")]
+    assert tools == ["Read", "Grep", "Glob", "Write", "Edit", "Bash"]
+    step = front_matter(SKILLS / "step" / "SKILL.md")
+    assert step and step["context"] == "fork" and step["agent"] == "truminds:step-runner"
+    assert step["user-invocable"] is False
+    assert "!`tsl step brief $ARGUMENTS`" in body(SKILLS / "step" / "SKILL.md")
+    assert "data.runner" in body(SKILLS / "run" / "SKILL.md")
+
+
 def test_every_preamble_command_is_pre_approved() -> None:
     """A skill's !`...` preamble cannot ask for permission, so allowed-tools must cover it."""
     import fnmatch
@@ -217,11 +230,12 @@ def test_run_loop_records_the_review_before_decide(command: str) -> None:
     assert "go straight to step 5" in text
 
 
-def test_every_skill_folder_is_a_command_the_review_step_or_an_sdlc_skill() -> None:
+def test_every_skill_folder_is_a_command_an_internal_fork_or_an_sdlc_skill() -> None:
     commands = set(registry_command_skills().values())
     for d in sorted(p for p in SKILLS.iterdir() if p.is_dir()):
         assert (d / "SKILL.md").is_file(), d.name
-        assert d.name in commands or d.name == "review" or (d / "skill.yaml").is_file(), d.name
+        internal = d.name in ("review", "step")  # forked by the run loop, not user commands
+        assert d.name in commands or internal or (d / "skill.yaml").is_file(), d.name
 
 
 # ------------------------------------------------------------------------------------------ command skills
@@ -687,3 +701,31 @@ def test_spike_plugin_is_separate_and_wired() -> None:
                 assert script.is_file() and is_executable(script), script
     for skill in ("run", "demo-step", "review", "env-probe"):
         assert front_matter(plugin_dir / "skills" / skill / "SKILL.md"), skill
+
+
+def test_mod_passes_dollar_only_to_top_level_functions() -> None:
+    """Claude Code's mod loader passes $ only to functions declared at the top of the file and
+    refuses the whole module otherwise ("$ is passed to "later", which is not a function
+    declared at the top of this file"): the progress pane then never loads. The Node harness
+    cannot see that rule, so check it here."""
+    for name in ("register.tsx",):
+        src = (PLUGIN / "hooks" / name).read_text(encoding="utf-8")
+        top = set(re.findall(r"^(?:export\s+)?(?:async\s+)?function\s+(\w+)", src, re.M))
+        top |= set(re.findall(r"^(?:export\s+)?const\s+(\w+)\s*=", src, re.M))
+        for names in re.findall(r"^import\s*\{([^}]*)\}\s*from", src, re.M):  # imported
+            top |= {x.split(" as ")[-1].strip() for x in names.split(",") if x.strip()}
+        called = set(re.findall(r"(?<![\w.$])(\w+)\(\s*\$\s*[,)]", src))
+        assert called, "no function is given $: the check would prove nothing"
+        assert called <= top, f"{name}: $ passed to {sorted(called - top)}, not top-level"
+
+
+@pytest.mark.parametrize("command", ["run", "resume"])
+def test_run_control_preambles_cannot_fail_the_skill(command: str) -> None:
+    """Claude Code refuses a skill whose !`...` preamble exits non-zero, and the model then never
+    sees tsl's error (D2, #78: the "Is that session closed?" question was never asked).
+    --exit-zero keeps it one tsl command, so Bash(tsl *) still covers it."""
+    import re
+
+    [cmd] = re.findall(r"!`([^`]+)`", body(SKILLS / command / "SKILL.md"))
+    assert cmd.startswith("tsl ") and "--json" in cmd and cmd.endswith("--exit-zero")
+    assert not any(op in cmd for op in ("||", "&&", ";", "|")), "one command, not a pipeline"

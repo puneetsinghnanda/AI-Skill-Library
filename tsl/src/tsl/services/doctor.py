@@ -21,6 +21,110 @@ def _chk(cid: str, status: str, detail: str = "", fix: str = "") -> dict[str, st
     return {"id": cid, "status": status, "detail": detail, "fix": fix}
 
 
+def _recovery_checks(rt: Runtime, comp: Any, git: Any) -> list[dict[str, str]]:
+    """D2: a companion sync a killed command left half-finished, and this user's stuck runs."""
+    from tsl.gitops.git import STALE_GIT_LOCK_S, GitError
+    from tsl.identity.me import cached_me
+    from tsl.state.stuck import stuck
+
+    out: list[dict[str, str]] = []
+    mine = [st for st in _open_states(comp) if st.get("owner_pseudonym")]
+    who = (cached_me(rt) or {}).get("pseudonym")
+    mine = [st for st in mine if who and st["owner_pseudonym"] == who]
+    fix = (
+        f"/truminds:resume {mine[0]['run_id']} repairs it"
+        if mine
+        else "tsl state resume <run_id> repairs it"
+    )
+    try:
+        left = git.leftovers()
+    except GitError as exc:
+        left = {"rebase": None, "index_lock_age_s": None}
+        out.append(_chk("companion-sync", "fail", exc.detail, "Check the companion clone"))
+    age = left["index_lock_age_s"]
+    if left["rebase"]:
+        out.append(
+            _chk(
+                "companion-sync",
+                "fail",
+                f"a companion sync (git rebase of {left['rebase']}) did not finish",
+                fix,
+            )
+        )
+    elif isinstance(age, float) and age > STALE_GIT_LOCK_S:
+        out.append(_chk("companion-sync", "fail", f"a git lock left {int(age)} s ago", fix))
+    else:
+        out.append(_chk("companion-sync", "pass"))
+    now = rt.clock()
+    for st in mine:
+        try:
+            got = stuck(comp.root, st["run_id"], st, now, comp.config.gates.stuck_after_min)
+        except (OSError, ValueError):
+            got = None
+        if got:
+            out.append(
+                _chk(
+                    f"run-progress-{st['run_id']}",
+                    "warn",
+                    f"{st['ticket']}: no progress since {got['since']} ({got['minutes']} min, "
+                    f"{got['phase']})",
+                    f"If its session is gone: {got['command']}; to stop it: {got['cancel']}",
+                )
+            )
+    return out
+
+
+def _open_states(comp: Any) -> list[dict[str, Any]]:
+    import json
+
+    out: list[dict[str, Any]] = []
+    for p in sorted(comp.path("runs").glob("run_*/state.json")):
+        try:
+            st = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(st, dict) and st.get("status") not in ("COMPLETED", None):
+            out.append(st)
+    return out
+
+
+EXPIRED = "your sign-in has expired or was revoked"
+
+
+def _live_login(rt: Runtime, cid: str, unreachable: str) -> dict[str, str]:
+    """Ask the service whether it accepts this laptop's sign-in. A saved token is not enough: it
+    may have expired or been revoked. On a 401 the token is refreshed once, as fetch_me does (for
+    GitHub that deletes a token GitHub rejects). ``unreachable`` is the status when the service or
+    the provider cannot be reached: warn for plain doctor, fail for --run."""
+    from tsl.insights.client import InsightsUnavailable
+
+    try:
+        tok = rt.token()
+    except TslError as exc:
+        return _chk(cid, "fail", f"no saved sign-in ({exc.message})", "tsl login")
+    try:
+        res = rt.insights.get_me(tok)
+        if res.status == 401:
+            try:
+                tok = rt.identity().silent_token(force_refresh=True)
+            except TslError as exc:
+                if exc.code == "E-AUTH-01":
+                    return _chk(cid, "fail", EXPIRED, "tsl login")
+                return _chk(cid, unreachable, exc.message, "Repeat in a minute")
+            res = rt.insights.get_me(tok)
+    except InsightsUnavailable as exc:
+        return _chk(cid, unreachable, f"service not reachable ({exc})", "Repeat in a minute")
+    if res.status == 200:
+        return _chk(cid, "pass", f"provider {rt.org.provider}")
+    if res.status == 401:
+        return _chk(cid, "fail", EXPIRED, "tsl login")
+    if res.status == 403:
+        return _chk(
+            cid, "fail", "signed in, but no Truminds role yet", "Ask an admin to grant you a role"
+        )
+    return _chk(cid, unreachable, f"the service answered HTTP {res.status}", "Repeat in a minute")
+
+
 def _run_checks(rt: Runtime, cwd: Path) -> list[dict[str, str]]:
     """Run-readiness checks (tsl doctor --run): everything that has stopped real runs part-way.
     Live: the service must accept this laptop's sign-in and key, clones must match GitHub."""
@@ -39,23 +143,8 @@ def _run_checks(rt: Runtime, cwd: Path) -> list[dict[str, str]]:
         )
     )
     if awake:
-        try:
-            res = rt.insights.get_me(rt.token())
-            ok = res.status == 200
-            checks.append(
-                _chk(
-                    "sign-in-live",
-                    "pass" if ok else "fail",
-                    "the service accepts your sign-in"
-                    if ok
-                    else f"the service refused your sign-in (HTTP {res.status})",
-                    "tsl login",
-                )
-            )
-        except TslError as exc:
-            checks.append(_chk("sign-in-live", "fail", exc.message, "tsl login"))
-        except Exception as exc:  # network trouble after waking
-            checks.append(_chk("sign-in-live", "fail", type(exc).__name__, "Repeat in a minute"))
+        # The service may have been asleep during plain doctor's login check: ask again now.
+        checks.append(_live_login(rt, "sign-in-live", unreachable="fail"))
         info = active_info(rt) or {}
         try:
             # Read the service's copy, not a local cache: approvals are verified against it.
@@ -136,6 +225,7 @@ def _run_checks(rt: Runtime, cwd: Path) -> list[dict[str, str]]:
             "Inspect with git stash show -p; drop it with git stash drop when it is not needed",
         )
     )
+    checks += _recovery_checks(rt, comp, git)
     branches = {r.name: r.default_branch for r in comp.config.product_repos}
     for name, path in comp.local_paths().items():
         cid = f"product-{name}"
@@ -239,11 +329,23 @@ def doctor(
         checks.append(_chk("keychain", "pass"))
     except TslError:
         checks.append(_chk("keychain", "fail", "no allowed keyring backend", "See SDD-07 §4.3"))
-    try:
-        rt.token()
-        checks.append(_chk("login", "pass", f"provider {rt.org.provider}"))
-    except TslError:
-        checks.append(_chk("login", "fail", "no silent token", "tsl login"))
+    service_up = rt.insights.health()
+    checks.append(_chk("service", "pass" if service_up else "warn", "", "Check the network"))
+    if service_up:
+        checks.append(_live_login(rt, "login", unreachable="warn"))
+    else:
+        try:
+            rt.token()
+            checks.append(
+                _chk(
+                    "login",
+                    "warn",
+                    "sign-in saved, but the service is not reachable to confirm it",
+                    "Open the portal URL to wake the service, then repeat",
+                )
+            )
+        except TslError as exc:
+            checks.append(_chk("login", "fail", f"no saved sign-in ({exc.message})", "tsl login"))
     from tsl.identity.keys import active_info, load_signer
 
     info = active_info(rt)
@@ -256,9 +358,6 @@ def doctor(
             checks.append(_chk("key", "pass", str((info or {}).get("key_id"))))
     except TslError as exc:
         checks.append(_chk("key", "fail", exc.code, "tsl login"))
-    checks.append(
-        _chk("service", "pass" if rt.insights.health() else "warn", "", "Check the network")
-    )
     stats = rt.outbox().stats()
     age = rt.outbox().oldest_pending_age()
     ok = stats["dead"] == 0 and (age is None or age < timedelta(hours=24))

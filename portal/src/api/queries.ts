@@ -247,6 +247,9 @@ export const q = {
         ),
       staleTime: STALE.insights,
       refetchOnWindowFocus: true,
+      // The page follows a running run; 60 s is the fastest poll allowed (SDD-09 §3.6).
+      refetchInterval: (query) =>
+        query.state.data?.data.run.status === 'RUNNING' ? STALE.insights : false,
     }),
   improvement: (api: ApiClient, skillId: string) =>
     queryOptions({

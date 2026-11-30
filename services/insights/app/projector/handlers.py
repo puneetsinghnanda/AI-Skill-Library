@@ -427,6 +427,26 @@ def step_started(conn: Connection, ev: Ev) -> None:
     recompute_run(conn, run_id)
 
 
+def _step_metrics(m: dict[str, Any] | None) -> dict[str, Any]:
+    """`step.decided` metrics (D1) as steps columns; all None when tsl sent none.
+
+    tokens_in is the uncached input; cache reads and writes are kept apart, so a total of the
+    tokens read is tokens_in + cache_read + cache_write.
+    """
+    t = (m or {}).get("tokens") or {}
+    return {
+        "ti": t.get("input"),
+        "to": t.get("output"),
+        "cr": t.get("cache_read"),
+        "cw": t.get("cache_write"),
+        "calls": t.get("calls"),
+        "sub": t.get("subagent_calls"),
+        "wait": (m or {}).get("wait_s"),
+        "models": list(m.get("models") or []) if m else None,
+        "msrc": (m or {}).get("source"),
+    }
+
+
 def step_decided(conn: Connection, ev: Ev) -> None:
     run_id = _need_run(ev)
     b = ev.body
@@ -441,10 +461,11 @@ def step_decided(conn: Connection, ev: Ev) -> None:
             "INSERT INTO steps (run_id, step_id, attempt, seq, skill_id, skill_version, "
             "attempt_cause, decided_at, outcome, "
             "band, signals, reasons, caps, gate_failures, findings_blocker, findings_major, "
-            "findings_minor, duration_ms) "
+            "findings_minor, duration_ms, tokens_in, tokens_out, cache_read, cache_write, calls, "
+            "subagent_calls, wait_s, models, metrics_source) "
             "VALUES (:r, :s, :a, :q, :k, :v, :c, :t, :o, :band, CAST(:sig AS jsonb), :rs, :caps, "
             ""
-            ":gf, :fb, :fm, :fn, :d) "
+            ":gf, :fb, :fm, :fn, :d, :ti, :to, :cr, :cw, :calls, :sub, :wait, :models, :msrc) "
             "ON CONFLICT (run_id, step_id, attempt) DO UPDATE SET seq = EXCLUDED.seq, skill_id = "
             ""
             "EXCLUDED.skill_id, "
@@ -457,7 +478,11 @@ def step_decided(conn: Connection, ev: Ev) -> None:
             "EXCLUDED.findings_blocker, "
             "findings_major = EXCLUDED.findings_major, findings_minor = EXCLUDED.findings_minor, "
             ""
-            "duration_ms = EXCLUDED.duration_ms"
+            "duration_ms = EXCLUDED.duration_ms, tokens_in = EXCLUDED.tokens_in, "
+            "tokens_out = EXCLUDED.tokens_out, cache_read = EXCLUDED.cache_read, "
+            "cache_write = EXCLUDED.cache_write, calls = EXCLUDED.calls, "
+            "subagent_calls = EXCLUDED.subagent_calls, wait_s = EXCLUDED.wait_s, "
+            "models = EXCLUDED.models, metrics_source = EXCLUDED.metrics_source"
         ),
         {
             "r": run_id,
@@ -478,6 +503,7 @@ def step_decided(conn: Connection, ev: Ev) -> None:
             "fm": fc["major"],
             "fn": fc["minor"],
             "d": b["duration_ms"],
+            **_step_metrics(b.get("metrics")),
         },
     )
     conn.execute(
@@ -669,18 +695,54 @@ def pr_closed(conn: Connection, ev: Ev) -> None:
     ).scalar()
     if repo is None:
         raise Parked("unknown_repo", 300)
-    state, col = ("merged", "merged_at") if b["merged"] else ("closed", "closed_at")
+    if b["merged"]:
+        conn.execute(
+            text(
+                "INSERT INTO pull_requests (repo_id, number, run_id, state, merged_at) "
+                "VALUES (CAST(:p AS uuid), :n, :r, 'merged', CAST(:t AS timestamptz)) "
+                "ON CONFLICT (repo_id, number) DO UPDATE SET "
+                "run_id = coalesce(pull_requests.run_id, EXCLUDED.run_id), state = 'merged', "
+                "pr_tie_pushes = '{}', "
+                "merged_at = coalesce(pull_requests.merged_at, EXCLUDED.merged_at)"
+            ),
+            {"p": repo, "n": b["number"], "r": run_id, "t": b["closed_at"]},
+        )
+        return
+    # A close takes part in the webhook's ordering (pr_updated_at, pr_last_action), so a
+    # delayed push from before it can't reopen the PR. An open PR whose newest webhook event is
+    # newer than this close was reopened after it (a reopen, or a push, which GitHub sends only
+    # for open PRs) and stays open.
+    # Compared at whole seconds, as GitHub stamps them; in the same second a recorded reopen
+    # wins, since GitHub only reopens a closed PR.
+    upd, cls = (
+        "date_trunc('second', pull_requests.pr_updated_at)",
+        "date_trunc('second', EXCLUDED.closed_at)",
+    )
+    superseded = (
+        "(pull_requests.state = 'merged' OR (pull_requests.state = 'open' "
+        f"AND ({upd} > {cls} OR ({upd} = {cls} AND pull_requests.pr_last_action = 'reopened'))))"
+    )
     conn.execute(
         text(
-            f"INSERT INTO pull_requests (repo_id, number, run_id, state, {col}) "
-            "VALUES (CAST(:p AS uuid), :n, :r, :st, CAST(:t AS timestamptz)) "
+            "INSERT INTO pull_requests (repo_id, number, run_id, state, closed_at, "
+            "pr_updated_at, pr_last_action) VALUES (CAST(:p AS uuid), :n, :r, 'closed', "
+            "CAST(:t AS timestamptz), CAST(:t AS timestamptz), 'closed') "
             "ON CONFLICT (repo_id, number) DO UPDATE SET "
             "run_id = coalesce(pull_requests.run_id, EXCLUDED.run_id), "
-            "state = CASE WHEN pull_requests.state = 'merged' THEN 'merged' "
-            "ELSE EXCLUDED.state END, "
-            f"{col} = coalesce(pull_requests.{col}, EXCLUDED.{col})"
+            f"state = CASE WHEN {superseded} THEN pull_requests.state ELSE 'closed' END, "
+            f"pr_updated_at = CASE WHEN {superseded} THEN pull_requests.pr_updated_at "
+            "ELSE greatest(pull_requests.pr_updated_at, EXCLUDED.closed_at) END, "
+            f"pr_last_action = CASE WHEN {superseded} THEN pull_requests.pr_last_action "
+            "ELSE 'closed' END, "
+            f"pr_tie_pushes = CASE WHEN {superseded} THEN pull_requests.pr_tie_pushes "
+            "ELSE '{}' END, "
+            # As on the webhook path: an applied close sets the newest close time, a superseded
+            # one is still recorded if none is (the PR did close then).
+            f"closed_at = CASE WHEN {superseded} "
+            "THEN coalesce(pull_requests.closed_at, EXCLUDED.closed_at) "
+            "ELSE greatest(pull_requests.closed_at, EXCLUDED.closed_at) END"
         ),
-        {"p": repo, "n": b["number"], "r": run_id, "st": state, "t": b["closed_at"]},
+        {"p": repo, "n": b["number"], "r": run_id, "t": b["closed_at"]},
     )
 
 

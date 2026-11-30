@@ -19,6 +19,7 @@ from tsl.core.runtime import Runtime
 from tsl.gitops.git import Git, GitError, worktree_tree
 from tsl.harness import artifact as artmod
 from tsl.harness import injection
+from tsl.harness.commands import STEP_BASH
 from tsl.harness.gates import ABORT_CODES, CheckInput, CheckRun, GateResult, run_all
 from tsl.harness.verifier import (
     StepResult,
@@ -264,6 +265,9 @@ def build_input(
     art = artmod.load(comp.root, rel)
     step = str(art.step)
     skill = ctx.skill_for(step)
+    if art.doc is not None and _tsl_owns_envelope(ctx, rel, attempt):
+        # Checks see the envelope tsl owns, whether or not it is on disk yet (A1 §6 #4).
+        art.doc.front.update(envelope_for(ctx, step, attempt, changes))
     cfg = comp.config
     repos = {r.name for r in cfg.product_repos} | {str(r["name"]) for r in cfg.read_only_repos}
     prior: list[str] = []
@@ -339,6 +343,9 @@ def compute(
             else:
                 h3 = GateResult("H3", "pending", details=["verifier not run yet"])
         else:
+            from tsl.orchestrator.extensions import phase
+
+            phase(rt, ctx.comp, ctx.state, step, int(attempt["n"]), "verifier")
             try:
                 h3, verifier = run_h3(rt, ctx, extra, changes)
             except VerifierUnavailable as exc:
@@ -448,6 +455,11 @@ def verify_artifact(
         existing = read_json(comp.path(checks_rel)) if comp.path(checks_rel).is_file() else None
         sk = ctx.skill_for(m.group("step"))
         changes = product_changes(ctx) if sk.is_code else None
+        if not fast:
+            stamp(ctx, rel, attempt, changes)
+            from tsl.orchestrator.extensions import phase
+
+            phase(rt, comp, ctx.state, m.group("step"), int(attempt["n"]), "checks")
         run, verifier = compute(
             rt, ctx, rel, attempt, fast=fast, only=only, existing=existing, changes=changes
         )
@@ -660,6 +672,78 @@ def detach_h3(rt: Runtime, comp: Companion, artifact: str) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------- verify --inputs
+def envelope_for(
+    ctx: RunCtx, step: str, attempt: dict[str, Any], changes: list[dict[str, Any]] | None
+) -> dict[str, Any]:
+    """The front matter keys tsl owns (design A1 §6 #4): the skill writes content only, and
+    tsl fills these in for every check and on disk before the full checks."""
+    sk = ctx.skill_for(step)
+    pack = ctx.state.get("pack") or {}
+    envelope: dict[str, Any] = {
+        "schema": sk.artifact_output["schema"],
+        "run_id": ctx.run_id,
+        "step": step,
+        "attempt": attempt["n"],
+        "skill": attempt["skill"],
+        "inputs": [
+            {"path": i["path"], "sha256": i["sha256"]}
+            for i in ctx.resolve_inputs(step)
+            if i["sha256"]
+        ],
+        "pack_sha": dict(pack.get("source_sha") or {}),
+    }
+    if sk.is_code and changes:
+        envelope["code"] = [
+            {
+                "repo": c["repo"],
+                "base_sha": c["base_sha"],
+                "head_sha": c["tree_sha"],
+                "diff_sha256": c["diff_sha256"],
+                "files": c["files"],
+            }
+            for c in changes
+        ]
+    return envelope
+
+
+def _tsl_owns_envelope(ctx: RunCtx, rel: str, attempt: dict[str, Any]) -> bool:
+    """Code mode only: there tsl writes the envelope; in model mode the skill does, and H1/H6
+    check what it wrote."""
+    if ctx.state.get("run_loop") != "code":
+        return False
+    return attempt.get("artifact") == rel and attempt.get("outcome") is None
+
+
+def stamp(
+    ctx: RunCtx, rel: str, attempt: dict[str, Any], changes: list[dict[str, Any]] | None
+) -> bool:
+    """Write the envelope into the artifact's front matter on disk. True if the file changed.
+
+    Only the open attempt's artifact, and only when its front matter parses (H1 reports the
+    rest). Run once before the full checks, when the skill has finished writing, so the file
+    never changes under an editor that is still working on it."""
+    from tsl.core.frontmatter import FrontMatterError, split
+    from tsl.core.jsonio import atomic_write, dump_yaml
+
+    if not _tsl_owns_envelope(ctx, rel, attempt):
+        return False
+    p = ctx.comp.path(rel)
+    text = p.read_text(encoding="utf-8")
+    try:
+        doc = split(text)
+    except FrontMatterError:
+        return False
+    m = ARTIFACT_RE.match(rel)
+    if m is None:
+        return False
+    env = envelope_for(ctx, m.group("step"), attempt, changes)
+    if all(doc.front.get(k) == v for k, v in env.items()):
+        return False
+    front = {**doc.front, **env}
+    atomic_write(p, "---\n" + dump_yaml(front) + "---\n" + doc.body)
+    return True
+
+
 def verify_inputs(
     rt: Runtime, comp: Companion, run_id: str | None, step: str | None, artifact: str | None
 ) -> dict[str, Any]:
@@ -691,13 +775,19 @@ def verify_inputs(
     if attempt is None:
         raise TslError("E-RUN-09", step=step, run_id=run_id)
     # The skill calls this first, so it marks the launch. H5 and H7 read the tool log from here,
-    # which leaves out calls a session made at this step before the skill ran.
+    # which leaves out calls a session made at this step before the skill ran. A relaunch in the
+    # main session moves it. A forked attempt (attempt.runner, set by the first tsl step brief)
+    # keeps its first mark: a later tsl verify --inputs or brief from the step runner must not
+    # move the window past calls the subagent already made (B1).
     launched, n = iso(rt.clock()), attempt["n"]
 
     def mark(st: dict[str, Any]) -> None:
         a = latest(find_step(st, step))
-        if a is not None and a["n"] == n:
-            a["skill_started_at"] = launched
+        if a is None or a["n"] != n:
+            return
+        if a.get("runner") and a.get("skill_started_at"):
+            return
+        a["skill_started_at"] = launched
 
     with ctx.store.local_lock():
         ctx.state = ctx.store.update(mark)
@@ -737,29 +827,7 @@ def verify_inputs(
         fb_path = comp.path(str(attempt["feedback"]))
         if fb_path.is_file():
             retry = _retry_from_feedback(read_json(fb_path))
-    envelope = {
-        "schema": sk.artifact_output["schema"],
-        "run_id": run_id,
-        "step": step,
-        "attempt": attempt["n"],
-        "skill": attempt["skill"],
-        "inputs": [{"path": i["path"], "sha256": i["sha256"]} for i in out_inputs if i["sha256"]],
-        "pack_sha": dict(pack.get("source_sha") or {}),
-    }
-    if sk.is_code:
-        # The skill re-runs `tsl verify --inputs` after its edits and copies code[] from here.
-        changes = product_changes(ctx)
-        if changes:
-            envelope["code"] = [
-                {
-                    "repo": c["repo"],
-                    "base_sha": c["base_sha"],
-                    "head_sha": c["tree_sha"],
-                    "diff_sha256": c["diff_sha256"],
-                    "files": c["files"],
-                }
-                for c in changes
-            ]
+    envelope = envelope_for(ctx, step, attempt, product_changes(ctx) if sk.is_code else None)
     data = {
         "run_id": run_id,
         "step": step,
@@ -775,6 +843,9 @@ def verify_inputs(
         },
         "envelope": envelope,
         "size_budget_tokens": sk.meta.get("size_budget_tokens"),
+        # The step's tools, as its SKILL.md declares them (SKL-V09). Told up front so the step
+        # does not learn them from pre-tool refusals (E-POL-06); the hook still enforces them.
+        "allowed_tools": [*sk.allowed_tools, STEP_BASH],
         "retry": retry,
         "feedback": attempt.get("feedback")
         or (feedback_path(run_id, step, attempt["n"] - 1) if attempt["n"] > 1 else None),

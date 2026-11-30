@@ -57,8 +57,14 @@ def start(
     system: str | None = None,
     pod: str | None = None,
     ticket_file: str | None = None,
+    loop: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     _require_git()
+    run_loop = loop or str((rt.user_config().get("run") or {}).get("loop") or "code")
+    if run_loop not in ("code", "model"):
+        raise TslError(
+            "E-USE-01", detail=f"--loop {run_loop}: use code or model", cmd="state start"
+        )
     cfg = comp.config
     warnings = list(comp.warnings)
     if system and system != cfg.system.code:
@@ -138,6 +144,10 @@ def start(
         "owner_pseudonym": me["pseudonym"],
         "status": "RUNNING",
         "end_reason": None,
+        "run_loop": run_loop,
+        # The run skill drives every run for now. The mod driver is chosen when the mod
+        # exists (A1 §8a), not from a marker file a crashed session could leave behind.
+        "driver": "skill",
         "pinned": {
             "plugin": plugin_version,
             "tsl": rt.tsl_version,
@@ -170,6 +180,28 @@ def start(
     }
     if pod:
         state["pod"] = pod
+    from tsl.harness.brief import runners_from_env
+
+    # A step whose skill asks the user stays in the main session: the step runner cannot ask.
+    asks = frozenset(
+        wfmod.step_id(s)
+        for s in snap["steps"]
+        if wfmod.step_kind(s) == "skill"
+        and (sk := installed.get(wfmod.skill_name(s))) is not None
+        and "AskUserQuestion" in sk.allowed_tools
+    )
+    step_ids = [str(s["id"]) for s in steps]
+    runners = runners_from_env(rt.env, step_ids, asks)
+    for sid in sorted(set(runners_from_env(rt.env, step_ids)) - set(runners)):
+        warnings.append(
+            {
+                "code": "E-USE-01",
+                "message": f"TSL_STEP_RUNNER: step {sid} asks the user, so it runs in the main "
+                "session (a forked step cannot ask)",
+            }
+        )
+    if runners:
+        state["step_runners"] = runners
     from tsl.schemas.registry import errors
 
     errs = errors("run-state.v1", state)
@@ -217,17 +249,23 @@ def start(
         "pack": {"fresh": pk["state"] == "fresh", "signed_at": pk["state_block"].get("signed_at")},
         "first_step": first,
         "ticket_snapshot": ticket_rel,
+        "loop": state["run_loop"],
+        "driver": state["driver"],
+        "step_runners": runners,
     }, warnings
 
 
-def _pull(comp: Companion) -> None:
+def _pull(comp: Companion) -> list[dict[str, str]]:
+    """Sync the companion repo; first repair what a killed sync left (D2). Returns the repairs."""
     g = comp.git
     try:
+        repaired = g.repair(comp.config.companion_branch)
         g.fetch()
         if g.resolve(f"origin/{comp.config.companion_branch}"):
             g.rebase(f"origin/{comp.config.companion_branch}")
     except GitError as exc:
         raise exc.tsl() from None
+    return repaired
 
 
 def _owner_check(rt: Runtime, ctx: RunCtx) -> dict[str, Any]:
@@ -245,7 +283,7 @@ def resume(
     rt: Runtime, comp: Companion, run_id: str, take_over: bool = False
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     warnings: list[dict[str, str]] = []
-    _pull(comp)
+    repaired = _pull(comp)
     ctx = RunCtx(rt, comp, run_id)
     with ctx.store.local_lock():
         if ctx.state["status"] == "COMPLETED":
@@ -333,6 +371,8 @@ def resume(
         "next_step": nxt,
         "answered": answered,
         "approvals": approvals,
+        "repaired": repaired,  # what a killed sync left, undone first (D2)
+        "loop": str(ctx.state.get("run_loop") or "model"),
     }, warnings
 
 
@@ -647,6 +687,10 @@ def unlock(rt: Runtime, comp: Companion, ticket: str, workflow: str, reason: str
 
 
 def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, Any]:
+    try:  # a killed sync would keep the release from reaching GitHub (D2)
+        repaired = comp.git.repair(comp.config.companion_branch)
+    except GitError as exc:
+        raise exc.tsl() from None
     ctx = RunCtx(rt, comp, run_id)
     if ctx.state["status"] == "COMPLETED":
         raise TslError(
@@ -672,8 +716,19 @@ def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, 
     pushed = lockmod.release(rt, comp, ctx.state, f"cancel ({reason[:60]})")
     unbind_run(rt, run_id)
     if not pushed:
-        raise TslError("E-GIT-01", op="push", detail="cancel recorded locally, not pushed")
-    return {"run_id": run_id, "status": "COMPLETED", "end_reason": "cancelled"}
+        why = comp.git.last_error
+        raise TslError(
+            "E-GIT-01",
+            op="push",
+            detail="cancel recorded locally, not pushed" + (f": {why.detail}" if why else ""),
+            next=why.next if why and why.next else None,
+        )
+    return {
+        "run_id": run_id,
+        "status": "COMPLETED",
+        "end_reason": "cancelled",
+        "repaired": repaired,
+    }
 
 
 def repin(rt: Runtime, comp: Companion, run_id: str) -> dict[str, Any]:
