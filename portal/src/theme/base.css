@@ -1629,3 +1629,409 @@ fieldset.form-field {
 .mt-4 {
   margin-top: 4px;
 }
+
+/* ---------------------------------------------------------------- run detail (SDD-09 §4.14) */
+.run-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--tm-accent-soft);
+  color: var(--tm-accent-ink);
+  border-radius: 999px;
+  padding: 4px 12px 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.run-pulse {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+.run-pulse span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--tm-accent-ink);
+}
+
+.run-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--tm-accent-ring);
+  border-top-color: var(--tm-accent-ink);
+}
+
+.run-indet {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tm-accent-soft);
+  overflow: hidden;
+}
+
+.run-indet::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tm-accent-ink);
+}
+
+.run-dots {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  height: 12px;
+}
+
+.run-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tm-accent-ink);
+}
+
+.run-track {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--tm-border);
+  gap: 2px;
+}
+
+.run-seg {
+  flex: 1;
+}
+
+.run-seg.done {
+  background: var(--tm-pass);
+}
+
+.run-seg.paused {
+  background: var(--tm-input);
+}
+
+.run-seg.stopped {
+  background: var(--tm-abort);
+}
+
+.run-seg.active {
+  background-color: var(--tm-accent-ink);
+  background-image: linear-gradient(
+    45deg,
+    var(--tm-accent-stripe) 25%,
+    transparent 25%,
+    transparent 50%,
+    var(--tm-accent-stripe) 50%,
+    var(--tm-accent-stripe) 75%,
+    transparent 75%
+  );
+  background-size: 28px 28px;
+}
+
+.run-steps-scroll {
+  position: relative; /* contains .sr-only children */
+  overflow-x: auto;
+  margin-top: 14px;
+  padding: 10px 0 4px; /* room for the ring around the running step */
+}
+
+.run-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.run-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 0 6px;
+}
+
+.run-step::before {
+  content: '';
+  position: absolute;
+  top: 21px;
+  right: 50%;
+  width: 100%;
+  height: 3px;
+  background: var(--tm-border);
+}
+
+.run-step:first-child::before {
+  display: none;
+}
+
+.run-step.done::before,
+.run-step.paused::before,
+.run-step.stopped::before {
+  background: var(--tm-pass);
+}
+
+.run-step.active::before {
+  background: linear-gradient(
+    90deg,
+    var(--tm-accent-ink) 0%,
+    var(--tm-accent-on-primary) 50%,
+    var(--tm-accent-ink) 100%
+  );
+  background-size: 600px 3px;
+}
+
+.run-step .l {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.run-node {
+  position: relative;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 15px;
+  background: var(--tm-surface);
+  border: 2px solid var(--tm-border);
+  color: var(--tm-retry);
+}
+
+.run-step.done .run-node {
+  background: var(--tm-pass);
+  border-color: var(--tm-pass);
+  color: var(--tm-text-inverse);
+}
+
+.run-step.skipped .run-node {
+  border-style: dashed;
+  border-color: var(--tm-dash);
+}
+
+.run-step.paused .run-node {
+  background: var(--tm-input-soft);
+  border-color: var(--tm-input);
+  color: var(--tm-input);
+}
+
+.run-step.stopped .run-node {
+  background: var(--tm-abort-soft);
+  border-color: var(--tm-abort);
+  color: var(--tm-abort);
+}
+
+.run-step.active .run-node {
+  background: var(--tm-accent-soft);
+  border-color: var(--tm-accent-ink);
+  color: var(--tm-accent-ink);
+}
+
+.run-step.active .run-node::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--tm-accent-ink);
+  border-right-color: var(--tm-accent-ink);
+}
+
+.run-now {
+  border-color: var(--tm-accent-line);
+}
+
+.run-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.run-ev {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid var(--tm-border);
+  overflow-wrap: anywhere;
+}
+
+.run-ev:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.run-ev .run-spinner {
+  margin-top: 4px;
+}
+
+.run-evdot {
+  flex: none;
+  margin-top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.tm-table tr.run-row-active {
+  background: var(--tm-accent-row);
+}
+
+.tm-table tbody tr.run-row-active:hover {
+  background: var(--tm-accent-soft);
+}
+
+.run-wait {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px dashed var(--tm-dash);
+  color: var(--tm-text-2);
+  white-space: nowrap;
+}
+
+/* Motion only while the viewer has not paused it (.run-motion) and the system allows it. */
+@media (prefers-reduced-motion: no-preference) {
+  .run-motion .run-pulse span + span {
+    animation: run-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .run-motion .run-spinner {
+    animation: run-spin 0.9s linear infinite;
+  }
+
+  .run-motion .run-indet::after {
+    left: -35%;
+    width: 35%;
+    animation: run-slide 1.6s ease-in-out infinite;
+  }
+
+  .run-motion .run-dots i {
+    animation: run-dot 1.2s ease-in-out infinite;
+  }
+
+  .run-motion .run-dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  .run-motion .run-dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  .run-motion .run-seg.active {
+    animation: run-stripes 0.8s linear infinite;
+  }
+
+  .run-motion .run-step.active::before {
+    animation: run-shimmer 1.8s linear infinite;
+  }
+
+  .run-motion .run-step.active .run-node {
+    animation: run-halo 2s ease-in-out infinite;
+  }
+
+  .run-motion .run-step.active .run-node::after {
+    animation: run-spin 1.2s linear infinite;
+  }
+}
+
+/* Nothing to pause when the system already stops the motion. */
+@media (prefers-reduced-motion: reduce) {
+  .run-motion-toggle {
+    display: none;
+  }
+}
+
+@keyframes run-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+
+  80%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes run-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes run-slide {
+  0% {
+    left: -35%;
+  }
+
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes run-stripes {
+  to {
+    background-position: 28px 0;
+  }
+}
+
+@keyframes run-halo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--tm-accent-ring);
+  }
+
+  50% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes run-dot {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@keyframes run-shimmer {
+  0% {
+    background-position: -600px 0;
+  }
+
+  100% {
+    background-position: 600px 0;
+  }
+}

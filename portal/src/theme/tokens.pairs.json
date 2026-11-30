@@ -35,6 +35,9 @@
       "min": 1,
       "note": "decorative divider, not a UI part"
     },
+    { "fg": "--tm-text", "bg": "--tm-accent-row", "min": 4.5 },
+    { "fg": "--tm-text-2", "bg": "--tm-accent-row", "min": 4.5 },
+    { "fg": "--tm-accent-ink", "bg": "--tm-border", "min": 3, "note": "running segment on track" },
     { "fg": "--tm-pass", "bg": "--tm-border", "min": 3, "note": "bar fill on track" },
     { "fg": "--tm-primary", "bg": "--tm-border", "min": 3, "note": "bar fill on track" }
   ]

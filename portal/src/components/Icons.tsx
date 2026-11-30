@@ -1,7 +1,7 @@
 /** Inline SVG icons. Decorative: always aria-hidden; the text next to them carries the meaning. */
 import type { Tone } from '../lib/status';
 
-const base = {
+const ICON = {
   width: 14,
   height: 14,
   viewBox: '0 0 24 24',
@@ -14,7 +14,8 @@ const base = {
   focusable: false,
 };
 
-export function ToneIcon({ tone }: { tone: Tone }) {
+export function ToneIcon({ tone, size = 14 }: { tone: Tone; size?: number }) {
+  const base = { ...ICON, width: size, height: size };
   switch (tone) {
     case 'pass':
       return (
@@ -73,7 +74,7 @@ export function ToneIcon({ tone }: { tone: Tone }) {
 
 export function SearchIcon({ size = 16 }: { size?: number }) {
   return (
-    <svg {...base} width={size} height={size} strokeWidth={2}>
+    <svg {...ICON} width={size} height={size} strokeWidth={2}>
       <circle cx="11" cy="11" r="7" />
       <path d="M20 20l-3.5-3.5" />
     </svg>
@@ -82,7 +83,7 @@ export function SearchIcon({ size = 16 }: { size?: number }) {
 
 export function CopyIcon() {
   return (
-    <svg {...base} width={16} height={16} strokeWidth={2}>
+    <svg {...ICON} width={16} height={16} strokeWidth={2}>
       <rect x="9" y="9" width="11" height="11" rx="2" />
       <path d="M5 15V5a1 1 0 0 1 1-1h10" />
     </svg>
@@ -94,7 +95,7 @@ export function BlockIcon({
 }: {
   kind: 'skills' | 'workflows' | 'pods' | 'harness' | 'person';
 }) {
-  const p = { ...base, width: 20, height: 20, strokeWidth: 2 };
+  const p = { ...ICON, width: 20, height: 20, strokeWidth: 2 };
   switch (kind) {
     case 'skills':
       return (

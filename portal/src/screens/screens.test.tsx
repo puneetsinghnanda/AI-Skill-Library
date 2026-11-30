@@ -132,19 +132,53 @@ describe('Run detail (board RunDetail)', () => {
     expect(link.getAttribute('href')).toMatch(
       /runs\/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD\/open-questions\.md$/,
     );
-    expect(screen.getByText(/Q-01/)).toBeInTheDocument();
+    expect(screen.getByText(/Q-01 · blocking/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /View check record for impact-analysis/ }));
     expect(
       screen.getByRole('heading', { name: 'Check record · impact-analysis' }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Not started').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Waiting').length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: 'Needs input at design' })).toBeInTheDocument();
+    expect(screen.queryByText('Live')).toBeNull(); // nothing moves on a paused run
+  });
+
+  it('shows where a running run stands, and the motion can be paused', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZM7A2B3C4D5E6F7G8H9JM7', { user: 'engineer' });
+    await findH1(/run_01J9ZM7A/);
+    expect(
+      await screen.findByRole('heading', { name: 'Claude is working on unit-test' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Progress: 3 of 6 steps done, step 4 running, 2 waiting' }),
+    ).toBeInTheDocument();
+    const steps = screen.getByRole('list', { name: 'Steps of this run' });
+    const current = within(steps)
+      .getAllByRole('listitem')
+      .filter((li) => li.getAttribute('aria-current') === 'step');
+    expect(current.map((li) => li.textContent)).toEqual(['4unit-testRunning']);
+    expect(screen.getByText('None needed. Claude is working.')).toBeInTheDocument();
+    expect(screen.getByText('Passed after 1 retry')).toBeInTheDocument();
+    expect(screen.getByText('implement sent back for a retry')).toBeInTheDocument();
+    expect(screen.getByText('No pull request yet. It opens after step 6.')).toBeInTheDocument();
+    expect(document.querySelector('.run-motion')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Pause motion' }));
+    expect(document.querySelector('.run-motion')).toBeNull();
+  });
+
+  it('leaves the metrics out of a run that has none', async () => {
+    renderApp('/runs/run_01J8WA1B2C3D4E5F6G7H8J9KW1', { user: 'engineer' });
+    await findH1(/run_01J8WA1B/);
+    expect(await screen.findByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Run metrics' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'AI time' })).toBeNull();
   });
 
   it('shows run metrics per step and for the run (D1)', async () => {
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
     await findH1(/run_01J9ZK2M/);
     expect(await screen.findByRole('heading', { name: 'Run metrics' })).toBeInTheDocument();
-    const steps = screen.getByRole('table', { name: 'Steps of this run' });
+    const steps = screen.getByRole('table', { name: 'Step details' });
     expect(within(steps).getByRole('columnheader', { name: 'AI time' })).toBeInTheDocument();
     expect(within(steps).getAllByText('3.6 min').length).toBeGreaterThan(0);
     expect(within(steps).getByText('+6.3 min wait')).toBeInTheDocument();

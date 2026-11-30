@@ -382,6 +382,8 @@ def test_run_detail(
         design["attempt_count"] == 1
         and design["attempts"][0]["record"]["decided_by"] == "tsl@0.1.0"
     )
+    assert design["attempts"][0]["outcome"] == design["outcome"]
+    assert "cause" in design["attempts"][0]
     assert d["pull_requests"][0]["state"] == "merged"
     pr_step = next((s for s in d["steps"] if s["kind"] == "pr"), None)
     assert pr_step is not None and pr_step["outcome"] == "merged"  # from the run's PRs

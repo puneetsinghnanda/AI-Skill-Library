@@ -30,6 +30,7 @@ const CASES: [string, DemoUserId, 'business' | 'engineer'][] = [
   ['/insights/capability-map/share', 'viewer', 'business'],
   ['/insights/skills/design/improvement', 'lead', 'engineer'],
   ['/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'engineer', 'engineer'],
+  ['/runs/run_01J9ZM7A2B3C4D5E6F7G8H9JM7', 'engineer', 'engineer'],
   ['/nowhere', 'viewer', 'business'],
   ['/admin', 'admin', 'engineer'],
   ['/admin/clients', 'admin', 'engineer'],

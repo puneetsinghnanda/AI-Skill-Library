@@ -513,6 +513,10 @@ export interface RunStep {
   attempt_count: number;
   attempts: {
     attempt: number;
+    /** Absent from a service older than the portal. */
+    outcome?: string | null;
+    /** Why this attempt ran (`first`, `retry_*`, ...); absent from an older service. */
+    cause?: string | null;
     started_at: Iso | null;
     decided_at: Iso | null;
     duration_ms: number | null;

@@ -25,6 +25,7 @@ const SCREENS: [string, DemoUser][] = [
   ['/insights/capability-map/share', 'viewer'],
   ['/insights/skills/design/improvement', 'lead'],
   ['/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'engineer'],
+  ['/runs/run_01J9ZM7A2B3C4D5E6F7G8H9JM7', 'engineer'],
 ];
 
 test.describe('TC-POR-006 axe: zero serious or critical issues on every screen, both views', () => {
@@ -108,6 +109,7 @@ test.describe('reflow at 320 CSS px (WCAG 1.4.10)', () => {
     ['/insights', 'viewer'],
     ['/insights', 'lead'],
     ['/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'engineer'],
+    ['/runs/run_01J9ZM7A2B3C4D5E6F7G8H9JM7', 'engineer'],
   ] as [string, DemoUser][]) {
     test(`${path} as ${user} has no page-level horizontal scroll`, async ({ page }) => {
       await open(page, path, user);
