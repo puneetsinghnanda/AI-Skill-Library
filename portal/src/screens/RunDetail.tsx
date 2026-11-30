@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useRun } from '../api/queries';
 import type { CheckRecord, RunDetail as Run, RunStep, SignalValue } from '../api/types';
@@ -8,8 +8,17 @@ import { PageTitle } from '../components/Heading';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
+import { ToneIcon } from '../components/Icons';
 import { askRoleLabel, SIGNAL_LABELS, signalLabel } from '../content/labels';
-import { compactTokens, duration, localTime, minutes, usd } from '../lib/format';
+import { compactTokens, duration, localTime, minutes, relativeTime, usd } from '../lib/format';
+import {
+  runActivity,
+  runProgress,
+  stepStatus,
+  type ActivityItem,
+  type RunProgress,
+  type StepView,
+} from '../lib/runProgress';
 import {
   bandStatus,
   ciStatus,
@@ -75,7 +84,7 @@ function RecordPanel({ step }: { step: RunStep | undefined }) {
     );
   }
   const rec = lastRecord(step);
-  const st = outcomeStatus(step.outcome, step.attempt_count);
+  const st = stepStatus(step);
   return (
     <div className="tm-card stack gap-10" aria-live="polite">
       <h2 className="h3 sm">Check record · {step.step_id}</h2>
@@ -167,19 +176,333 @@ function StepMetricsPanel({ step }: { step: RunStep }) {
   );
 }
 
+const Spinner = () => <span className="run-spinner" aria-hidden="true" />;
+
+/** "2 of 7 steps done · step 3 running · 4 waiting" */
+function ProgressCard({
+  d,
+  p,
+  motion,
+  onMotion,
+}: {
+  d: Run;
+  p: RunProgress;
+  motion: boolean;
+  onMotion: (v: boolean) => void;
+}) {
+  const total = p.steps.length;
+  const live = d.run.status === 'RUNNING';
+  const cur = p.current;
+  const verb =
+    cur?.state === 'active'
+      ? 'running'
+      : cur?.state === 'stopped'
+        ? `stopped (${d.run.status_label.toLowerCase()})`
+        : d.run.status_label.toLowerCase();
+  const rest = [
+    cur ? `step ${cur.n} ${verb}` : null,
+    p.waiting ? `${p.waiting} waiting` : null,
+    p.skipped ? `${p.skipped} with no record` : null,
+  ].filter(Boolean);
+  const doneText = `${p.done} of ${total} steps done`;
+  return (
+    <section className="tm-card" aria-labelledby="run-progress" style={{ padding: 24 }}>
+      <div className="row between align-start gap-16">
+        <div className="stack gap-4">
+          <h2 id="run-progress" className="h2-sm">
+            Run progress
+          </h2>
+          <p className="m-0 body text-2" aria-live="polite">
+            <strong style={{ color: 'var(--tm-text)' }}>{doneText}</strong>
+            {rest.length ? ` · ${rest.join(' · ')}` : ''}
+          </p>
+        </div>
+        {live ? (
+          <span className="row gap-16">
+            <button
+              type="button"
+              className="tm-link run-motion-toggle no-print"
+              onClick={() => onMotion(!motion)}
+            >
+              {motion ? 'Pause motion' : 'Play motion'}
+            </button>
+            <span className="row gap-8 small text-2">
+              <Spinner />
+              Live
+            </span>
+          </span>
+        ) : null}
+      </div>
+      <div
+        className="run-track mt-16"
+        role="img"
+        aria-label={`Progress: ${[doneText, ...rest].join(', ')}`}
+      >
+        {p.steps.map((s) => (
+          <span key={s.step.step_id} className={`run-seg ${s.state}`} />
+        ))}
+      </div>
+      <div className="run-steps-scroll" role="region" aria-label="Run steps" tabIndex={0}>
+        <ol
+          className="run-steps"
+          aria-label="Steps of this run"
+          style={{
+            gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))`,
+            minWidth: total * 100,
+          }}
+        >
+          {p.steps.map((s) => (
+            <li
+              key={s.step.step_id}
+              className={`run-step ${s.state}`}
+              aria-current={s === p.current ? 'step' : undefined}
+            >
+              <span className="run-node" aria-hidden="true">
+                {s.state === 'done' ? (
+                  <ToneIcon tone="pass" size={20} />
+                ) : s.state === 'stopped' ? (
+                  <ToneIcon tone="abort" size={20} />
+                ) : (
+                  s.n
+                )}
+              </span>
+              <span className="stack gap-4">
+                <span className="l">{s.step.step_id}</span>
+                <span className="xsmall text-2">{s.short}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/** What the run is doing now and what a person has to do next. */
+function NowCard({ d, p, engineer }: { d: Run; p: RunProgress; engineer: string }) {
+  const { next_action: next, status } = d.run;
+  const cur = p.current;
+  const s = cur?.step;
+  const live = status === 'RUNNING';
+  const amber = status === 'PAUSED_INPUT' || status === 'PAUSED_APPROVAL';
+  const gate = s?.kind === 'gate';
+  const name = s ? (
+    <span className="mono" style={{ fontSize: 20 }}>
+      {s.step_id}
+    </span>
+  ) : null;
+  const where = cur ? ` · step ${cur.n} of ${p.steps.length}` : '';
+  const eyebrow = live ? 'Now running' : amber ? 'Paused' : 'Run ended';
+  let title;
+  if (live)
+    title = gate ? (
+      <>The run is at {name}</>
+    ) : name ? (
+      <>Claude is working on {name}</>
+    ) : (
+      'Claude is working'
+    );
+  else if (amber)
+    title = name ? (
+      <>
+        {d.run.status_label} at {name}
+      </>
+    ) : (
+      d.run.status_label
+    );
+  else if (name)
+    title = (
+      <>
+        {d.run.status_label} at {name}
+      </>
+    );
+  else title = d.run.status_label;
+  const facts = [
+    s && !gate && s.skill_id ? (
+      <span key="skill">
+        Skill <span className="mono">{s.skill_id}</span>
+      </span>
+    ) : null,
+    gate ? <span key="gate">Human gate</span> : null,
+    cur && !gate && cur.attempts ? <span key="att">attempt {cur.attempts}</span> : null,
+    live ? (
+      <span key="where">
+        runs in Claude Code on {engineer}&apos;s laptop. This page only shows status.
+      </span>
+    ) : null,
+  ].filter((x) => x !== null);
+  const text = live && next.kind === 'none' ? 'None needed. Claude is working.' : next.text;
+  return (
+    <section
+      className={`tm-card ${live ? 'run-now' : ''} ${amber ? 'amber' : ''}`.trim()}
+      aria-labelledby="run-now"
+      style={{ padding: 24 }}
+    >
+      <div className="row between align-start gap-16">
+        <div className="row gap-14 align-start" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
+          <span className="tm-icon" aria-hidden="true">
+            <TerminalIcon />
+          </span>
+          <div className="stack gap-4" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <p className="tm-eyebrow" style={amber ? { color: 'var(--tm-input-ink)' } : undefined}>
+              {eyebrow}
+              {where}
+            </p>
+            <h2 id="run-now" className="h2-md">
+              {title}
+            </h2>
+            {facts.length ? (
+              <p className={`m-0 body ${amber ? '' : 'text-2'}`.trim()}>
+                {facts.map((f, i) => (
+                  <Fragment key={i}>
+                    {i ? ' · ' : null}
+                    {f}
+                  </Fragment>
+                ))}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {live ? (
+          <span className="row gap-8 small strong" style={{ color: 'var(--tm-accent-ink)' }}>
+            <span className="run-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            Working
+          </span>
+        ) : null}
+      </div>
+      {live ? <div className="run-indet mt-20" aria-hidden="true" /> : null}
+      <div className="row between gap-16 mt-20 inset">
+        <div className="stack gap-4">
+          <p className="m-0 strong" style={{ fontSize: 15 }}>
+            Next action
+          </p>
+          <p className="m-0 body">{text}</p>
+        </div>
+        {next.command ? <CodeChip code={next.command} /> : null}
+      </div>
+    </section>
+  );
+}
+
+function TerminalIcon() {
+  return (
+    <svg
+      width={22}
+      height={22}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 17l6-6-6-6" />
+      <path d="M12 19h8" />
+    </svg>
+  );
+}
+
+function StepOutcome({ s }: { s: StepView }) {
+  if (s.state === 'active')
+    return (
+      <span className="tm-badge b-teal">
+        <Spinner />
+        In progress
+      </span>
+    );
+  if (s.status === null)
+    return <span className="run-wait">{s.state === 'todo' ? 'Waiting' : 'No record'}</span>;
+  if (s.state === 'paused' && !s.step.outcome)
+    return <StatusBadge status={{ tone: 'input', word: s.short }} />;
+  if (s.state === 'stopped' && !s.step.outcome)
+    return <StatusBadge status={{ tone: 'cancel', word: 'Not finished' }} />;
+  return <StatusBadge status={s.status} />;
+}
+
+const FEED_LIMIT = 8;
+const FEED_FILL: Partial<Record<ActivityItem['tone'], string>> = {
+  pass: 'fill-pass',
+  find: 'fill-find',
+  retry: 'fill-input',
+  input: 'fill-input',
+  esc: 'fill-esc',
+  abort: 'fill-abort',
+};
+
+function ActivityCard({ items }: { items: ActivityItem[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, FEED_LIMIT);
+  return (
+    <section className="tm-card stack gap-12" aria-labelledby="run-activity">
+      <div className="row between">
+        <h2 id="run-activity" className="h3 sm">
+          Activity
+        </h2>
+        <span className="xsmall text-2">Newest first</span>
+      </div>
+      <ol className="run-feed">
+        {shown.map((e) => (
+          <li className="run-ev" key={e.key}>
+            {e.tone === 'live' ? (
+              <Spinner />
+            ) : (
+              <span
+                className={`run-evdot ${FEED_FILL[e.tone] ?? 'fill-retry'}`}
+                aria-hidden="true"
+              />
+            )}
+            <div style={{ minWidth: 0 }}>
+              <p className="m-0 body strong">{e.title}</p>
+              <p className="m-0 xsmall text-2">
+                {e.detail}
+                {e.detail && e.at ? ' · ' : null}
+                {e.at ? (
+                  <time dateTime={e.at} title={localTime(e.at) ?? undefined}>
+                    {relativeTime(e.at)}
+                  </time>
+                ) : null}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {items.length > FEED_LIMIT ? (
+        <button
+          type="button"
+          className="tm-link self-start"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          {all ? 'Show fewer' : `Show all ${items.length}`}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
 function RunBody({ d }: { d: Run }) {
   const r = d.run;
+  const p = runProgress(d);
+  const live = r.status === 'RUNNING';
+  const [motion, setMotion] = useState(true);
   const withRecords = d.steps.filter((s) => lastRecord(s) !== null);
-  const [selected, setSelected] = useState<string | null>(
-    withRecords[withRecords.length - 1]?.step_id ?? null,
-  );
+  // Until the viewer picks a step, the panel follows the newest record.
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked ?? withRecords[withRecords.length - 1]?.step_id ?? null;
+  const measured = Boolean(d.step_metrics) || d.steps.some((x) => stepTotals(x) !== null);
+  const prAt = p.steps.find((s) => s.step.kind === 'pr')?.n;
   const sel = d.steps.find((s) => s.step_id === selected);
   const engineer = r.engineer.display_name ?? r.engineer.pseudonym ?? 'unknown';
   const pack = packStatus(d.pack.status);
-  const actionAmber = r.next_action.kind === 'answer_questions' || r.next_action.kind === 'approve';
 
   return (
-    <>
+    <div className={motion ? 'run-motion' : undefined}>
       <section className="band-surface">
         <div className="tm-wrap stack gap-12" style={{ paddingTop: 28, paddingBottom: 24 }}>
           <Link className="tm-link self-start" to="/insights">
@@ -187,11 +510,21 @@ function RunBody({ d }: { d: Run }) {
           </Link>
           <div className="row between align-start gap-16">
             <div style={{ minWidth: 0 }}>
-              <div className="row gap-10">
+              <div className="row gap-12">
                 <PageTitle title={`Run ${r.run_id}`} className="m-0 mono">
                   <span style={{ fontSize: 26, overflowWrap: 'anywhere' }}>{r.run_id}</span>
                 </PageTitle>
-                <StatusBadge status={runStatus(r.status_label)} />
+                {live ? (
+                  <span className="run-live">
+                    <span className="run-pulse" aria-hidden="true">
+                      <span />
+                      <span />
+                    </span>
+                    {r.status_label}
+                  </span>
+                ) : (
+                  <StatusBadge status={runStatus(r.status_label)} />
+                )}
               </div>
               <p className="body text-2" style={{ margin: '8px 0 0' }}>
                 {[
@@ -226,24 +559,17 @@ function RunBody({ d }: { d: Run }) {
         </div>
       </section>
 
-      <div className="tm-wrap pt-24 split">
-        <div className="main" style={{ gap: 20 }}>
-          <div className={`tm-card row between gap-16 ${actionAmber ? 'amber' : ''}`.trim()}>
-            <div>
-              <p
-                className="m-0 strong"
-                style={{ fontSize: 15, color: actionAmber ? 'var(--tm-input-ink)' : undefined }}
-              >
-                Next action
-              </p>
-              <p className="body" style={{ margin: '4px 0 0' }}>
-                {r.next_action.text}
-              </p>
-            </div>
-            {r.next_action.command ? <CodeChip code={r.next_action.command} /> : null}
-          </div>
+      {p.steps.length ? (
+        <div className="tm-wrap pt-24">
+          <ProgressCard d={d} p={p} motion={motion} onMotion={setMotion} />
+        </div>
+      ) : null}
 
-          <TableRegion label="Steps of this run" minWidth={760}>
+      <div className="tm-wrap pt-20 split">
+        <div className="main" style={{ gap: 20 }}>
+          <NowCard d={d} p={p} engineer={engineer} />
+
+          <TableRegion label="Step details" minWidth={760}>
             <thead>
               <tr>
                 <th scope="col">#</th>
@@ -252,43 +578,55 @@ function RunBody({ d }: { d: Run }) {
                 <th scope="col">Outcome</th>
                 <th scope="col">Confidence</th>
                 <th scope="col">Attempts</th>
-                <th scope="col">AI time</th>
+                {measured ? <th scope="col">AI time</th> : null}
                 <th scope="col">Record</th>
               </tr>
             </thead>
             <tbody>
-              {d.steps.map((s, i) => {
+              {p.steps.map((v) => {
+                const s = v.step;
                 const band = bandStatus(s.band);
                 const has = lastRecord(s) !== null;
                 const m = stepTotals(s);
                 return (
-                  <tr key={s.step_id} className={s.step_id === selected ? 'selected' : undefined}>
-                    <td>{s.seq ?? i + 1}</td>
+                  <tr
+                    key={s.step_id}
+                    className={
+                      s.step_id === selected
+                        ? 'selected'
+                        : v.state === 'active'
+                          ? 'run-row-active'
+                          : undefined
+                    }
+                  >
+                    <td>{v.n}</td>
                     <td className="strong">{s.step_id}</td>
                     <td className="mono" style={{ fontSize: 13 }}>
                       {s.kind === 'gate' ? 'human gate' : (s.skill_id ?? '—')}
                       {s.skill_version ? ` ${s.skill_version}` : ''}
                     </td>
                     <td>
-                      <StatusBadge status={outcomeStatus(s.outcome, s.attempt_count)} />
+                      <StepOutcome s={v} />
                     </td>
                     <td>{band ? <StatusBadge status={band} /> : '—'}</td>
-                    <td>{s.attempt_count || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      {m ? minutes(m.aiMs) : '—'}
-                      {m && m.waitMs > 0 ? (
-                        <span className="xsmall text-2" style={{ display: 'block' }}>
-                          +{minutes(m.waitMs)} wait
-                        </span>
-                      ) : null}
-                    </td>
+                    <td>{v.attempts || '—'}</td>
+                    {measured ? (
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {m ? minutes(m.aiMs) : '—'}
+                        {m && m.waitMs > 0 ? (
+                          <span className="xsmall text-2" style={{ display: 'block' }}>
+                            +{minutes(m.waitMs)} wait
+                          </span>
+                        ) : null}
+                      </td>
+                    ) : null}
                     <td>
                       {has ? (
                         <button
                           type="button"
                           className="tm-link"
                           aria-pressed={s.step_id === selected}
-                          onClick={() => setSelected(s.step_id)}
+                          onClick={() => setPicked(s.step_id)}
                         >
                           View<span className="sr-only"> check record for {s.step_id}</span>
                         </button>
@@ -331,102 +669,106 @@ function RunBody({ d }: { d: Run }) {
             </TableRegion>
           ) : null}
 
-          <div className="grid g-320" style={{ gap: 16 }}>
-            <div className="tm-card stack gap-10">
-              <h2 className="h3 sm">Pull requests</h2>
-              {d.pull_requests.length === 0 ? (
-                <p className="body text-2 m-0">
-                  No pull request yet. It opens at the end of the run.
-                </p>
-              ) : (
-                <ul className="plain-list stack gap-8">
-                  {d.pull_requests.map((p) => (
-                    <li key={`${p.repo}-${p.number}`} className="row between gap-8">
-                      <a href={p.url} rel="noreferrer noopener">
-                        {p.repo} #{p.number}
-                      </a>
-                      <span className="row gap-6">
-                        <StatusBadge status={prStatus(p.state, p.draft)} />
-                        <StatusBadge status={ciStatus(p.ci_result)} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div className="tm-card stack gap-10">
-              <h2 className="h3 sm">Run metrics</h2>
-              {d.step_metrics ? (
-                <>
-                  <dl className="kv m-0">
-                    <dt>Attempts</dt>
-                    <dd>
-                      {d.step_metrics.attempts} ({d.step_metrics.retries}{' '}
-                      {d.step_metrics.retries === 1 ? 'retry' : 'retries'})
-                    </dd>
-                    <dt>AI time</dt>
-                    <dd>{minutes(d.step_metrics.ai_ms)}</dd>
-                    <dt>Engineer wait</dt>
-                    <dd>{minutes(d.step_metrics.wait_s * 1000)}</dd>
-                    <dt>Model calls</dt>
-                    <dd>
-                      {d.step_metrics.calls === null
-                        ? 'Unknown'
-                        : `${d.step_metrics.calls} (${d.step_metrics.subagent_calls ?? 0} by subagents)`}
-                    </dd>
-                    {d.step_metrics.tokens ? (
-                      <>
-                        <dt>Uncached input</dt>
-                        <dd>{compactTokens(d.step_metrics.tokens.input)}</dd>
-                        <dt>Tokens out</dt>
-                        <dd>{compactTokens(d.step_metrics.tokens.output)}</dd>
-                        <dt>Cache read</dt>
-                        <dd>{compactTokens(d.step_metrics.tokens.cache_read)}</dd>
-                        <dt>Cache write</dt>
-                        <dd>{compactTokens(d.step_metrics.tokens.cache_write)}</dd>
-                      </>
-                    ) : (
-                      <>
-                        <dt>Tokens</dt>
-                        <dd>Unknown</dd>
-                      </>
-                    )}
-                  </dl>
-                  <p className="small text-2 m-0">
-                    Steps only; the run loop between attempts is not counted.
-                    {d.step_metrics.measured_attempts < d.step_metrics.attempts
-                      ? ` Times measured on ${d.step_metrics.measured_attempts} of ${d.step_metrics.attempts} attempts.`
-                      : ''}
-                    {d.step_metrics.token_attempts < d.step_metrics.measured_attempts
-                      ? ` Tokens counted on ${d.step_metrics.token_attempts} of ${d.step_metrics.measured_attempts} attempts (no Claude Code transcript on the others).`
-                      : ''}
+          {/* With metrics: two short cards beside the long one. Without: side by side. */}
+          <div className="grid g-320" style={{ gap: 16, alignItems: 'start' }}>
+            <div className={d.step_metrics ? 'stack' : 'grid g-320'} style={{ gap: 16 }}>
+              <div className="tm-card stack gap-10">
+                <h2 className="h3 sm">Pull requests</h2>
+                {d.pull_requests.length === 0 ? (
+                  <p className="body text-2 m-0">
+                    {r.status === 'COMPLETED'
+                      ? 'No pull request for this run.'
+                      : `No pull request yet. It opens ${prAt ? `after step ${prAt}` : 'at the end of the run'}.`}
                   </p>
-                </>
-              ) : (
-                <p className="body text-2 m-0">
-                  No metrics. Runs on tsl 0.1.8 or later record them per step.
-                </p>
-              )}
+                ) : (
+                  <ul className="plain-list stack gap-8">
+                    {d.pull_requests.map((p) => (
+                      <li key={`${p.repo}-${p.number}`} className="row between gap-8">
+                        <a href={p.url} rel="noreferrer noopener">
+                          {p.repo} #{p.number}
+                        </a>
+                        <span className="row gap-6">
+                          <StatusBadge status={prStatus(p.state, p.draft)} />
+                          <StatusBadge status={ciStatus(p.ci_result)} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="tm-card stack gap-10">
+                <h2 className="h3 sm">Tokens and cost</h2>
+                {d.usage ? (
+                  <dl className="kv m-0">
+                    <dt>Tokens in</dt>
+                    <dd>{compactTokens(d.usage.tokens_in)}</dd>
+                    <dt>Tokens out</dt>
+                    <dd>{compactTokens(d.usage.tokens_out)}</dd>
+                    <dt>Cost</dt>
+                    <dd>{usd(d.usage.cost_usd)}</dd>
+                  </dl>
+                ) : (
+                  <p className="body text-2 m-0">No data yet.</p>
+                )}
+              </div>
             </div>
-            <div className="tm-card stack gap-10">
-              <h2 className="h3 sm">Tokens and cost</h2>
-              {d.usage ? (
+            {d.step_metrics ? (
+              <div className="tm-card stack gap-10">
+                <h2 className="h3 sm">Run metrics</h2>
                 <dl className="kv m-0">
-                  <dt>Tokens in</dt>
-                  <dd>{compactTokens(d.usage.tokens_in)}</dd>
-                  <dt>Tokens out</dt>
-                  <dd>{compactTokens(d.usage.tokens_out)}</dd>
-                  <dt>Cost</dt>
-                  <dd>{usd(d.usage.cost_usd)}</dd>
+                  <dt>Attempts</dt>
+                  <dd>
+                    {d.step_metrics.attempts} ({d.step_metrics.retries}{' '}
+                    {d.step_metrics.retries === 1 ? 'retry' : 'retries'})
+                  </dd>
+                  <dt>AI time</dt>
+                  <dd>{minutes(d.step_metrics.ai_ms)}</dd>
+                  <dt>Engineer wait</dt>
+                  <dd>{minutes(d.step_metrics.wait_s * 1000)}</dd>
+                  <dt>Model calls</dt>
+                  <dd>
+                    {d.step_metrics.calls === null
+                      ? 'Unknown'
+                      : `${d.step_metrics.calls} (${d.step_metrics.subagent_calls ?? 0} by subagents)`}
+                  </dd>
+                  {d.step_metrics.tokens ? (
+                    <>
+                      <dt>Uncached input</dt>
+                      <dd>{compactTokens(d.step_metrics.tokens.input)}</dd>
+                      <dt>Tokens out</dt>
+                      <dd>{compactTokens(d.step_metrics.tokens.output)}</dd>
+                      <dt>Cache read</dt>
+                      <dd>{compactTokens(d.step_metrics.tokens.cache_read)}</dd>
+                      <dt>Cache write</dt>
+                      <dd>{compactTokens(d.step_metrics.tokens.cache_write)}</dd>
+                    </>
+                  ) : (
+                    <>
+                      <dt>Tokens</dt>
+                      <dd>Unknown</dd>
+                    </>
+                  )}
                 </dl>
-              ) : (
-                <p className="body text-2 m-0">No data yet.</p>
-              )}
-            </div>
+                <p className="small text-2 m-0">
+                  Steps only; the run loop between attempts is not counted.
+                  {d.step_metrics.measured_attempts < d.step_metrics.attempts
+                    ? ` Times measured on ${d.step_metrics.measured_attempts} of ${d.step_metrics.attempts} attempts.`
+                    : ''}
+                  {d.step_metrics.token_attempts < d.step_metrics.measured_attempts
+                    ? ` Tokens counted on ${d.step_metrics.token_attempts} of ${d.step_metrics.measured_attempts} attempts (no Claude Code transcript on the others).`
+                    : ''}
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
 
-        <aside className="side" aria-label="Check record and open questions" style={{ gap: 16 }}>
+        <aside
+          className="side"
+          aria-label="Activity, check record and open questions"
+          style={{ gap: 16 }}
+        >
+          <ActivityCard items={runActivity(d, p)} />
           <RecordPanel step={sel} />
           {d.questions.length === 0 ? (
             <div className="tm-card">
@@ -464,7 +806,7 @@ function RunBody({ d }: { d: Run }) {
           )}
         </aside>
       </div>
-    </>
+    </div>
   );
 }
 

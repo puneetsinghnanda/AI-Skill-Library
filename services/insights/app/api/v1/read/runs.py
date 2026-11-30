@@ -449,6 +449,8 @@ def run_detail(
             }
         return {
             "attempt": a.attempt,
+            "outcome": a.outcome,
+            "cause": a.attempt_cause,
             "started_at": iso(a.started_at),
             "decided_at": iso(a.decided_at),
             "duration_ms": a.duration_ms,

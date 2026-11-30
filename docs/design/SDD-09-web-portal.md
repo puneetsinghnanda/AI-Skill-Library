@@ -390,8 +390,10 @@ Route `/runs/:runId`, Engineer view only. Calls `GET /v1/runs/{run_id}`.
 | Full run id (copy), status badge | `run.run_id`, `status_label` |
 | Ticket, workflow + version, system, engineer, pack status and signer | `ticket_ref`, `workflow`, `workflow_version`, `system`, `engineer`, `pack{status, signed_by}` |
 | Companion repo link | `links.companion_runs_url` (`https://github.com/<companion_repo>/tree/main/runs/<run_id>`) |
-| Next action box with command | `next_action{text, command}` (§5.6.12) |
-| Step table: #, step, skill, outcome, confidence, attempts, View | `steps[]` (planned steps from `workflow_steps`, merged with `steps` rows; "Not started" when no row) |
+| Run progress: count line, segmented bar, stepper | `steps[]`, `run.status`, `run.current_step`; a running run re-fetches every 60 s |
+| Now card: the step the run stands on, next action with command | `run.current_step`, `next_action{text, command}` (§5.6.12) |
+| Step table: #, step, skill, outcome, confidence, attempts, AI time (only when the run has metrics), View | `steps[]` (planned steps from `workflow_steps`, merged with `steps` rows; "Waiting" when no row yet, "No record" when the run went past it or ended) |
+| Activity, newest first | `steps[].attempts[]{outcome, cause, started_at, decided_at}`, `approvals[]`, `questions[]` (times only) |
 | Check record panel for the chosen step | `steps[i].attempts[last].record{decided_by, key_id, verification_sha256, signals S1–S6, gate_failures, caps, reasons, findings, findings_dropped, ci_verified}` |
 | Open question card | `questions[]{question_id, step, blocking, ask_role, evidence_ref, age_s, file_url}`; no question text (X-06) |
 | Approvals | `approvals[]{gate, reason_code, requested_at, decision, approver, recorded_at}` |
@@ -794,6 +796,8 @@ Run outside scope or unknown → `E-API-04`. `is_partial` runs show "Some events
   "usage": {"tokens_in": 812000, "tokens_out": 96000, "cost_usd": 4.21}}}
 ```
 
+`attempts[].outcome` and `attempts[].cause` are the attempt's own outcome and cause (`first`, `retry_*`, ...); both are null before it is decided.
+
 D1 metrics: `attempts[].metrics` is null for an attempt decided by an older tsl, and `metrics.tokens` is null when no Claude Code transcript was read. `step_metrics` totals the run's decided attempts (steps only, not the run loop between them); `calls`, `subagent_calls` and `tokens` are null, meaning unknown, when no attempt has token counts. `usage` stays the OTel total.
 
 `approver` is a pseudonym (or name under §5.3). The step list is the run's pinned `workflow_steps`, merged with `steps` rows; gates take outcome from `approvals`.
@@ -919,7 +923,7 @@ Target is WCAG 2.2 AA. It includes 2.1 AA, so NFR-15 (2.1 AA) is met and should 
 | Colour | Status always icon + word (Doc 4 §6.1, TC-POR-007) | Vitest |
 | Charts | `role="img"` with an `aria-label` listing the values, plus a "Show as table" toggle | Vitest |
 | Tables | `th scope`, caption, sortable columns announce sort state; wide tables scroll inside a focusable region with a label | axe |
-| Motion | No auto-playing motion; respects `prefers-reduced-motion` | Review |
+| Motion | No auto-playing motion, except the running step on Run detail, which has a "Pause motion" button (2.2.2); respects `prefers-reduced-motion` | Review |
 | Reflow | Works at 320 CSS px and 400% zoom; cards stack (Doc 4 §2.0.1) | Playwright at 320 px |
 | Dragging | No drag-only actions (2.5.7) | Review |
 | Help | "Need help?" link in the same place on every page footer (3.2.6) | Review |

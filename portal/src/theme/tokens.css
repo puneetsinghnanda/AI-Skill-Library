@@ -37,6 +37,11 @@
   --tm-radius: 12px;
 
   /* Values the prototype boards used inline, lifted into tokens so the brand stays in one file */
+  --tm-accent-line: #9fd6dc; /* border of the "now running" card */
+  --tm-accent-row: #f2fafb; /* row of the running step */
+  --tm-accent-ring: rgb(0 112 123 / 28%); /* halo and spinner track of the running step */
+  --tm-accent-stripe: rgb(255 255 255 / 30%); /* stripes on the running progress segment */
+  --tm-dash: #b7c2cf; /* dashed outline of a waiting step */
   --tm-demo-soft: #fcebdd; /* "Illustrative data" badge background (demo mode only) */
   --tm-accent-on-primary: #7fdde6; /* eyebrow and back links on the navy band */
   --tm-nav-active: #5fd3de; /* active top-bar underline */
