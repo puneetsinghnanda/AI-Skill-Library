@@ -1836,9 +1836,9 @@ section.tm-card[aria-labelledby='run-now'] {
 .record-title {
   margin: 4px 0 0;
   font-family: var(--tm-display);
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 700;
-  color: var(--tm-navy);
+  color: var(--tm-text);
   overflow-wrap: anywhere;
 }
 

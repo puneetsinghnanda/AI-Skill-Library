@@ -324,7 +324,7 @@ export function RecordDialog({
       >
         <div className="record-head">
           <div className="min-w-0">
-            <p className="m-0 xsmall text-2 strong mono" id={`${id}-k`}>
+            <p className="m-0 small text-2 strong" id={`${id}-k`}>
               {kicker}
             </p>
             <h2 className="record-title" id={`${id}-t`}>
