@@ -60,7 +60,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
 test.describe('persona rules', () => {
   test('the switch is hidden from business-only users', async ({ page }) => {
     await open(page, '/', 'viewer');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Reusable AI skills');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('AI that delivers');
     await expect(page.getByRole('group', { name: 'View as' })).toHaveCount(0);
   });
 

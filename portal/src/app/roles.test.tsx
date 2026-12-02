@@ -8,7 +8,7 @@ import { VIEW_KEY } from './ViewContext';
 describe('persona switch', () => {
   it('is hidden for a user who only holds the business (viewer) role', async () => {
     renderApp('/', { user: 'viewer' });
-    await findH1(/Reusable AI skills/);
+    await findH1(/AI that delivers/);
     expect(screen.queryByRole('group', { name: 'View as' })).toBeNull();
   });
 
@@ -23,14 +23,14 @@ describe('persona switch', () => {
       'true',
     );
     await user.click(biz);
-    await findH1(/Reusable AI skills/);
+    await findH1(/AI that delivers/);
     expect(biz).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem(VIEW_KEY)).toBe('business');
   });
 
   it('ignores a stored engineer view for a viewer (the server decides access)', async () => {
     renderApp('/', { user: 'viewer', view: 'engineer' });
-    await findH1(/Reusable AI skills/);
+    await findH1(/AI that delivers/);
     expect(screen.queryByText(/Good to see you/)).toBeNull();
   });
 });

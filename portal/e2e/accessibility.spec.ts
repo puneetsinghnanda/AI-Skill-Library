@@ -40,7 +40,7 @@ test.describe('TC-POR-006 axe: zero serious or critical issues on every screen, 
   test('Business view of an engineer, Home and Skills', async ({ page }) => {
     await open(page, '/', 'lead');
     await setView(page, 'Business');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Reusable AI skills');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('AI that delivers');
     expect(await axeSeriousOrCritical(page)).toEqual([]);
   });
 });
