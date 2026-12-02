@@ -2092,3 +2092,29 @@ button.tm-link {
 .tm-card > .mt-auto {
   margin-top: auto;
 }
+
+/* Toned agent avatars on engineer pod cards (design EngPodDetail.html). */
+.tm-icon.eng-av {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tm-icon.eng-av.av-0 {
+  background: var(--tm-tone-blue-bg);
+  color: var(--tm-tone-blue);
+}
+
+.tm-icon.eng-av.av-1 {
+  background: var(--tm-tone-green-bg);
+  color: var(--tm-tone-green);
+}
+
+.tm-icon.eng-av.av-2 {
+  background: var(--tm-tone-coral-bg);
+  color: var(--tm-tone-coral);
+}
+
+.tm-icon.eng-av.av-3 {
+  background: var(--tm-tone-cyan-bg);
+  color: var(--tm-tone-cyan);
+}

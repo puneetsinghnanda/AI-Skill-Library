@@ -9,6 +9,9 @@ export function WorkflowStrip({ flow, showIds }: { flow: FlowStep[]; showIds: bo
           key={`${f.seq}-${f.label}`}
           className={`wf-step ${f.kind === 'gate' ? 'gate' : ''}`.trim()}
         >
+          <span className="n" aria-hidden="true">
+            {f.seq}
+          </span>
           <span className="l">
             {f.kind === 'gate' ? <span className="sr-only">Human gate: </span> : null}
             {f.label}

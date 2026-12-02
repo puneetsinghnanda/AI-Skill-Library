@@ -10,7 +10,7 @@ import { ArrowRightIcon, BlockIcon, CheckIcon, PullRequestIcon } from '../compon
 import { MkHead, MkHero, MkPhoto, countWord } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
 import { EmptyState, ErrorState, Section, Skeleton } from '../components/States';
-import { Badge, RunStatusPill, StatusBadge } from '../components/StatusBadge';
+import { RunStatusPill, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
 import { WorkflowStrip } from '../components/WorkflowStrip';
 import { pilotHref } from '../config/env';
@@ -48,7 +48,7 @@ function FitCheck({ pod }: { pod: Pod }) {
   const [system, setSystem] = useState('');
   const fit = usePodFit(pod.id, system);
   return (
-    <div className="tm-card stack gap-12 mt-16">
+    <div className="tm-card stack gap-12">
       <h3 className="h3 sm">Fit check for a system</h3>
       <label className="field">
         System
@@ -319,71 +319,53 @@ export default function PodDetail() {
                 </p>
               ) : null}
             </div>
-            <div className="row gap-10">
-              {eng ? (
-                <CodeChip code={runCommand(workflow)} onDark />
-              ) : (
-                <>
-                  <Link className="tm-btn btn-light" to={`/pods/${p.id}/one-pager`}>
-                    Download one-pager
-                  </Link>
-                  {pilot ? (
-                    <a className="tm-btn btn-accent" href={pilot}>
-                      Request a pilot
-                    </a>
-                  ) : null}
-                </>
-              )}
-            </div>
           </div>
+          <CodeChip code={runCommand(workflow)} onDark />
         </div>
       </section>
 
       <section className="tm-wrap pt-32">
         <h2 className="h2-md">Who is in the pod</h2>
         <div className="grid g-280 mt-16">
-          {p.agents.map((a) => (
+          {p.agents.map((a, i) => (
             <div className="tm-card stack gap-10" key={a.key}>
               <div className="row gap-12" style={{ flexWrap: 'nowrap' }}>
-                <span className="tm-icon navy" aria-hidden="true">
+                <span className={`tm-icon eng-av av-${i % 4}`} aria-hidden="true">
                   {a.code}
                 </span>
                 <div>
                   <h3 className="m-0" style={{ fontSize: 16 }}>
                     {a.display_name}
                   </h3>
-                  <p className="m-0 xsmall text-2">AI · runs in Claude Code</p>
+                  <p className="m-0 xsmall text-2">AI agent · runs in Claude Code</p>
                 </div>
               </div>
               {a.job ? <p className="body text-2 m-0">{a.job}</p> : null}
-              {eng && a.skills?.length ? (
+              {a.skills?.length ? (
                 <div className="row gap-6">
                   {a.skills.map((s) => (
-                    <Badge key={s} tone="teal" mono>
+                    <span className="eng-chip mono" key={s}>
                       {s}
-                    </Badge>
+                    </span>
                   ))}
                 </div>
               ) : null}
             </div>
           ))}
-          <div className="tm-card soft stack gap-10">
-            <div className="row gap-12" style={{ flexWrap: 'nowrap' }}>
-              <span className="tm-icon white">
-                <BlockIcon kind="person" />
-              </span>
-              <div>
-                <h3 className="m-0" style={{ fontSize: 16 }}>
-                  People accountable
-                </h3>
-                <p className="m-0 xsmall text-2">Make every decision</p>
-              </div>
+          <div className="tm-card stack gap-10">
+            <div>
+              <h3 className="m-0" style={{ fontSize: 16 }}>
+                People accountable
+              </h3>
+              <p className="m-0 small text-2 mt-4">They make every decision.</p>
             </div>
             {p.people_accountable.length ? (
-              <ul className="list" style={{ color: 'var(--tm-text)' }}>
+              <ul className="plain-list stack gap-8">
                 {p.people_accountable.map((x) => (
-                  <li key={x.role ?? x.decides.join()}>
-                    {x.role}
+                  <li key={x.role ?? x.decides.join()} className="body text-2">
+                    <strong className="strong" style={{ color: 'var(--tm-text)' }}>
+                      {x.role}
+                    </strong>
                     {x.decides.length ? `: ${x.decides.join(', ')}` : ''}
                   </li>
                 ))}
@@ -396,11 +378,13 @@ export default function PodDetail() {
       </section>
 
       <section className="tm-wrap pt-36">
-        <h2 className="h2-md">How the pod works</h2>
-        <p className="tm-sub">
-          {workflow ? `The ${workflow} workflow. ` : ''}Dashed amber boxes are human gates; every
-          other box is checked by the harness.
-        </p>
+        <div className="row between align-end gap-12">
+          <h2 className="h2-md">How the pod works</h2>
+          <p className="small text-2 m-0">
+            {workflow ? `The ${workflow} workflow. ` : ''}Dashed amber boxes are human gates; every
+            other box is checked by the harness.
+          </p>
+        </div>
         {p.flow.length ? (
           <WorkflowStrip flow={p.flow} showIds={eng} />
         ) : (
@@ -409,62 +393,66 @@ export default function PodDetail() {
       </section>
 
       {eng ? (
-        <section className="tm-wrap pt-36">
-          <h2 className="h2-md">Active runs of this pod</h2>
-          <div className="mt-16">
-            <Section query={runs} skeleton={<Skeleton height={160} />}>
-              {(r) =>
-                r.data.items.length === 0 ? (
-                  <EmptyState title="No active runs of this pod in your systems">
-                    Start one in Claude Code with the command above.
-                  </EmptyState>
-                ) : (
-                  <TableRegion label="Active runs of this pod" minWidth={720}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Run</th>
-                        <th scope="col">System</th>
-                        <th scope="col">Ticket</th>
-                        <th scope="col">Step</th>
-                        <th scope="col">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {r.data.items.map((x) => (
-                        <tr key={x.run_id}>
-                          <td>
-                            <Link
-                              className="tm-link mono"
-                              style={{ fontSize: 13 }}
-                              to={`/runs/${x.run_id}`}
-                              title={x.run_id}
-                            >
-                              {shortRunId(x.run_id)}
-                            </Link>
-                          </td>
-                          <td className="mono">{x.system ?? '—'}</td>
-                          <td>{x.ticket_ref ?? '—'}</td>
-                          <td>
-                            {x.current_step
-                              ? `${x.current_step.step_id}${
-                                  x.current_step.position && x.current_step.step_count
-                                    ? ` (${x.current_step.position} of ${x.current_step.step_count})`
-                                    : ''
-                                }`
-                              : '—'}
-                          </td>
-                          <td>
-                            <RunStatusPill label={x.status_label} />
-                          </td>
+        <section className="tm-wrap pt-36 split">
+          <div className="main tm-card stack gap-12">
+            <h2 className="h3">Active runs of this pod</h2>
+            <div>
+              <Section query={runs} skeleton={<Skeleton height={160} />}>
+                {(r) =>
+                  r.data.items.length === 0 ? (
+                    <EmptyState title="No active runs of this pod in your systems">
+                      Start one in Claude Code with the command above.
+                    </EmptyState>
+                  ) : (
+                    <TableRegion label="Active runs of this pod" minWidth={720}>
+                      <thead>
+                        <tr>
+                          <th scope="col">Run</th>
+                          <th scope="col">System</th>
+                          <th scope="col">Ticket</th>
+                          <th scope="col">Step</th>
+                          <th scope="col">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </TableRegion>
-                )
-              }
-            </Section>
+                      </thead>
+                      <tbody>
+                        {r.data.items.map((x) => (
+                          <tr key={x.run_id}>
+                            <td>
+                              <Link
+                                className="tm-link mono"
+                                style={{ fontSize: 13 }}
+                                to={`/runs/${x.run_id}`}
+                                title={x.run_id}
+                              >
+                                {shortRunId(x.run_id)}
+                              </Link>
+                            </td>
+                            <td className="mono">{x.system ?? '—'}</td>
+                            <td>{x.ticket_ref ?? '—'}</td>
+                            <td>
+                              {x.current_step
+                                ? `${x.current_step.step_id}${
+                                    x.current_step.position && x.current_step.step_count
+                                      ? ` (${x.current_step.position} of ${x.current_step.step_count})`
+                                      : ''
+                                  }`
+                                : '—'}
+                            </td>
+                            <td>
+                              <RunStatusPill label={x.status_label} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </TableRegion>
+                  )
+                }
+              </Section>
+            </div>
           </div>
-          <FitCheck pod={p} />
+          <aside className="side" aria-label="Fit check">
+            <FitCheck pod={p} />
+          </aside>
         </section>
       ) : (
         <section className="tm-wrap pt-36 grid g-320">
