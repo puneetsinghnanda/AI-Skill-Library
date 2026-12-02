@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useRun } from '../api/queries';
 import type { RunDetail as Run } from '../api/types';
 import { useView } from '../app/ViewContext';
-import { CodeChip } from '../components/CodeChip';
+import { CodeChip, CopyButton } from '../components/CodeChip';
 import { ToneIcon } from '../components/Icons';
 import { IndeterminateBar, LiveDot } from '../components/Motion';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
@@ -82,7 +82,7 @@ function ProgressCard({
         ) : null}
       </div>
       <div
-        className="run-track"
+        className="sr-only"
         role="img"
         aria-label={`Progress: ${[doneText, ...rest].join(', ')}`}
       >
@@ -94,10 +94,7 @@ function ProgressCard({
         <ol
           className="run-steps"
           aria-label="Steps of this run"
-          style={{
-            gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))`,
-            minWidth: total * 120,
-          }}
+          style={{ minWidth: p.steps.reduce((w, x) => w + 72 + x.step.step_id.length * 7.5, 0) }}
         >
           {p.steps.map((s) => (
             <li
@@ -118,6 +115,7 @@ function ProgressCard({
                 <span className="l">{s.step.step_id}</span>
                 <span className="xsmall text-2">{s.short}</span>
               </span>
+              <span className="run-link" aria-hidden="true" />
             </li>
           ))}
         </ol>
@@ -129,6 +127,34 @@ function ProgressCard({
 /** What the run is doing now and what a person has to do next. */
 function NowCard({ d, p, engineer }: { d: Run; p: RunProgress; engineer: string }) {
   const { next_action: next, status } = d.run;
+  if (status === 'COMPLETED') {
+    const pr = d.pull_requests.find((x) => x.state === 'open') ?? d.pull_requests[0];
+    const done = d.run.status_label === 'Completed';
+    return (
+      <section className="tm-card run-ended" aria-labelledby="run-now">
+        <div className="row between align-center gap-16">
+          <div className="stack gap-4 min-w-0">
+            <p className={`kicker ${done ? 'kicker-green' : 'kicker-amber'}`}>
+              {d.run.status_label}
+            </p>
+            <h2 id="run-now" className="h2-md">
+              {done && pr && pr.state === 'open'
+                ? `PR #${pr.number} is in review`
+                : done && pr
+                  ? `PR #${pr.number}`
+                  : d.run.status_label}
+            </h2>
+          </div>
+          {next.kind !== 'none' && next.text ? <Badge tone="find">Next: {next.text}</Badge> : null}
+        </div>
+        {next.command ? (
+          <div className="mt-16">
+            <CodeChip code={next.command} />
+          </div>
+        ) : null}
+      </section>
+    );
+  }
   const cur = p.current;
   const s = cur?.step;
   const live = status === 'RUNNING';
@@ -182,10 +208,7 @@ function NowCard({ d, p, engineer }: { d: Run; p: RunProgress; engineer: string 
       aria-labelledby="run-now"
     >
       <div className="row between align-start gap-16">
-        <div className="row gap-14 align-start now-head">
-          <span className="tm-icon" aria-hidden="true">
-            <TerminalIcon />
-          </span>
+        <div className="now-head">
           <div className="stack gap-4 min-w-0 break-any">
             <p className={`kicker ${amber ? 'kicker-amber' : ''}`.trim()}>
               {eyebrow}
@@ -206,15 +229,9 @@ function NowCard({ d, p, engineer }: { d: Run; p: RunProgress; engineer: string 
             ) : null}
           </div>
         </div>
-        {live ? (
-          <span className="row gap-8 small strong now-working">
-            <LiveDot />
-            Working
-          </span>
-        ) : null}
       </div>
       {live ? <IndeterminateBar className="mt-20" /> : null}
-      <div className="row between gap-16 mt-20 inset">
+      <div className="row between gap-16 mt-20 now-next">
         <div className="stack gap-4">
           <p className="m-0 strong">Next action</p>
           <p className="m-0 body">{text}</p>
@@ -222,26 +239,6 @@ function NowCard({ d, p, engineer }: { d: Run; p: RunProgress; engineer: string 
         {next.command ? <CodeChip code={next.command} /> : null}
       </div>
     </section>
-  );
-}
-
-function TerminalIcon() {
-  return (
-    <svg
-      width={22}
-      height={22}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M4 17l6-6-6-6" />
-      <path d="M12 19h8" />
-    </svg>
   );
 }
 
@@ -325,6 +322,11 @@ function ActivityCard({ items }: { items: ActivityItem[] }) {
       ) : (
         list
       )}
+      {scrolls ? (
+        <p className="m-0 xsmall text-2" aria-hidden="true">
+          Scroll for older events
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -368,9 +370,9 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
         }
         actions={
           <>
-            <CodeChip code={r.run_id} onDark />
+            <CopyButton value={r.run_id} label="Copy run id" />
             <a
-              className="tm-btn btn-secondary"
+              className="tm-btn btn-light"
               href={d.links.companion_runs_url}
               rel="noreferrer noopener"
             >
@@ -385,12 +387,12 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
       <div className="page-body">
         {p.steps.length ? <ProgressCard d={d} p={p} motion={motion} onMotion={setMotion} /> : null}
 
-        <div className="split">
+        <div className="split run-split">
           <div className="main">
             <NowCard d={d} p={p} engineer={engineer} />
 
-            <TableCard title="Steps" id="run-steps-title">
-              <TableRegion label="Step details" minWidth={760}>
+            <TableCard title="Step details" id="run-steps-title">
+              <TableRegion label="Step details" minWidth={640} className="run-steps-table">
                 <thead>
                   <tr>
                     <th scope="col">#</th>
@@ -421,10 +423,10 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
                         }
                       >
                         <td>{v.n}</td>
-                        <td className="strong nowrap">{s.step_id}</td>
-                        <td className="mono nowrap">
+                        <td className="strong">{s.step_id}</td>
+                        <td className="mono small">
                           {s.kind === 'gate' ? 'human gate' : (s.skill_id ?? '—')}
-                          {s.skill_version ? ` ${s.skill_version}` : ''}
+                          {s.skill_id && s.skill_version ? ` ${s.skill_version}` : ''}
                         </td>
                         <td>
                           <StepOutcome s={v} />
@@ -499,9 +501,14 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
             ) : null}
 
             {d.step_metrics ? (
-              <div className="tm-card stack gap-10">
-                <h2 className="card-title">Run metrics</h2>
-                <dl className="kv-rows m-0">
+              <div className="tm-card stack gap-16">
+                <div className="row between align-end gap-12">
+                  <h2 className="card-title">Run metrics</h2>
+                  <p className="small text-2 m-0">
+                    Steps only; the run loop between attempts is not counted.
+                  </p>
+                </div>
+                <dl className="run-figures m-0">
                   <div>
                     <dt>Attempts</dt>
                     <dd>
@@ -551,21 +558,47 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
                     </div>
                   )}
                 </dl>
-                <p className="small text-2 m-0">
-                  Steps only; the run loop between attempts is not counted.
-                  {d.step_metrics.measured_attempts < d.step_metrics.attempts
-                    ? ` Times measured on ${d.step_metrics.measured_attempts} of ${d.step_metrics.attempts} attempts.`
-                    : ''}
-                  {d.step_metrics.token_attempts < d.step_metrics.measured_attempts
-                    ? ` Tokens counted on ${d.step_metrics.token_attempts} of ${d.step_metrics.measured_attempts} attempts (no Claude Code transcript on the others).`
-                    : ''}
-                </p>
+                {d.step_metrics.measured_attempts < d.step_metrics.attempts ||
+                d.step_metrics.token_attempts < d.step_metrics.measured_attempts ? (
+                  <p className="small text-2 m-0">
+                    {d.step_metrics.measured_attempts < d.step_metrics.attempts
+                      ? ` Times measured on ${d.step_metrics.measured_attempts} of ${d.step_metrics.attempts} attempts.`
+                      : ''}
+                    {d.step_metrics.token_attempts < d.step_metrics.measured_attempts
+                      ? ` Tokens counted on ${d.step_metrics.token_attempts} of ${d.step_metrics.measured_attempts} attempts (no Claude Code transcript on the others).`
+                      : ''}
+                  </p>
+                ) : null}
               </div>
             ) : null}
             {showNames}
           </div>
 
-          <aside className="side" aria-label="Activity, open questions, pull requests and tokens">
+          <aside className="side" aria-label="Pull requests, activity, open questions and tokens">
+            <div className="tm-card stack gap-10">
+              <h2 className="card-title">Pull requests</h2>
+              {d.pull_requests.length === 0 ? (
+                <p className="body text-2 m-0">
+                  {r.status === 'COMPLETED'
+                    ? 'No pull request for this run.'
+                    : `No pull request yet. It opens ${prAt ? `after step ${prAt}` : 'at the end of the run'}.`}
+                </p>
+              ) : (
+                <ul className="plain-list stack gap-8">
+                  {d.pull_requests.map((pr) => (
+                    <li key={`${pr.repo}-${pr.number}`} className="row between gap-8">
+                      <a href={pr.url} rel="noreferrer noopener">
+                        {pr.repo} #{pr.number}
+                      </a>
+                      <span className="row gap-6">
+                        <StatusBadge status={prStatus(pr.state, pr.draft)} />
+                        <StatusBadge status={ciStatus(pr.ci_result)} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <ActivityCard items={runActivity(d, p)} />
             {d.questions.length === 0 ? (
               <div className="tm-card stack gap-8">
@@ -603,30 +636,6 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
                 </div>
               ))
             )}
-            <div className="tm-card stack gap-10">
-              <h2 className="card-title">Pull requests</h2>
-              {d.pull_requests.length === 0 ? (
-                <p className="body text-2 m-0">
-                  {r.status === 'COMPLETED'
-                    ? 'No pull request for this run.'
-                    : `No pull request yet. It opens ${prAt ? `after step ${prAt}` : 'at the end of the run'}.`}
-                </p>
-              ) : (
-                <ul className="plain-list stack gap-8">
-                  {d.pull_requests.map((pr) => (
-                    <li key={`${pr.repo}-${pr.number}`} className="row between gap-8">
-                      <a href={pr.url} rel="noreferrer noopener">
-                        {pr.repo} #{pr.number}
-                      </a>
-                      <span className="row gap-6">
-                        <StatusBadge status={prStatus(pr.state, pr.draft)} />
-                        <StatusBadge status={ciStatus(pr.ci_result)} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
             <div className="tm-card stack gap-10">
               <h2 className="card-title">Tokens and cost</h2>
               {d.usage ? (

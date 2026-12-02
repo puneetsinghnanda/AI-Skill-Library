@@ -2150,3 +2150,109 @@ button.tm-link {
   color: var(--tm-primary);
   text-decoration: underline;
 }
+
+/* ---- Run detail, design EngRunRunning.html / EngRunCompleted.html ---- */
+
+/* one-row stepper: node, label, then a line to the next step */
+.run-progress .run-steps {
+  display: flex;
+  align-items: center;
+}
+
+.run-progress .run-step {
+  flex: 1 1 auto;
+  padding: 0;
+}
+
+.run-progress .run-step:last-child {
+  flex: 0 0 auto;
+}
+
+.run-progress .run-step .l {
+  white-space: nowrap;
+}
+
+.run-link {
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 2px;
+  margin: 0 10px;
+  border-radius: 2px;
+  background: var(--tm-line);
+}
+
+.run-step:last-child .run-link {
+  display: none;
+}
+
+.run-step.done .run-link {
+  background: var(--tm-tone-blue);
+}
+
+.run-step.paused .run-link {
+  background: var(--tm-input);
+}
+
+.run-step.stopped .run-link {
+  background: var(--tm-abort);
+}
+
+/* now card: next action on a soft panel */
+.now-next {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--tm-soft);
+}
+
+.run-now.amber .now-next {
+  background: var(--tm-surface);
+}
+
+.run-ended {
+  padding: 22px 24px;
+}
+
+/* activity: older events fade into the scroll */
+.run-feed-scroll {
+  mask-image: linear-gradient(to bottom, rgb(0 0 0) 78%, rgb(0 0 0 / 15%));
+}
+
+.run-feed-scroll:focus-visible {
+  mask-image: none;
+}
+
+/* run metrics as a figure grid */
+.run-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 18px 16px;
+}
+
+.run-figures dt {
+  font-size: 13px;
+  color: var(--tm-text-2);
+}
+
+.run-figures dd {
+  margin: 4px 0 0;
+  font-family: var(--tm-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--tm-text);
+}
+
+/* Run detail columns match the design: narrower side column, tighter step table */
+.run-split > .side {
+  flex-basis: 300px;
+}
+
+.run-steps-table .tm-table th,
+.run-steps-table .tm-table td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.run-steps-table .tm-table th:first-child,
+.run-steps-table .tm-table td:first-child {
+  padding-left: 20px;
+}

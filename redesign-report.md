@@ -178,6 +178,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 - **§8 Admin "Client not created" summary banner:** not implemented. Inline field errors and focus on the first error work as before.
 - **§3.2 Search:** kept in the top bar, because it is functional (F-30). The placeholder is shortened to "Search".
 - **Print views** (pod one-pager, capability map share): on screen they follow the design (short dark band, white sheet with a photo header and brand line). Print hides the band and prints a plain document.
+- **Run detail (EngRunRunning, EngRunCompleted):** reworked to the designs: "Copy run id" and "Companion repo" buttons, a one-row stepper with joining lines, a simpler Now card and a compact completed card ("PR #N is in review" when the run has an open PR, with "Next: …" from the next action), "Step details" table that fits its card, run metrics as a figure grid, and the side column ordered Pull requests, Activity, Open questions, Tokens. Kept from before: "Pause motion / Live" (the pause control is needed for the live animation), the Approvals card, and "Pull requests" as the heading (a test names it). Runs with many long step names (11 in the demo) scroll the stepper sideways inside its focusable region; the design only shows 7 short names.
 - **Engineer Pods:** the three persona strips (Business unit, Engineers, Delivery managers) are not in `EngPods.html` and were dropped. They were static text.
 - **Engineer Get started:** the "Development seats only" commands stay in a collapsed note in the side column. The design shows them open, but the content module requires them to be collapsed (DEV-01).
 - **Engineer Skills table:** the Version column shows `{skill id} v{version}` (the design shows the version only), because the existing test expects the id and version together.
@@ -209,6 +210,8 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 | Impact H1 | Impact and capability | Results you can share with clients |
 | Capability map share H1 | Capability map | What Truminds AI delivers |
 | Pod detail Engineer | Make every decision | They make every decision. |
+| Run detail | Steps (table title) | Step details |
+| Run detail | (run id code chip) | Copy run id (button) |
 | Skill detail inputs | {input} · required / optional | {input} with a Required / Optional pill |
 
 ## Data gaps (design shows data the app does not have)
