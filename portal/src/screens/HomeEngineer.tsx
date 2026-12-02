@@ -107,9 +107,11 @@ export default function HomeEngineer() {
   const skills = useSkills({ role: role ?? undefined, limit: 3 }, role !== null);
   const releases = useReleases(1);
   const myRuns = runs.data?.pages[0]?.data.items ?? [];
-  // "Running now": from the runs this page already loads (no new endpoint; spec §7.1).
+  // "My runs" side panel: the latest of the runs this page already loads, any status (no new
+  // endpoint; spec §7.1). Live dot and bar only while that run is running.
   const running = myRuns.filter((r) => r.status === 'RUNNING');
-  const latest = running[0];
+  const latest = myRuns[0];
+  const latestLive = latest?.status === 'RUNNING';
   const roleLabel = skills.data?.data.items[0]?.agent_role_label ?? null;
   const firstName = me.display_name?.trim().split(/\s+/)[0] || null;
 
@@ -287,7 +289,7 @@ export default function HomeEngineer() {
             </section>
           </div>
 
-          <aside className="side" aria-label="Needs you, running now, my systems and what is new">
+          <aside className="side" aria-label="Needs you, my runs, my systems and what is new">
             <section className="tm-card stack gap-12" aria-labelledby="home-needs">
               <h2 className="card-title" id="home-needs">
                 Needs you
@@ -319,14 +321,16 @@ export default function HomeEngineer() {
               <section className="tm-card stack gap-12 running-now" aria-labelledby="home-running">
                 <div className="row between gap-8">
                   <h2 className="card-title row gap-10" id="home-running">
-                    <LiveDot />
-                    Running now
+                    {latestLive ? <LiveDot /> : null}
+                    My runs
                   </h2>
-                  <Badge tone="teal">
-                    {running.length} {running.length === 1 ? 'run' : 'runs'}
-                  </Badge>
+                  {running.length ? <Badge tone="teal">{running.length} running</Badge> : null}
                 </div>
-                <IndeterminateBar />
+                {latestLive ? <IndeterminateBar /> : null}
+                <div className="row between gap-8">
+                  <span className="small strong">Latest run</span>
+                  <RunStatusPill label={latest.status_label} />
+                </div>
                 <p className="m-0 small text-2">
                   <Link className="mono" to={`/runs/${latest.run_id}`} title={latest.run_id}>
                     {shortRunId(latest.run_id)}

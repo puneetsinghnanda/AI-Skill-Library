@@ -51,7 +51,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 | F-65 | Waiting on me | as inventoried | titled "Needs you"; same items; empty state has a green check | **changed** (wording) | screens.test |
 | F-66 | What's new | yes | yes | same | — |
 | F-67 | My systems pack badge | "Context pack fresh · signed N days ago" | "Fresh · N days ago" / "Context pack {status} · …" | **changed** (wording) | screenshot |
-| — | Running now (new panel) | — | shown only when my recent runs include RUNNING | **changed** (new, data-limited) | screenshot |
+| — | My runs (new side panel) | — | latest of my 5 recent runs, any status, with its status pill; live dot and bar only while it is running; hidden when I have no runs | **changed** (new) | screenshot |
 | F-70 | Home Business hero | H1 "Reusable AI skills…", "See how it works", "Explore pods", example check card | H1 "AI that delivers. People who decide.", "Book a demo", "See how it works", illustrative pipeline card | **changed** | roles.test, a11y.spec |
 | F-71 | Impact numbers | 4 tiles | the same 4 values as count-up results | same | screenshot |
 | F-72 | Four building blocks (static) | section | replaced by the design's Problem / Four moves / Trust sections | **changed** | — |
@@ -115,7 +115,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
    - **Why:** spec §3.2.
    - **Impact:** Sign out and the role label take one more click. The bar itself still shows initials only. The popover shows `display_name`, which the old test title ("never the full own name") did not allow in the bar. It is the user's own name, per SDD-09 "own name only".
    - **How to restore:** show `me.role_label` next to the avatar, or render the pseudonym instead of `display_name` in the popover.
-   - **Owner decision needed:** yes (privacy owner).
+   - **Owner decision:** accepted 2026-12-02. The name comes from `/v1/me`, which is already loaded, so no API call is added.
 4. **Business Home hero: the "Explore pods" button and the example check card were removed.**
    - **Where:** `portal/src/screens/HomeBusiness.tsx:247`.
    - **Why:** spec §6 (Main.html hero).
@@ -145,19 +145,19 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
    - **Why:** design text.
    - **Impact:** wording only.
    - **How to restore:** revert the string.
-   - **Owner decision needed:** no.
+   - **Owner decision:** accepted 2026-12-02.
 9. **New CTAs with no target of their own: "Book a demo" and "Talk to us about this pod".**
    - **Where:** `portal/src/screens/HomeBusiness.tsx:218` and `:219`.
    - **Why:** spec §6. These go to the pilot mailto when `VITE_PILOT_MAILTO` is set, otherwise to `/get-started`.
    - **Impact:** without the mailto, both land on Get started.
    - **How to restore:** set a real target.
    - **Owner decision needed:** yes (marketing target).
-10. **New "Running now" panel on Engineer Home is limited to my 5 most recent runs.**
-    - **Where:** `portal/src/screens/HomeEngineer.tsx:111`.
-    - **Why:** the design's "Running now in your systems" has no data source; no new fetching is allowed.
-    - **Impact:** a running run of a teammate in my systems, or my sixth-newest run, is not shown.
-    - **How to restore:** remove the panel, or give `/v1/me/home` a running list (backend change).
-    - **Owner decision needed:** yes.
+10. **New "My runs" side panel on Engineer Home** (the design calls it "Running now in your systems").
+    - **Where:** `portal/src/screens/HomeEngineer.tsx` (side column, between "Needs you" and "My systems").
+    - **What it shows:** the latest of my 5 most recent runs (the same data as the "My recent runs" table), whatever its status, with its status pill and a "N running" badge when any of the 5 are running. The live dot and indeterminate bar show only while that latest run is running.
+    - **Impact:** it never shows teammates' runs, because there is no data source for runs across my systems and no new fetching is allowed.
+    - **How to restore:** remove the panel.
+    - **Owner decision:** 2026-12-02, titled "My runs", not limited to active runs.
 
 ## Design not implemented, or implemented differently
 
@@ -174,7 +174,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 - **§6 "Download the overview":** not rendered.
   - Reason: there is no overview document.
 - **§6 Built by Truminds:** capability chips only; no photo collage ("Since 2018" omitted).
-- **§7.1 "Running now in your systems":** titled "Running now" because the data covers my runs only.
+- **§7.1 "Running now in your systems":** built as "My runs" (owner decision). It shows the latest of my recent runs at any status, because the data covers my runs only.
 - **§8 Admin "Client not created" summary banner:** not implemented. Inline field errors and focus on the first error work as before.
 - **§3.2 Search:** kept in the top bar, because it is functional (F-30). The placeholder is shortened to "Search".
 - **Print views** (pod one-pager, capability map share): kept as light documents with the chevron back link; there is no dark band on printouts.
@@ -202,7 +202,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 
 | Screen | Element | What is needed |
 | --- | --- | --- |
-| Home Engineer | Running now in your systems | the running runs across my systems on `/v1/me/home` |
+| Home Engineer | Running now in your systems (built as "My runs") | the running runs across my systems on `/v1/me/home`, if ever wanted |
 | Home Business | 4th pod tab | featured pods `limit=4`, or accept 3 |
 | Home Business | "10 checked steps", "0 merges without a person" | a source or approved static content |
 | Home Business | Marquee of skill names | a skill-name list in `/v1/catalogue/summary` |
