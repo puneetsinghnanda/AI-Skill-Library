@@ -96,7 +96,7 @@ describe('states', () => {
   it('Business numbers show No data yet when the API returns nulls (TC-POR-004)', async () => {
     scenario.empty = true;
     renderApp('/insights', { user: 'viewer' });
-    await findH1('Impact and capability');
+    await findH1('Results you can share with clients');
     expect((await screen.findAllByText('No data yet')).length).toBeGreaterThan(0);
     expect(screen.queryByText('82%')).toBeNull();
   });

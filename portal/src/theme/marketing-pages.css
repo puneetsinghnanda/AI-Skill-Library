@@ -948,6 +948,64 @@ a.mk-tile:hover,
   color: var(--tm-tone-coral);
 }
 
+.mk-bigstat.c4 .mk-bigstat-n {
+  color: var(--tm-muted);
+}
+
+.mk-impact-stats {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+
+.mk-impact-stats .mk-bigstat {
+  padding: 30px;
+  border-radius: 24px;
+}
+
+.mk-impact-stats .mk-bigstat-n {
+  font-size: clamp(40px, 4vw, 56px);
+}
+
+.mk-impact-stats .mk-bigstat-l {
+  font-size: 15px;
+}
+
+.mk-hero-controls {
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+
+.mk-field-dark {
+  color: var(--tm-on-dark-body);
+}
+
+.mk-field-dark select {
+  min-width: 170px;
+}
+
+.mk-split.align-start {
+  align-items: stretch;
+}
+
+.mk-map-card {
+  padding: 24px;
+  border-radius: 24px;
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mk-grow .chart-col .bar {
+    transform-origin: bottom;
+    transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .mk-grow:not(.is-in) .chart-col .bar {
+    transform: scaleY(0);
+  }
+}
+
 .mk-bigstat-l {
   margin: 0;
   font-size: 16px;
@@ -964,6 +1022,81 @@ a.mk-tile:hover,
   font-weight: 700;
   line-height: 1;
   color: var(--tm-soft);
+}
+
+/* hero stat cards (Skill detail) */
+.mk-hero-stats {
+  display: grid;
+  gap: 14px;
+}
+
+.mk-hero-stats li {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 20px;
+  color: var(--tm-ink);
+  background: var(--tm-surface);
+  box-shadow: var(--tm-mk-shadow-float);
+}
+
+.mk-hero-stats .n {
+  flex: none;
+  min-width: 96px;
+  font-family: var(--tm-display);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--tm-navy);
+}
+
+.mk-hero-stats li:nth-child(2) .n {
+  color: var(--tm-tone-green);
+}
+
+.mk-hero-stats li:nth-child(3) .n {
+  color: var(--tm-tone-cyan);
+}
+
+.mk-hero-stats .l {
+  font-size: 15px;
+  color: var(--tm-muted);
+}
+
+/* step position strip (Skill detail) */
+.mk-position {
+  list-style: none;
+  margin: 40px 0 0;
+  padding: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-radius: 24px;
+  border: 1px solid var(--tm-line);
+}
+
+.mk-position li {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--tm-muted);
+  background: var(--tm-soft);
+}
+
+.mk-position li.done {
+  color: var(--tm-tone-green);
+  background: var(--tm-tone-green-bg);
+}
+
+.mk-position li.on {
+  color: var(--tm-on-cyan);
+  background: var(--tm-cyan);
+  box-shadow: var(--tm-shadow-cta);
 }
 
 /* repository card (Get started) */

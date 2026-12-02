@@ -46,6 +46,7 @@ export function MkHero({
   back,
   pre,
   after,
+  below,
 }: {
   docTitle: string;
   kicker?: ReactNode;
@@ -58,6 +59,8 @@ export function MkHero({
   /** Chips shown above the kicker and title (kind, status). */
   pre?: ReactNode;
   after?: ReactNode;
+  /** Full-width content under the hero row (stat tiles). */
+  below?: ReactNode;
 }) {
   return (
     <section className="mk-hero mk-page-hero on-dark">
@@ -80,6 +83,7 @@ export function MkHero({
           </div>
           {media ? <div className="mk-hero-media">{media}</div> : null}
         </div>
+        {below}
       </div>
     </section>
   );

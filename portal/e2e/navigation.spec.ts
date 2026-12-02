@@ -67,7 +67,9 @@ test.describe('persona rules', () => {
   test('TC-POR-003 Run detail sends Business users to Insights', async ({ page }) => {
     await open(page, '/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'viewer');
     await expect(page).toHaveURL(/\/insights$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Impact and capability');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Results you can share with clients',
+    );
   });
 
   test('TC-POR-002 business pages and class A responses carry no run ids, tickets, systems or names', async ({

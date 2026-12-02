@@ -5,6 +5,9 @@ import { canOpenImprovement, useView } from '../app/ViewContext';
 import { HBars } from '../components/Charts';
 import { CodeChip } from '../components/CodeChip';
 import { PageTitle } from '../components/Heading';
+import { ArrowRightIcon, BlockIcon } from '../components/Icons';
+import { MkHead, MkHero } from '../components/Marketing';
+import { Reveal } from '../components/Motion';
 import { StatTile } from '../components/StatTile';
 import { EmptyState, ErrorState, Section, Skeleton, SkeletonGrid } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
@@ -205,6 +208,155 @@ export default function SkillDetail() {
   const pilot = pilotHref(`Request a pilot: ${s.title}`);
   const why = s.portal.why_clients_care ?? [];
   const receives = s.portal.client_receives ?? [];
+
+  if (!eng) {
+    // Business view (design BizSkillDetail.html). Same skill query; the step position comes from
+    // the skill's first workflow (no pod flow is fetched here).
+    const wf = s.workflows[0] ?? null;
+    const stats: { n: string | null; l: string; sub?: string }[] = [
+      { n: count(s.quality.runs), l: 'runs in the last 90 days' },
+      { n: percent(s.quality.first_try_pass), l: 'pass first time' },
+      { n: percent(s.quality.band_mix.high), l: 'high confidence' },
+      {
+        n: percent(s.eval.pass_rate),
+        l: 'signed eval pass rate',
+        sub:
+          s.eval.pass_rate !== null ? `v${s.eval.version} · ${s.eval.cases ?? 0} cases` : undefined,
+      },
+    ];
+    return (
+      <div className="marketing">
+        <MkHero
+          docTitle={s.title}
+          back={<BackLink to="/skills">All skills</BackLink>}
+          pre={
+            <>
+              <span className="mk-chip-s">{s.agent_role_label}</span>
+              <span className="mk-chip-s">{humanize(s.phase)} phase</span>
+              <StatusBadge status={skillStatus(s.status)} />
+            </>
+          }
+          title={s.title}
+          lead={s.summary}
+          actions={
+            <span className="row gap-12 no-print">
+              {s.pods[0] ? (
+                <Link className="tm-btn btn-accent mk-btn-lg" to={`/pods/${s.pods[0].id}`}>
+                  See the pod <ArrowRightIcon />
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="tm-btn btn-on-dark mk-btn-lg"
+                onClick={() => window.print()}
+              >
+                Download one-pager
+              </button>
+              {pilot ? (
+                <a className="tm-btn btn-on-dark mk-btn-lg" href={pilot}>
+                  Request a pilot
+                </a>
+              ) : null}
+            </span>
+          }
+          media={
+            <ul className="plain-list mk-hero-stats" aria-label="Results">
+              {stats.map((x) => (
+                <li key={x.l}>
+                  <span className="n">{x.n ?? 'No data yet'}</span>
+                  <span className="l">
+                    {x.l}
+                    {x.sub ? ` · ${x.sub}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          }
+        />
+
+        <section className="mk-section" aria-labelledby="skill-fit">
+          <div className="tm-wrap">
+            <MkHead
+              id="skill-fit"
+              kicker="Where it fits"
+              title={
+                wf
+                  ? `Step ${wf.position} of ${wf.step_count}, from ticket to pull request`
+                  : 'Where it fits'
+              }
+              sub={
+                s.pods.length ? (
+                  <>
+                    Included in{' '}
+                    {s.pods.map((p, i) => (
+                      <span key={p.id}>
+                        {i > 0 ? (i === s.pods.length - 1 ? ' and ' : ', ') : ''}
+                        the <strong className="strong">{p.title}</strong>
+                      </span>
+                    ))}
+                    , run by the {s.agent_role_label} agent.
+                  </>
+                ) : (
+                  'Not part of a ready-made pod yet.'
+                )
+              }
+            />
+            {wf ? (
+              <ol
+                className="mk-position mk-section-body"
+                aria-label={`Step ${wf.position} of ${wf.step_count}`}
+              >
+                {Array.from({ length: wf.step_count }, (_, i) => (
+                  <li
+                    key={i}
+                    className={i + 1 === wf.position ? 'on' : i + 1 < wf.position ? 'done' : ''}
+                    aria-hidden="true"
+                  >
+                    {i + 1}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="mk-section mk-warm" aria-label="Client value">
+          <div className="tm-wrap mk-grid-auto">
+            <Reveal className="mk-tile">
+              <span className="mk-square mk-sq-2" aria-hidden="true">
+                <BlockIcon kind="person" />
+              </span>
+              <h2 className="mk-tile-h sm">Why clients care</h2>
+              {why.length ? (
+                <ul className="list">
+                  {why.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mk-tile-text">The skill owner has not written this yet.</p>
+              )}
+            </Reveal>
+            <Reveal className="mk-tile" delay={1}>
+              <span className="mk-square mk-sq-1" aria-hidden="true">
+                <BlockIcon kind="skills" />
+              </span>
+              <h2 className="mk-tile-h sm">What the client receives</h2>
+              {receives.length ? (
+                <ul className="list">
+                  {receives.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mk-tile-text">The skill owner has not written this yet.</p>
+              )}
+            </Reveal>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="pb-56">

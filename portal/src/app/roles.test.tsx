@@ -38,13 +38,13 @@ describe('persona switch', () => {
 describe('engineer-only screens', () => {
   it('Run detail sends a Business view to Insights (TC-POR-003)', async () => {
     const { router } = renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'viewer' });
-    await findH1('Impact and capability');
+    await findH1('Results you can share with clients');
     expect(router.state.location.pathname).toBe('/insights');
   });
 
   it('Engineering monitoring sends a Business view to Insights', async () => {
     const { router } = renderApp('/insights/engineering/usage', { user: 'lead', view: 'business' });
-    await findH1('Impact and capability');
+    await findH1('Results you can share with clients');
     expect(router.state.location.pathname).toBe('/insights');
   });
 
