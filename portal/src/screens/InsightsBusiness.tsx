@@ -30,7 +30,7 @@ export default function InsightsBusiness() {
 
   return (
     <div className="pb-56">
-      <section className="band-surface">
+      <section className="band-surface title-band on-dark">
         <div
           className="tm-wrap row between align-end gap-16"
           style={{ paddingTop: 36, paddingBottom: 24 }}

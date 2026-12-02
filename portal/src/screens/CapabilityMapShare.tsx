@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom';
 import { useCapabilityMap } from '../api/queries';
+import { BackLink } from '../components/TitleBand';
 import { CapabilityMapTable } from '../components/CapabilityMapTable';
 import { PageTitle } from '../components/Heading';
 import { StatTile } from '../components/StatTile';
@@ -15,9 +15,7 @@ export default function CapabilityMapShare() {
   return (
     <section className="tm-wrap pt-32 pb-56 stack gap-16">
       <div className="row between gap-12 no-print">
-        <Link className="tm-link" to="/insights">
-          ← Insights
-        </Link>
+        <BackLink to="/insights">Insights</BackLink>
         <button type="button" className="tm-btn btn-primary" onClick={() => window.print()}>
           Print or save as PDF
         </button>

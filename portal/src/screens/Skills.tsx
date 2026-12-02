@@ -57,7 +57,7 @@ export default function Skills() {
   const items = skills.data?.data.items ?? [];
   return (
     <div className="pb-56">
-      <section className="band-surface">
+      <section className="band-surface title-band on-dark">
         <div className="tm-wrap stack gap-20" style={{ paddingTop: 40, paddingBottom: 28 }}>
           <div className="row between align-end gap-12">
             <div>

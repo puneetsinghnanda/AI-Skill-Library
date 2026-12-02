@@ -1939,3 +1939,69 @@ section.tm-card[aria-labelledby='run-now'] {
     padding-top: 16px;
   }
 }
+
+/* ================================================================ legacy page headers -> title band */
+/* Screens that still render their own <section class="band-surface"> header get the dark band. */
+.band-surface.title-band {
+  border-bottom: 0;
+}
+
+.title-band .tm-eyebrow {
+  color: var(--tm-on-dark-kicker);
+}
+
+.title-band .page-h1 {
+  margin: 0;
+}
+
+.title-band .tm-wrap {
+  padding-top: 36px;
+  padding-bottom: 28px;
+}
+
+.title-band .field {
+  color: var(--tm-on-dark-body);
+}
+
+.title-band .toggle {
+  color: var(--tm-on-dark);
+}
+
+.title-band .toggle .text-2,
+.title-band .text-2 {
+  color: var(--tm-on-dark-body);
+}
+
+/* light cards inside the dark band keep ink text */
+.title-band .tm-card,
+.title-band .persona-strip {
+  color: var(--tm-ink);
+}
+
+.title-band .tm-card .text-2,
+.title-band .persona-strip .text-2 {
+  color: var(--tm-muted);
+}
+
+.preview-strip {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: 14px;
+}
+
+.title-band .tm-card .tm-link,
+.title-band .tm-card a:not(.tm-btn) {
+  color: var(--tm-link);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.filter-row .field {
+  align-items: stretch;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tm-muted);
+}

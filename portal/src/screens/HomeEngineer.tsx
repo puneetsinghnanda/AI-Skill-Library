@@ -132,7 +132,7 @@ export default function HomeEngineer() {
         }
       />
 
-      <div className="page-body wide">
+      <div className="page-body">
         <div className="tm-card start-run">
           <span className="start-run-label">Start a run</span>
           <div className="start-run-code">
@@ -209,7 +209,7 @@ export default function HomeEngineer() {
                             {shortRunId(r.run_id)}
                           </Link>
                         </td>
-                        <td>{r.ticket_ref ?? '—'}</td>
+                        <td className="nowrap">{r.ticket_ref ?? '—'}</td>
                         <td>
                           {r.workflow ?? '—'}
                           {r.current_step ? ` · ${r.current_step.step_id}` : ''}

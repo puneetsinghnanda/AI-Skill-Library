@@ -28,7 +28,7 @@ export default function Pods() {
   const pods = usePods({ limit: 100 });
   return (
     <div className="pb-56">
-      <section className="band-surface">
+      <section className="band-surface title-band on-dark">
         <div className="tm-wrap" style={{ paddingTop: 40, paddingBottom: 32 }}>
           <p className="tm-eyebrow">Pods</p>
           <PageTitle title="Pods">AI-augmented pods</PageTitle>

@@ -14,6 +14,7 @@ import { pilotHref } from '../config/env';
 import { runCommand } from '../content/commands';
 import { POD_KIND } from '../content/labels';
 import { percent, shortRunId } from '../lib/format';
+import { BackLink } from '../components/TitleBand';
 import { fitStatus, podStatus, runStatus } from '../lib/status';
 
 function TrackRecord({ m }: { m: PodMetrics }) {
@@ -103,9 +104,7 @@ export default function PodDetail() {
   if (pod.isError) {
     return (
       <div className="tm-wrap pt-32 pb-56 stack gap-16">
-        <Link className="tm-link self-start" to="/pods">
-          ← All pods
-        </Link>
+        <BackLink to="/pods">All pods</BackLink>
         <PageTitle title="Pod">Pod not available</PageTitle>
         <ErrorState error={pod.error} />
       </div>
@@ -119,9 +118,7 @@ export default function PodDetail() {
     <div className="pb-56">
       <section className="band-primary on-primary">
         <div className="tm-wrap stack gap-14" style={{ paddingTop: 32, paddingBottom: 44 }}>
-          <Link className="tm-link self-start" to="/pods">
-            ← All pods
-          </Link>
+          <BackLink to="/pods">All pods</BackLink>
           <div className="row between align-end gap-20">
             <div style={{ flex: '1 1 560px', minWidth: 0 }}>
               <div className="row gap-8">

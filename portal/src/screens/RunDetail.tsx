@@ -421,8 +421,8 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
                         }
                       >
                         <td>{v.n}</td>
-                        <td className="strong">{s.step_id}</td>
-                        <td className="mono">
+                        <td className="strong nowrap">{s.step_id}</td>
+                        <td className="mono nowrap">
                           {s.kind === 'gate' ? 'human gate' : (s.skill_id ?? '—')}
                           {s.skill_version ? ` ${s.skill_version}` : ''}
                         </td>

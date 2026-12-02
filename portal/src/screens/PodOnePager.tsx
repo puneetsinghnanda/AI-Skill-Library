@@ -1,5 +1,6 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { usePod, usePodOnePager } from '../api/queries';
+import { BackLink } from '../components/TitleBand';
 import { PageTitle } from '../components/Heading';
 import { SafeMarkdown } from '../components/SafeMarkdown';
 import { ErrorState, Skeleton } from '../components/States';
@@ -15,9 +16,7 @@ export default function PodOnePager() {
   return (
     <section className="tm-wrap pt-32 pb-56 stack gap-16">
       <div className="row between gap-12 no-print">
-        <Link className="tm-link" to={`/pods/${podId}`}>
-          ← Back to the pod
-        </Link>
+        <BackLink to={`/pods/${podId}`}>Back to the pod</BackLink>
         <button type="button" className="tm-btn btn-primary" onClick={() => window.print()}>
           Print or save as PDF
         </button>

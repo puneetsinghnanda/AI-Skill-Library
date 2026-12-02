@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
 import { count, decimal, localDate, percent, shortRunId } from '../lib/format';
+import { BackLink } from '../components/TitleBand';
 import { flagStatus } from '../lib/status';
 
 function val(v: number | null | undefined): string {
@@ -23,11 +24,9 @@ export default function ImprovementReport() {
   const report = useImprovement(skillId);
   return (
     <div className="pb-56">
-      <section className="band-surface">
+      <section className="band-surface title-band on-dark">
         <div className="tm-wrap stack gap-12" style={{ paddingTop: 28, paddingBottom: 24 }}>
-          <Link className="tm-link self-start" to="/insights/engineering/skills">
-            ← Skill performance
-          </Link>
+          <BackLink to="/insights/engineering/skills">Skill performance</BackLink>
           <p className="tm-eyebrow">Improvement report</p>
           <PageTitle title={`Improvement report ${skillId}`} className="page-h1 mono">
             {skillId}

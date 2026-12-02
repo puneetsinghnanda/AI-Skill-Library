@@ -13,6 +13,7 @@ import { TableRegion } from '../components/TableRegion';
 import { env, pilotHref } from '../config/env';
 import { runCommand } from '../content/commands';
 import { count, humanize, percent } from '../lib/format';
+import { BackLink } from '../components/TitleBand';
 import { skillStatus } from '../lib/status';
 
 const TABS = [
@@ -192,9 +193,7 @@ export default function SkillDetail() {
   if (skill.isError) {
     return (
       <div className="tm-wrap pt-32 pb-56 stack gap-16">
-        <Link className="tm-link self-start" to="/skills">
-          ← All skills
-        </Link>
+        <BackLink to="/skills">All skills</BackLink>
         <PageTitle title="Skill">Skill not available</PageTitle>
         <ErrorState error={skill.error} />
       </div>
@@ -209,11 +208,11 @@ export default function SkillDetail() {
 
   return (
     <div className="pb-56">
-      <section className="band-surface">
+      <section className="band-surface title-band on-dark">
         <div className="tm-wrap stack gap-14" style={{ paddingTop: 28, paddingBottom: 28 }}>
-          <Link className="tm-link self-start no-print" to="/skills">
-            ← All skills
-          </Link>
+          <BackLink to="/skills" className="no-print">
+            All skills
+          </BackLink>
           <div className="row between align-start gap-20">
             <div style={{ flex: '1 1 560px', minWidth: 0 }}>
               <div className="row gap-8">

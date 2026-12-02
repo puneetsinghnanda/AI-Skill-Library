@@ -155,7 +155,7 @@ function RecordBody({ step }: { step: RunStep }) {
         </p>
         <ul className="plain-list severity-tiles" aria-label="Findings">
           {sev.map(([label, n]) => (
-            <li key={label} className={`severity-tile ${label.toLowerCase()}`}>
+            <li key={label} className={`severity-tile ${n ? label.toLowerCase() : ''}`.trim()}>
               <span className="severity-label">{label}</span>
               <span className="severity-n">{n ?? 0}</span>
             </li>
