@@ -11,6 +11,7 @@ import './theme/base.css';
 import './theme/v2.css';
 import './theme/marketing.css';
 import './theme/marketing-pages.css';
+import './theme/marketing-home.css';
 import './theme/print.css';
 
 const root = document.getElementById('root');

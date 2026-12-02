@@ -3,7 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useBusiness, usePods, useSummary } from '../api/queries';
 import type { PodCard } from '../api/types';
 import { PageTitle } from '../components/Heading';
-import { SearchIcon } from '../components/Icons';
+import team from '../assets/photos/team.jpg';
+import testing from '../assets/photos/testing.jpg';
+import { CheckIcon, SearchIcon } from '../components/Icons';
+import { MkCtaBand, MkPhoto, initials } from '../components/Marketing';
 import { CountUp, Reveal, reducedMotion } from '../components/Motion';
 import { Section, SkeletonGrid } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
@@ -88,36 +91,58 @@ function PipelineCard() {
       aria-label="Illustration: a change request moving from ticket to pull request"
       role="img"
     >
-      <div className="mk-product-card">
-        <div className="row between gap-8">
-          <span className="small strong">Change request · from ticket to pull request</span>
-          <span className="mk-illustrative">Illustrative</span>
-        </div>
-        <ol className="mk-pipeline">
-          {PIPELINE.map((p, n) => (
-            <li key={p} style={{ animationDelay: `${n * 0.45}s` }}>
-              <span className="mk-pipe-n">{n + 1}</span>
-              <span className="xsmall">{p}</span>
-            </li>
-          ))}
-        </ol>
-        <div className="mk-product-rows">
-          <div>
-            <span className="xsmall text-2">Checks</span>
-            <span className="small strong">Passed at every step</span>
+      <div className="mk-product-frame">
+        <div className="mk-product-card">
+          <div className="mk-product-bar">
+            <span className="mk-dot coral" />
+            <span className="mk-dot yellow" />
+            <span className="mk-dot green" />
+            <span className="mk-product-name">Change request · from ticket to pull request</span>
+            <span className="mk-illustrative">Illustrative</span>
           </div>
-          <div>
-            <span className="xsmall text-2">Design gate</span>
-            <span className="small strong">Approved by your tech lead</span>
-          </div>
-          <div>
-            <span className="xsmall text-2">Pull request</span>
-            <span className="small strong">Waiting for your review</span>
+          <div className="mk-product-body">
+            <div className="mk-track">
+              <span className="mk-traveller" />
+              <ol className="mk-pipeline">
+                {PIPELINE.map((p, n) => (
+                  <li key={p} style={{ animationDelay: `${n * 1.2 - 0.7}s` }}>
+                    <span className="mk-pipe-n">{n + 1}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="mk-pipe-labels">
+              {PIPELINE.map((p) => (
+                <span key={p}>{p}</span>
+              ))}
+            </div>
+            <div className="mk-product-rows">
+              <div>
+                <span className="l">Checks</span>
+                <span className="v green">Passed at every step</span>
+              </div>
+              <div>
+                <span className="l">Design gate</span>
+                <span className="v">Approved by your tech lead</span>
+              </div>
+              <div>
+                <span className="l">Pull request</span>
+                <span className="v yellow">Waiting for your review</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
-      <span className="mk-chip mk-chip-a">Threat model checked</span>
-      <span className="mk-chip mk-chip-b">Question sent to your product owner</span>
+      <span className="mk-chip mk-chip-a">
+        <span className="mk-chip-ico green">
+          <CheckIcon size={12} />
+        </span>
+        Threat model checked
+      </span>
+      <span className="mk-chip mk-chip-b">
+        <span className="mk-chip-ico coral">?</span>
+        Question sent to your product owner
+      </span>
     </div>
   );
 }
@@ -161,44 +186,59 @@ function PodTabs({ items, talk }: { items: PodCard[]; talk: (p: PodCard) => stri
         id={`${base}-p`}
         aria-labelledby={`${base}-t${sel}`}
       >
-        <div className="row gap-10">
-          <h3 className="mk-pod-title">{pod.title}</h3>
-          <StatusBadge status={podStatus(pod.status)} />
-        </div>
-        {pod.summary ? <p className="mk-pod-text">{pod.summary}</p> : null}
-        <ul className="plain-list row gap-8" aria-label="AI agents in the pod">
-          {pod.agents.map((a) => (
-            <li key={a} className="mk-agent">
-              {a}
-            </li>
-          ))}
-        </ul>
-        <div className="row gap-12">
-          {external ? (
-            <a className="tm-btn btn-accent" href={talk(pod)}>
-              Talk to us about this pod
-            </a>
-          ) : (
-            <Link className="tm-btn btn-accent" to={talk(pod)}>
-              Talk to us about this pod
+        <span className="mk-pod-glow" aria-hidden="true" />
+        <div className="mk-pod-text-col">
+          <div className="row gap-10">
+            <h3 className="mk-pod-title">{pod.title}</h3>
+            <StatusBadge status={podStatus(pod.status)} />
+          </div>
+          {pod.summary ? <p className="mk-pod-text">{pod.summary}</p> : null}
+          <ul className="plain-list row gap-8" aria-label="AI agents in the pod">
+            {pod.agents.map((a, i) => (
+              <li key={a} className="mk-agent">
+                <span className={`mk-agent-av av-${i % 4}`} aria-hidden="true">
+                  {pod.code[i] ?? initials(a)}
+                </span>
+                {a}
+              </li>
+            ))}
+          </ul>
+          {pod.people.filter(Boolean).length ? (
+            <p className="mk-pod-people">
+              <strong>Your people stay accountable:</strong>{' '}
+              {pod.people.filter(Boolean).join(', ').toLowerCase()}
+            </p>
+          ) : null}
+          <div className="row gap-12">
+            {external ? (
+              <a className="tm-btn btn-accent" href={talk(pod)}>
+                Talk to us about this pod
+              </a>
+            ) : (
+              <Link className="tm-btn btn-accent" to={talk(pod)}>
+                Talk to us about this pod
+              </Link>
+            )}
+            <Link className="tm-btn btn-on-dark" to={`/pods/${pod.id}`}>
+              View pod<span className="sr-only">: {pod.title}</span>
             </Link>
-          )}
-          <Link className="tm-btn btn-on-dark" to={`/pods/${pod.id}`}>
-            View pod<span className="sr-only">: {pod.title}</span>
-          </Link>
+          </div>
+        </div>
+        <div className="mk-pod-photo">
+          <img src={testing} alt="" loading="lazy" decoding="async" />
         </div>
       </div>
     </>
   );
 }
 
-function BigStat({ value, label }: { value: string | null; label: string }) {
+function BigStat({ value, label, tone }: { value: string | null; label: string; tone: number }) {
   return (
-    <div className="mk-stat">
-      <p className="mk-stat-n">
+    <div className={`mk-bigstat c${tone}`}>
+      <p className="mk-bigstat-n">
         {value === null ? 'No data yet' : <CountUp value={value} whenVisible />}
       </p>
-      <p className="mk-stat-l">{label}</p>
+      <p className="mk-bigstat-l">{label}</p>
     </div>
   );
 }
@@ -235,11 +275,13 @@ export default function HomeBusiness() {
     );
 
   return (
-    <div className="marketing">
+    <div className="marketing mk-home">
       {/* 1. Hero */}
-      <section className="mk-hero on-dark">
+      <section className="mk-hero mk-home-hero on-dark">
         <span className="mk-glow mk-glow-a" aria-hidden="true" />
         <span className="mk-glow mk-glow-b" aria-hidden="true" />
+        <span className="mk-glow mk-glow-c" aria-hidden="true" />
+        <span className="mk-grid-bg" aria-hidden="true" />
         <div className="tm-wrap mk-hero-inner">
           <div className="mk-hero-text">
             <span className="mk-pill">AI-augmented delivery teams from Truminds</span>
@@ -294,7 +336,7 @@ export default function HomeBusiness() {
             <h2 className="mk-h2" id="mk-problem">
               AI writes code fast.
               <br />
-              Proving it is right is the hard part.
+              <span className="mk-h2-accent">Proving it is right is the hard part.</span>
             </h2>
           </Reveal>
           <ol className="plain-list mk-grid-3">
@@ -312,11 +354,13 @@ export default function HomeBusiness() {
       {/* 4. How it works */}
       <section className="mk-section mk-tint" aria-labelledby="mk-how">
         <div className="tm-wrap">
-          <Reveal>
-            <p className="kicker">How it works</p>
-            <h2 className="mk-h2" id="mk-how">
-              From ticket to pull request in four moves
-            </h2>
+          <Reveal className="mk-head-split">
+            <div>
+              <p className="kicker kicker-teal">How it works</p>
+              <h2 className="mk-h2" id="mk-how">
+                From ticket to pull request in four moves
+              </h2>
+            </div>
             <p className="mk-sub">
               The same flow for new features and changes to existing systems, in any technology.
             </p>
@@ -336,9 +380,9 @@ export default function HomeBusiness() {
       {/* 5. Pods */}
       <section className="mk-section" aria-labelledby="mk-pods">
         <div className="tm-wrap">
-          <div className="row between align-end gap-16">
-            <Reveal>
-              <p className="kicker">AI pods</p>
+          <div className="mk-pods-head">
+            <Reveal className="mk-head center">
+              <p className="kicker kicker-coral">AI pods</p>
               <h2 className="mk-h2" id="mk-pods">
                 A delivery team, ready on day one
               </h2>
@@ -367,30 +411,55 @@ export default function HomeBusiness() {
 
       {/* 6. Trust */}
       <section className="mk-section mk-dark on-dark" aria-labelledby="mk-trust">
-        <div className="tm-wrap">
-          <Reveal>
-            <p className="kicker">Trust by design</p>
-            <h2 className="mk-h2" id="mk-trust">
-              Your code stays under your control
-            </h2>
-          </Reveal>
-          <ol className="plain-list mk-grid-3">
-            {TRUST.map((t, i) => (
-              <Reveal as="li" className="mk-dark-card" key={t.t} delay={i}>
-                <span className="mk-step">{i + 1}</span>
-                <h3 className="mk-h3">{t.t}</h3>
-                <p className="mk-text">{t.d}</p>
-              </Reveal>
-            ))}
-          </ol>
+        <div className="tm-wrap mk-trust">
+          <div className="mk-shield" aria-hidden="true">
+            <span className="ring" />
+            <span className="ring r2" />
+            <span className="dash" />
+            <span className="core">
+              <svg
+                width={64}
+                height={64}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                focusable="false"
+              >
+                <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+            </span>
+          </div>
+          <div className="stack gap-24">
+            <Reveal>
+              <p className="kicker">Trust by design</p>
+              <h2 className="mk-h2" id="mk-trust">
+                Your code stays under your control
+              </h2>
+            </Reveal>
+            <ol className="plain-list stack gap-20">
+              {TRUST.map((t, i) => (
+                <Reveal as="li" className="mk-trust-item" key={t.t} delay={i + 1}>
+                  <span className="mk-trust-n">{i + 1}</span>
+                  <div>
+                    <h3 className="mk-trust-h">{t.t}</h3>
+                    <p className="mk-text">{t.d}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </ol>
+          </div>
         </div>
       </section>
 
       {/* 7. Results: the same aggregates as the old "library at a glance" */}
       <section className="mk-section" aria-labelledby="mk-results">
         <div className="tm-wrap">
-          <Reveal>
-            <p className="kicker">Results so far</p>
+          <Reveal className="mk-head center">
+            <p className="kicker kicker-green">Results so far</p>
             <h2 className="mk-h2" id="mk-results">
               Measured, not promised
             </h2>
@@ -400,10 +469,12 @@ export default function HomeBusiness() {
               {(s) => (
                 <>
                   <BigStat
+                    tone={0}
                     value={count(s.data.skills_in_production)}
                     label={`AI skills in production, across ${s.data.roles_covered} roles and ${s.data.phases_covered} SDLC phases`}
                   />
                   <BigStat
+                    tone={1}
                     value={count(s.data.pods_ready)}
                     label="ready-made AI-augmented delivery teams"
                   />
@@ -414,10 +485,12 @@ export default function HomeBusiness() {
               {(b) => (
                 <>
                   <BigStat
+                    tone={2}
                     value={percent(b.data.first_try_pass.value)}
                     label="of outputs pass every check first time"
                   />
                   <BigStat
+                    tone={3}
                     value={count(b.data.prs_delivered.value)}
                     label="pull requests reviewed and merged by people, last 90 days"
                   />
@@ -425,7 +498,7 @@ export default function HomeBusiness() {
               )}
             </Section>
           </div>
-          <p className="small text-2 mt-16">
+          <p className="small text-2 mt-16 mk-center-text">
             Aggregates from the Insights service. No client names, tickets or repositories.
           </p>
         </div>
@@ -499,50 +572,54 @@ export default function HomeBusiness() {
       </section>
 
       {/* 8. Built by Truminds */}
-      <section className="mk-section" aria-labelledby="mk-built">
-        <div className="tm-wrap">
-          <p className="kicker">Built by Truminds</p>
-          <h2 className="mk-h2" id="mk-built">
-            Engineers who ship, with AI that is held to account
-          </h2>
-          <p className="mk-sub">
-            Our pods come from the same teams that build AI/ML, IoT, cloud, 5G and embedded products
-            for clients worldwide.
-          </p>
-          <ul className="plain-list row gap-8 mt-20" aria-label="Engineering capabilities">
-            {CAPABILITIES.map((c) => (
-              <li key={c} className="mk-cap">
-                {c}
-              </li>
-            ))}
-          </ul>
+      <section className="mk-section mk-warm" aria-labelledby="mk-built">
+        <div className="tm-wrap mk-split">
+          <Reveal className="mk-built-photo">
+            <MkPhoto src={team} alt="Truminds engineers" height={460} />
+            <div className="mk-since" aria-hidden="true">
+              <p className="n">Since 2018</p>
+              <p className="l">engineering for the connected world</p>
+            </div>
+          </Reveal>
+          <Reveal delay={1} className="stack gap-20">
+            <p className="kicker kicker-coral">Built by Truminds</p>
+            <h2 className="mk-h2 m-0" id="mk-built">
+              Engineers who ship, with AI that is held to account
+            </h2>
+            <p className="mk-sub m-0">
+              Our pods come from the same teams that build AI/ML, IoT, cloud, 5G and embedded
+              products for clients worldwide.
+            </p>
+            <ul className="plain-list row gap-8" aria-label="Engineering capabilities">
+              {CAPABILITIES.map((c) => (
+                <li key={c} className="mk-cap">
+                  {c}
+                </li>
+              ))}
+            </ul>
+          </Reveal>
         </div>
       </section>
 
       {/* 9. CTA band */}
-      <section className="mk-section">
-        <div className="tm-wrap">
-          <div className="mk-cta">
-            <div className="stack gap-8">
-              <h2 className="mk-h2 m-0">Bring an AI-augmented pod to your next engagement</h2>
-              <p className="mk-sub m-0">
-                Share the capability map with a client, or ask the AI practice to scope a pilot.
-              </p>
-            </div>
-            <div className="row gap-12">
-              {demoBtn('tm-btn btn-accent')}
-              <Link className="tm-btn btn-secondary" to="/insights">
-                Open capability map
-              </Link>
-              {pilot ? (
-                <a className="tm-btn btn-secondary" href={pilot}>
-                  Request a pilot
-                </a>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
+      <MkCtaBand
+        id="mk-contact"
+        title="Bring AI-augmented delivery to your next release"
+        sub="See a pod run on a change request like yours, and agree a pilot with clear checks and clear owners."
+        actions={
+          <>
+            {demoBtn('tm-btn btn-accent mk-btn-lg')}
+            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/insights">
+              Open capability map
+            </Link>
+            {pilot ? (
+              <a className="tm-btn btn-on-dark mk-btn-lg" href={pilot}>
+                Request a pilot
+              </a>
+            ) : null}
+          </>
+        }
+      />
     </div>
   );
 }
