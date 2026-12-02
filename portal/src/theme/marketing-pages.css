@@ -933,6 +933,17 @@ a.mk-tile:hover,
   color: var(--tm-muted);
 }
 
+.mk-ghost-n {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  font-family: var(--tm-display);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--tm-soft);
+}
+
 /* repository card (Get started) */
 .mk-repo {
   display: flex;

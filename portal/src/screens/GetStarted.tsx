@@ -1,4 +1,10 @@
 import { Link } from 'react-router-dom';
+import handshake from '../assets/photos/handshake.jpg';
+import team from '../assets/photos/team.jpg';
+import type { Release } from '../api/types';
+import { ArrowRightIcon, BlockIcon, CheckIcon } from '../components/Icons';
+import { MkHero, MkPhoto } from '../components/Marketing';
+import { Reveal } from '../components/Motion';
 import { useReleases } from '../api/queries';
 import { useView } from '../app/ViewContext';
 import { CodeChip } from '../components/CodeChip';
@@ -19,6 +25,7 @@ export default function GetStarted() {
   const releases = useReleases(1);
   const latest = releases.data?.data.items[0] ?? null;
   const steps = engineerSteps(latest?.plugin_version ?? null);
+  if (!eng) return <BusinessGetStarted latest={latest} />;
   return (
     <div className="pb-56">
       <section className="band-primary on-primary">
@@ -151,6 +158,113 @@ function HelpCard() {
       <p className="body text-2 m-0">
         Ask in the AI practice channel, or read the troubleshooting guide in the repository README.
       </p>
+    </div>
+  );
+}
+
+/** Get started, Business view (design BizGetStarted.html). Same content and repository card. */
+function BusinessGetStarted({ latest }: { latest: Release | null }) {
+  const icons = ['skills', 'pods', 'person', 'workflows'] as const;
+  return (
+    <div className="marketing">
+      <MkHero
+        docTitle="Get started"
+        kicker="Get started"
+        title="Take AI-augmented delivery to your next client"
+        lead="Four steps from first meeting to a running pod. Everything you show is client-safe."
+        actions={
+          <>
+            <Link className="tm-btn btn-accent mk-btn-lg" to="/insights">
+              Open capability map <ArrowRightIcon />
+            </Link>
+            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/pods">
+              Browse pods
+            </Link>
+          </>
+        }
+        media={
+          <MkPhoto
+            src={handshake}
+            float={
+              <span className="row gap-12" style={{ flexWrap: 'nowrap' }}>
+                <span className="mk-float-icon green">
+                  <CheckIcon size={18} />
+                </span>
+                <span className="stack gap-4">
+                  <span className="small strong">Written consent first</span>
+                  <span className="xsmall text-2">No client code is used before it.</span>
+                </span>
+              </span>
+            }
+          />
+        }
+      />
+
+      <section className="mk-section" aria-labelledby="gs-steps">
+        <div className="tm-wrap">
+          <h2 className="mk-h2 m-0" id="gs-steps">
+            Four steps to a running pod
+          </h2>
+          <ol className="plain-list mk-grid-auto narrow mk-section-body">
+            {BUSINESS_STEPS.map((s, i) => (
+              <Reveal as="li" key={s.title} delay={i} className="mk-tile mk-lift">
+                <span className="mk-ghost-n" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span className={`mk-square mk-sq-${i % 4}`} aria-hidden="true">
+                  <BlockIcon kind={icons[i] ?? 'pods'} />
+                </span>
+                <h3 className="mk-tile-h sm">
+                  <span className="sr-only">Step {i + 1}: </span>
+                  {s.title}
+                </h3>
+                <p className="mk-tile-text grow">{s.text}</p>
+                {s.link ? (
+                  <Link className="tm-link self-start" to={s.link.to}>
+                    {s.link.label}
+                  </Link>
+                ) : null}
+              </Reveal>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="mk-section mk-tint" aria-labelledby="gs-repo">
+        <div className="tm-wrap mk-split">
+          <Reveal className="mk-repo">
+            <p className="kicker m-0">Skill Library repository</p>
+            <h2 className="mk-h2 m-0" id="gs-repo">
+              Everything lives in one repository
+            </h2>
+            <a className="mk-repo-link tm-link" href={env.marketplaceRepoUrl}>
+              {env.marketplaceRepoUrl.replace(/^https?:\/\//, '')}
+            </a>
+            <p className="mk-sub m-0">
+              Skills, workflows, pods, the plugin and the tsl tool. Company GitHub sign-in required.
+              {latest ? (
+                <>
+                  {' '}
+                  Current plugin version <strong className="mono">
+                    {latest.plugin_version}
+                  </strong>{' '}
+                  (release <span className="mono">{latest.tag}</span>).
+                </>
+              ) : null}
+            </p>
+            <a className="tm-btn btn-primary self-start" href={env.marketplaceRepoUrl}>
+              Open on GitHub
+            </a>
+          </Reveal>
+          <Reveal className="stack gap-16" delay={1}>
+            <MkPhoto src={team} height={320} />
+            <p className="body text-2 m-0" id="help">
+              <strong className="strong">Need help?</strong> Ask in the AI practice channel, or read
+              the troubleshooting guide in the repository README.
+            </p>
+          </Reveal>
+        </div>
+      </section>
     </div>
   );
 }
