@@ -9,7 +9,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
       ['Skills', /^Skills$/],
       ['Pods', /AI-augmented pods/],
       ['Insights', /Monitoring/],
-      ['Get started', /Install tsl and start your first run/],
+      ['Get started', /^Get started$/],
       ['Home', /Good to see you/],
     ];
     for (const [label, h1] of items) {
