@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import type { StatusWord, Tone } from '../lib/status';
+import type { StatusLabel } from '../api/types';
+import { runStatus, type StatusWord, type Tone } from '../lib/status';
+import { LiveDot } from './Motion';
 import { ToneIcon } from './Icons';
 
 const CLASS: Record<Tone, string> = {
@@ -50,4 +52,26 @@ export function StatusBadge({
       {suffix ? ` · ${suffix}` : null}
     </span>
   );
+}
+
+/**
+ * A run's status pill. "Running" is cyan with the pulsing live dot (redesign spec §4, §5.1); every
+ * other status is the ordinary status badge. The word is always present.
+ */
+export function RunStatusPill({
+  label,
+  className = '',
+}: {
+  label: StatusLabel;
+  className?: string;
+}) {
+  if (label === 'Running') {
+    return (
+      <span className={`tm-badge b-teal ${className}`.trim()} data-tone="teal">
+        <LiveDot />
+        {label}
+      </span>
+    );
+  }
+  return <StatusBadge status={runStatus(label)} className={className} />;
 }

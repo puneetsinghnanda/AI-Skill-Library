@@ -10,7 +10,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
       ['Pods', /AI-augmented pods/],
       ['Insights', /Monitoring/],
       ['Get started', /Install tsl and start your first run/],
-      ['Home', /Welcome back/],
+      ['Home', /Good to see you/],
     ];
     for (const [label, h1] of items) {
       await nav.getByRole('link', { name: label }).click();

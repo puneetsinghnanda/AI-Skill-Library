@@ -20,7 +20,7 @@ export function TableCard({
   className?: string;
 }) {
   return (
-    <section className={`table-card ${className}`.trim()} aria-labelledby={id}>
+    <div className={`table-card ${className}`.trim()}>
       <div className="table-card-head">
         <h2 className="table-card-title" id={id}>
           {title}
@@ -29,6 +29,6 @@ export function TableCard({
       </div>
       {children}
       {footer ? <div className="table-card-foot">{footer}</div> : null}
-    </section>
+    </div>
   );
 }

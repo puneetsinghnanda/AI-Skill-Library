@@ -193,9 +193,9 @@ describe('Run detail (board RunDetail)', () => {
 describe('Home: Engineer (board HomeEngineer)', () => {
   it('shows tiles, my runs and waiting items without question text', async () => {
     renderApp('/', { user: 'engineer' });
-    await findH1('Welcome back');
+    await findH1('Good to see you, Avery');
     expect(await screen.findByText('1 question · 1 approval')).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'My runs' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'My recent runs' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Open open-questions.md' }).length).toBe(1);
     expect(await screen.findByText('Skills for your role · Developer')).toBeInTheDocument();
   });

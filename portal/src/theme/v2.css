@@ -1491,3 +1491,70 @@ fieldset.form-field {
     width: 40%;
   }
 }
+
+/* ================================================================ Engineer Home (spec §7.1) */
+.min-w-0 {
+  min-width: 0;
+}
+
+.stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 14px;
+}
+
+.start-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+}
+
+.start-run-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.start-run-code {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.table-card-pad {
+  padding: 0 20px 20px;
+}
+
+.skill-mini {
+  gap: 8px;
+}
+
+.waiting-item {
+  flex-wrap: nowrap;
+  padding: 12px;
+}
+
+.nothing-waiting {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.check-tile {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--tm-tone-green-bg);
+  color: var(--tm-tone-green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.running-now .live-dot::before,
+.running-now .live-dot > span {
+  background: var(--tm-cyan);
+}
+
+.card-title.row {
+  align-items: center;
+}

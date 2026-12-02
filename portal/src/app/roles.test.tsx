@@ -15,7 +15,7 @@ describe('persona switch', () => {
   it('is shown to users with an engineer-family role, who also get the business view', async () => {
     const user = userEvent.setup();
     renderApp('/', { user: 'engineer' });
-    await findH1('Welcome back');
+    await findH1('Good to see you, Avery');
     const group = screen.getByRole('group', { name: 'View as' });
     const biz = within(group).getByRole('button', { name: 'Business' });
     expect(within(group).getByRole('button', { name: 'Engineer' })).toHaveAttribute(
@@ -31,7 +31,7 @@ describe('persona switch', () => {
   it('ignores a stored engineer view for a viewer (the server decides access)', async () => {
     renderApp('/', { user: 'viewer', view: 'engineer' });
     await findH1(/Reusable AI skills/);
-    expect(screen.queryByText('Welcome back')).toBeNull();
+    expect(screen.queryByText(/Good to see you/)).toBeNull();
   });
 });
 
