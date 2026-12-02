@@ -7,7 +7,7 @@ import { CodeChip } from '../components/CodeChip';
 import { PageTitle } from '../components/Heading';
 import { BlockIcon } from '../components/Icons';
 import { EmptyState, ErrorState, Section, Skeleton } from '../components/States';
-import { Badge, StatusBadge } from '../components/StatusBadge';
+import { Badge, RunStatusPill, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
 import { WorkflowStrip } from '../components/WorkflowStrip';
 import { pilotHref } from '../config/env';
@@ -15,7 +15,7 @@ import { runCommand } from '../content/commands';
 import { POD_KIND } from '../content/labels';
 import { percent, shortRunId } from '../lib/format';
 import { BackLink } from '../components/TitleBand';
-import { fitStatus, podStatus, runStatus } from '../lib/status';
+import { fitStatus, podStatus } from '../lib/status';
 
 function TrackRecord({ m }: { m: PodMetrics }) {
   if (m.status === 'no_data') {
@@ -269,7 +269,7 @@ export default function PodDetail() {
                               : '—'}
                           </td>
                           <td>
-                            <StatusBadge status={runStatus(x.status_label)} />
+                            <RunStatusPill label={x.status_label} />
                           </td>
                         </tr>
                       ))}

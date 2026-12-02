@@ -65,7 +65,8 @@ strong {
 
 .tm-wrap {
   max-width: 1200px;
-  padding: 0 40px;
+  padding-left: 40px;
+  padding-right: 40px;
 }
 
 .kicker {
@@ -1998,10 +1999,62 @@ section.tm-card[aria-labelledby='run-now'] {
   white-space: nowrap;
 }
 
+.field {
+  align-items: flex-start;
+  text-align: left;
+}
+
 .filter-row .field {
   align-items: stretch;
-  text-align: left;
   font-size: 13px;
   font-weight: 600;
   color: var(--tm-muted);
+}
+
+/* ================================================================ navy heroes -> dark band */
+/* Get started, How it works and Pod detail keep their hero markup; the band takes the v2 look. */
+.band-primary {
+  position: relative;
+  isolation: isolate;
+  color: var(--tm-on-dark);
+  background:
+    radial-gradient(560px 300px at 10% 0%, var(--tm-glow-blue), transparent 70%),
+    radial-gradient(480px 280px at 90% 0%, var(--tm-glow-cyan), transparent 70%), var(--tm-dark);
+}
+
+.band-primary .tm-eyebrow {
+  color: var(--tm-on-dark-kicker);
+}
+
+.band-primary .page-h1,
+.band-primary .hero-h1,
+.band-primary .hero-h1-md {
+  font-family: var(--tm-display);
+  color: var(--tm-on-dark);
+}
+
+.band-primary .hero-lead {
+  color: var(--tm-on-dark-body);
+}
+
+.band-primary .back-link,
+.band-primary .tm-link {
+  color: var(--tm-on-dark-kicker);
+}
+
+.band-primary .back-link:hover {
+  color: var(--tm-on-dark);
+}
+
+.band-primary .tm-card,
+.band-primary .tm-card .text-2 {
+  color: var(--tm-ink);
+}
+
+.band-primary .tm-card .text-2 {
+  color: var(--tm-muted);
+}
+
+.band-primary .tm-card .tm-link {
+  color: var(--tm-link);
 }
