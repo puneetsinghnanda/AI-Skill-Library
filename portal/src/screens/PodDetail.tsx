@@ -5,7 +5,10 @@ import type { PodDetail as Pod, PodMetrics } from '../api/types';
 import { useView } from '../app/ViewContext';
 import { CodeChip } from '../components/CodeChip';
 import { PageTitle } from '../components/Heading';
-import { BlockIcon } from '../components/Icons';
+import testing from '../assets/photos/testing.jpg';
+import { ArrowRightIcon, BlockIcon, CheckIcon, PullRequestIcon } from '../components/Icons';
+import { MkHead, MkHero, MkPhoto, countWord } from '../components/Marketing';
+import { Reveal } from '../components/Motion';
 import { EmptyState, ErrorState, Section, Skeleton } from '../components/States';
 import { Badge, RunStatusPill, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
@@ -113,6 +116,188 @@ export default function PodDetail() {
   const p = pod.data.data;
   const workflow = p.workflows?.[0] ?? null;
   const pilot = pilotHref(`Request a pilot: ${p.title}`);
+
+  if (!eng) {
+    // Business view (design BizPodDetail.html). Same pod and metrics queries as before.
+    const people = p.people_accountable.length;
+    const checked = p.flow.filter((f) => f.kind !== 'gate').length;
+    return (
+      <div className="marketing">
+        <MkHero
+          docTitle={p.title}
+          back={<BackLink to="/pods">All pods</BackLink>}
+          pre={
+            <>
+              <span className="mk-chip-s">{POD_KIND[p.kind] ?? p.kind}</span>
+              <StatusBadge status={podStatus(p.status)} />
+            </>
+          }
+          title={p.title}
+          lead={p.summary ?? undefined}
+          actions={
+            <>
+              <Link className="tm-btn btn-accent mk-btn-lg" to={`/pods/${p.id}/one-pager`}>
+                Download one-pager <ArrowRightIcon />
+              </Link>
+              <Link className="tm-btn btn-on-dark mk-btn-lg" to="/insights">
+                Open capability map
+              </Link>
+              {pilot ? (
+                <a className="tm-btn btn-on-dark mk-btn-lg" href={pilot}>
+                  Request a pilot
+                </a>
+              ) : null}
+            </>
+          }
+          media={
+            <MkPhoto
+              src={testing}
+              float={
+                <span className="row gap-12" style={{ flexWrap: 'nowrap' }}>
+                  <span className="mk-float-icon">
+                    <PullRequestIcon />
+                  </span>
+                  <span className="small text-2">A reviewer merges every PR.</span>
+                </span>
+              }
+            />
+          }
+        />
+
+        <section className="mk-section" aria-labelledby="pod-who">
+          <div className="tm-wrap">
+            <MkHead
+              id="pod-who"
+              kicker="Who is in the pod"
+              title={`${countWord(p.agents.length)} AI ${p.agents.length === 1 ? 'agent' : 'agents'}${
+                people
+                  ? `, ${countWord(people, true)} accountable ${people === 1 ? 'person' : 'people'}`
+                  : ''
+              }`}
+            />
+            <ul className="plain-list mk-grid-auto narrow mk-section-body">
+              {p.agents.map((a, i) => (
+                <Reveal as="li" className="mk-tile" key={a.key} delay={i}>
+                  <span className={`mk-square mk-sq-${i % 3}`} aria-hidden="true">
+                    {a.code}
+                  </span>
+                  <h3 className="mk-tile-h sm">{a.display_name}</h3>
+                  <p className="m-0 xsmall strong" style={{ color: 'var(--tm-blue)' }}>
+                    AI agent · runs in Claude Code
+                  </p>
+                  {a.job ? <p className="mk-tile-text">{a.job}</p> : null}
+                </Reveal>
+              ))}
+              <Reveal as="li" className="mk-panel mk-panel-green" delay={p.agents.length}>
+                <span className="mk-square mk-sq-1" aria-hidden="true">
+                  <BlockIcon kind="person" />
+                </span>
+                <h3>People accountable</h3>
+                {p.people_accountable.length ? (
+                  <ul className="plain-list stack gap-10">
+                    {p.people_accountable.map((x) => (
+                      <li key={x.role ?? x.decides.join()} className="body text-2">
+                        <strong className="strong" style={{ color: 'var(--tm-ink)' }}>
+                          {x.role}
+                        </strong>
+                        {x.decides.length ? ` ${x.decides.join(', ')}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>Not listed yet.</p>
+                )}
+              </Reveal>
+            </ul>
+          </div>
+        </section>
+
+        <section className="mk-section mk-tint" aria-labelledby="pod-how">
+          <div className="tm-wrap">
+            <MkHead
+              id="pod-how"
+              kicker="How the pod works"
+              title={
+                p.flow.length
+                  ? `${countWord(checked)} checked ${checked === 1 ? 'step' : 'steps'} from ticket to pull request`
+                  : 'How the pod works'
+              }
+              sub={`${workflow ? `The ${workflow} workflow. ` : ''}Dashed amber boxes are human gates; every other box is checked by the harness.`}
+            />
+            <div className="mk-section-body">
+              {p.flow.length ? (
+                <ol aria-label="Workflow steps" className="mk-steps">
+                  {p.flow.map((f) => (
+                    <li key={`${f.seq}-${f.label}`} className={f.kind === 'gate' ? 'gate' : ''}>
+                      {f.kind === 'gate' ? null : (
+                        <span className="mk-tick" aria-hidden="true">
+                          <CheckIcon size={12} />
+                        </span>
+                      )}
+                      <p className="t">
+                        {f.kind === 'gate' ? <span className="sr-only">Human gate: </span> : null}
+                        {f.label}
+                      </p>
+                      <p className="d">{f.who}</p>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="body text-2">The workflow for this pod is not published yet.</p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="mk-section" aria-label="Fit and track record">
+          <div className="tm-wrap mk-grid-auto">
+            <Reveal className="mk-panel mk-panel-green">
+              <h2>What the client gets</h2>
+              {p.client_gets.length ? (
+                <ul>
+                  {p.client_gets.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Not written yet.</p>
+              )}
+            </Reveal>
+            <Reveal className="mk-panel mk-panel-cyan" delay={1}>
+              <h2>Good fit when</h2>
+              {p.good_fit.length ? (
+                <ul>
+                  {p.good_fit.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Not written yet.</p>
+              )}
+              {p.not_a_fit.length ? (
+                <>
+                  <h3 className="m-0 small strong" style={{ fontSize: 15 }}>
+                    Not a fit when
+                  </h3>
+                  <ul>
+                    {p.not_a_fit.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </Reveal>
+            <Reveal className="mk-panel mk-panel-warm" delay={2}>
+              <h2>Track record</h2>
+              <Section query={metrics} skeleton={<Skeleton height={80} />}>
+                {(m) => <TrackRecord m={m.data} />}
+              </Section>
+            </Reveal>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="pb-56">

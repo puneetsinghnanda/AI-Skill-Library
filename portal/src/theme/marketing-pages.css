@@ -63,6 +63,19 @@
   min-width: 0;
 }
 
+.mk-page-hero .back-link {
+  color: var(--tm-on-dark-kicker);
+}
+
+.mk-page-hero .back-link:hover {
+  color: var(--tm-on-dark);
+}
+
+.mk-hero-search {
+  width: 100%;
+  max-width: 560px;
+}
+
 /* ---------------------------------------------------------------- photo frame */
 .mk-photo-wrap {
   position: relative;
@@ -781,6 +794,11 @@ a.mk-tile:hover,
   transform: rotate(6deg);
 }
 
+/* Decorative copies of real skill names: drawn by CSS so they are not page text twice. */
+.mk-fan [data-t]::before {
+  content: attr(data-t);
+}
+
 .mk-fan .r {
   font-size: 12px;
   font-weight: 600;
@@ -829,6 +847,10 @@ a.mk-tile:hover,
   font-size: 22px;
   font-weight: 800;
   color: var(--tm-ink);
+}
+
+.mk-panel ul.plain-list {
+  padding-left: 0;
 }
 
 .mk-panel ul {

@@ -8,7 +8,7 @@ describe('Skills (board Skills)', () => {
   it('filters by role chip with aria-pressed and keeps it in the URL', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/skills', { user: 'viewer' });
-    await findH1('Skills');
+    await findH1(/AI skills, one for every step of delivery/);
     const group = screen.getByRole('group', { name: 'Filter by role' });
     const chip = await within(group).findByRole('button', { name: 'Security' });
     await user.click(chip);

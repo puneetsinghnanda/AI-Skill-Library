@@ -44,6 +44,7 @@ export function MkHero({
   actions,
   media,
   back,
+  pre,
   after,
 }: {
   docTitle: string;
@@ -54,6 +55,8 @@ export function MkHero({
   /** Right-hand column, usually an MkPhoto. */
   media?: ReactNode;
   back?: ReactNode;
+  /** Chips shown above the kicker and title (kind, status). */
+  pre?: ReactNode;
   after?: ReactNode;
 }) {
   return (
@@ -66,6 +69,7 @@ export function MkHero({
         {back ? <div className="title-band-back no-print">{back}</div> : null}
         <div className={`mk-page-hero-row${media ? '' : ' solo'}`}>
           <div className="mk-hero-text">
+            {pre ? <div className="row gap-8">{pre}</div> : null}
             {kicker ? <p className="kicker m-0">{kicker}</p> : null}
             <PageTitle title={docTitle} className="mk-h1 mk-h1-page">
               {title}
@@ -154,4 +158,26 @@ export function initials(name: string): string {
   const a = words[0] ?? '';
   const b = words.length > 1 ? (words[words.length - 1] ?? '') : '';
   return (b ? (a[0] ?? '') + (b[0] ?? '') : a.slice(0, 2)).toUpperCase();
+}
+
+const WORDS = [
+  'Zero',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+];
+
+/** A count as a word for headings ("Three AI agents"), digits above twelve. */
+export function countWord(n: number, lower = false): string {
+  const w = WORDS[n] ?? String(n);
+  return lower ? w.toLowerCase() : w;
 }
