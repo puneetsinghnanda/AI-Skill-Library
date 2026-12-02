@@ -19,9 +19,11 @@ expect:
   # ... and a customer with none (an inner join drops them).
   - path: stories[].acceptance_criteria[].text
     any_matches: (?i)\b(no|zero|0) orders\b
-  # Formatting: an amount large enough to be digit-grouped, so a plain formatter fails.
+  # Formatting: an amount large enough to be digit-grouped, so a plain formatter fails. The intent
+  # does not name the separator character, so the AC may write it (1,234.50) or describe it
+  # (1234.50 with a thousands separator between the 1 and the 234).
   - path: stories[].acceptance_criteria[].text
-    any_matches: \d{1,3}(,\d{3})+(\.\d+)?
+    any_matches: \d{1,3}(,\d{3})+(\.\d+)?|(?i:\d{4,}(\.\d+)?\b.*separator)
   # Rule 12: no AC describes how the code computes the value.
   - path: stories[].acceptance_criteria[].text
     none_matches: (?i)same (rule|query|logic) as
