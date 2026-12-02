@@ -1,6 +1,6 @@
 # Redesign report
 
-Branch: `redesign/portal-v2` · Commits: `c209af5` (inventory) … `95b2bbc` (10 commits on top of `313fcfe`) · Date: 2026-12-02
+Branch: `redesign/portal-v2` · Commits: `c209af5` (inventory) … `6d796c3` (24 commits on top of `313fcfe`, plus this report update) · Date: 2026-12-02
 
 ## Summary
 
@@ -14,12 +14,13 @@ The portal front end (`portal/`) now uses the v2 visual system from `docs/redesi
 Restyled screens:
 - **Engineer Home, Monitoring and Run detail:** follow the design closely. Run detail has the compact progress, the check-record dialog and the scrolling Activity list.
 - **Admin, in both views:** restyled.
-- **Business Home:** rebuilt as the marketing site.
+- **Business view, every page:** rebuilt section by section to its design file: Home (`Main.html`), Skills, Skill detail, Pods, Pod detail, Impact, How it works, Get started, and the printable pod one-pager and capability map sheets (`Biz*.html`). They use the design's own photos from `docs/redesign/design/img` (see Placeholders: licence).
+- **Engineer inner pages:** Skills (now a table), Skill detail, Pods, Pod detail, How it works and Get started follow their `Eng*.html` files: compact title band, outlined chips, numbered workflow tiles.
 - **Every other screen:** takes the dark band and the v2 components.
 
 No API call, endpoint, polling interval, route, guard, validation rule, auth flow or analytics changed. The diff touches nothing under `src/api`, `src/app/routes.tsx`, `src/auth`, `src/config`, `src/lib` or `src/mocks`.
 
-Some behaviour-bound presentation did change. There are **10 items** under "Functionality changed or missed", mostly on Run detail (the check record moved into a dialog), the account popover and the Business Home hero. Each needs an owner decision before merge.
+Some behaviour-bound presentation did change. There are **10 items** under "Functionality changed or missed", mostly on Run detail (the check record moved into a dialog), the account popover and the Business Home hero. The owner has decided 8 of them; items 1 (show the record before clicking View) and 5 (building-blocks section) are still open. The photo licence (Placeholders) also needs confirming before merge.
 
 ## Functional inventory check
 
@@ -161,10 +162,9 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 
 ## Design not implemented, or implemented differently
 
-- **§6 Business inner pages:** Skills, Pods, Impact, How it works, Get started, Skill detail, Pod detail and the one-pager take the dark hero band, the v2 components and the marketing footer. They keep their current section structure and were not rebuilt section by section (for example, skills grouped by phase, pod cards with photos, the Skill detail hero "Step N of the … Pod", bars that grow in view).
-  - Reason: time; these need per-page layout work. No behaviour is blocked.
-- **§6 photos:** no stock photos were added (hero, team, handshake and so on).
-  - Reason: the licence is unconfirmed (see Placeholders).
+- **§6 Skill detail "Step N of M" strip:** the position comes from the skill's first workflow (`s.workflows[0]`). The other steps are shown as unlabelled markers.
+  - Reason: their names would need a new fetch.
+- **§6 photos:** only the design's own photos are used, in the places the design puts them: Home (testing, team), Pods (aiteam), How it works (planning), Get started (handshake, team), Pod detail (testing), pod one-pager (aiteam), skill one-pager print header (laptop), capability map sheet (team). `hero.jpg` is not used by any design page and was not copied.
 - **§6 Home marquee:** shows role and SDLC-phase names from `/v1/catalogue/summary` instead of 12 skill names.
   - Reason: Home Business loads no skill list, and adding one would be new data fetching.
 - **§6 Home pods tabs:** the design has 4 tabs; the app shows up to 3.
@@ -173,11 +173,14 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
   - Reason: there is no data source, and the numbers must not be hard-coded.
 - **§6 "Download the overview":** not rendered.
   - Reason: there is no overview document.
-- **§6 Built by Truminds:** capability chips only; no photo collage ("Since 2018" omitted).
+- **§6 Built by Truminds:** the team photo and the "Since 2018 · engineering for the connected world" card are shown as static design copy.
 - **§7.1 "Running now in your systems":** built as "My runs" (owner decision). It shows the latest of my recent runs at any status, because the data covers my runs only.
 - **§8 Admin "Client not created" summary banner:** not implemented. Inline field errors and focus on the first error work as before.
 - **§3.2 Search:** kept in the top bar, because it is functional (F-30). The placeholder is shortened to "Search".
-- **Print views** (pod one-pager, capability map share): kept as light documents with the chevron back link; there is no dark band on printouts.
+- **Print views** (pod one-pager, capability map share): on screen they follow the design (short dark band, white sheet with a photo header and brand line). Print hides the band and prints a plain document.
+- **Engineer Pods:** the three persona strips (Business unit, Engineers, Delivery managers) are not in `EngPods.html` and were dropped. They were static text.
+- **Engineer Get started:** the "Development seats only" commands stay in a collapsed note in the side column. The design shows them open, but the content module requires them to be collapsed (DEV-01).
+- **Engineer Skills table:** the Version column shows `{skill id} v{version}` (the design shows the version only), because the existing test expects the id and version together.
 
 ## Wording changes on behaviour-bound labels
 
@@ -197,6 +200,16 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 | Monitoring | Views refresh every 5 minutes. Times are in your local time. | Refreshes every 5 minutes. Times in your local time. |
 | Back links | ← All skills, ← All pods, ← Monitoring, ← Insights, ← Skill performance, ← Back to the pod | the same without "←" (chevron icon) |
 | Top bar | Search skills, roles, pods (placeholder) | Search (the accessible name is unchanged) |
+| Home Business, CTA | (none) | Bring AI-augmented delivery to your next release |
+| Get started Business H1 | Use the library in your next engagement | Take AI-augmented delivery to your next client |
+| Get started Engineer H1 | Install tsl and start your first run | Get started |
+| Skills Business H1 | Skills | {N} AI skills, one for every step of delivery (N from the catalogue summary) |
+| Skills Engineer | Catalogue / Skills / View source on GitHub | Skills / {N} skills in production, pilot and draft / View on GitHub |
+| Pods Engineer H1 | AI-augmented pods | Pods |
+| Impact H1 | Impact and capability | Results you can share with clients |
+| Capability map share H1 | Capability map | What Truminds AI delivers |
+| Pod detail Engineer | Make every decision | They make every decision. |
+| Skill detail inputs | {input} · required / optional | {input} with a Required / Optional pill |
 
 ## Data gaps (design shows data the app does not have)
 
@@ -210,7 +223,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 ## Placeholders and targets needed
 
 - **CTA targets:** "Book a demo" and "Talk to us about this pod" use `VITE_PILOT_MAILTO` or fall back to `/get-started`, and need a real target. "Download the overview" was not built; it needs a document.
-- **Stock photos:** none shipped. `docs/redesign/design/img/*.jpg` have no confirmed licence; replace them with Truminds-owned photos before adding.
+- **Photos: licence to confirm before merge.** The six photos in `portal/src/assets/photos/` are copied unchanged from `docs/redesign/design/img`, as the owner asked ("use the images in the design, no other images"). Their licence is not recorded anywhere in the repo. Confirm the source and licence, or replace them with Truminds-owned photos at the same paths; no code change is needed.
 - **Owner-written text:** the skill and pod one-pagers keep "The skill owner has not written this yet." as before. No text was invented.
 
 ## Screens not in the spec
@@ -222,14 +235,14 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 ## Accessibility and responsive results
 
 - **Axe:** vitest-axe on every screen in both views, and the Playwright accessibility spec (axe-core). All pass. One violation was fixed on the way: `landmark-unique` on table cards, which are now plain containers around the labelled table region.
-- **Widths 360, 768, 1024, 1440 and 1920:** 13 routes in both views (script `widths.mjs`) showed no page-level horizontal overflow at any width. Wide tables scroll inside their focusable regions. Undersized targets found and fixed to 44px: top-bar search, view switch, copy buttons, admin sub-nav, and link-styled buttons ("View", "Show as table").
+- **Widths 360, 768, 1024, 1440 and 1920:** 21 routes in both views, including every rebuilt Business and Engineer page and both print sheets, (script `widths.mjs`) showed no page-level horizontal overflow at any width. Wide tables scroll inside their focusable regions. Undersized targets found and fixed to 44px: top-bar search, view switch, copy buttons, admin sub-nav, and link-styled buttons ("View", "Show as table").
 - **Keyboard:**
   - The account popover closes on Esc, outside click, focus leaving it, and route change; focus returns to the avatar.
   - The record dialog traps Tab, closes on Esc and the close button with focus back on View, and supports arrow keys.
   - Tabs keep their arrow, Home and End behaviour.
   - The skip link works.
 - **Reduced motion:** checked in Chromium with `reducedMotion: 'reduce'`: zero running animations on Home (both views) and Run detail, no hidden reveals, and count-ups render the final value. Unit tests cover count-up running once and the reduced-motion path.
-- **Contrast:** `check:tokens` passes on 68 pairs (34 before).
+- **Contrast:** `check:tokens` passes on 68 pairs (34 before). Axe found one more on the rebuilt Home (the "Illustrative" label on the dark pipeline card, 4.48:1); fixed.
 
 ## Tests
 
@@ -243,7 +256,7 @@ Unit tests run on Node 20; Node 24's jsdom AbortSignal breaks MSW, at baseline t
 | `npm run check:api` | pass | pass |
 | `npm run build` | pass | pass |
 | `vitest run` (Node 20) | 312 / 312 | 325 / 325 |
-| `playwright test` | not run at baseline | 49 / 49 |
+| `playwright test` | not run at baseline | 49 / 49 (axe spec re-run after the last fix: 36 / 36) |
 
 **New tests:**
 - `src/app/AccountMenu.test.tsx` (5): open, contents, Esc and focus return, outside click, route change, sign-out clears the cache.
@@ -257,6 +270,7 @@ Unit tests run on Node 20; Node 24's jsdom AbortSignal breaks MSW, at baseline t
 - record assertions open the dialog first
 - the e2e back-link name
 - the e2e record test also checks Esc and focus return
+- H1 expectations that follow the design wording above: Skills (Business), Impact (unit and e2e), capability map share, Get started (Engineer, e2e), Pods (Engineer, e2e)
 
 No test was deleted or weakened.
 
