@@ -2132,3 +2132,21 @@ button.tm-link {
 .io-list code {
   overflow-wrap: anywhere;
 }
+
+/* Light search field under the title band (design EngSkills.html). */
+.search-large.on-card {
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-line);
+}
+
+.skill-row-link {
+  display: inline-block;
+  color: var(--tm-text);
+  text-decoration: none;
+}
+
+.skill-row-link:hover,
+.skill-row-link:focus-visible {
+  color: var(--tm-primary);
+  text-decoration: underline;
+}
