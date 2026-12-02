@@ -7,7 +7,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
     const items: [string, RegExp][] = [
       ['How it works', /From a client ticket to a reviewed pull request/],
       ['Skills', /^Skills$/],
-      ['Pods', /AI-augmented pods/],
+      ['Pods', /^Pods$/],
       ['Insights', /Monitoring/],
       ['Get started', /^Get started$/],
       ['Home', /Good to see you/],

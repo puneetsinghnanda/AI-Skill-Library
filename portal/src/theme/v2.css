@@ -2070,3 +2070,25 @@ button.tm-link {
   display: inline-flex;
   align-items: center;
 }
+
+/* Outlined chip for agents and workflows on engineer cards (design EngPods.html). */
+.eng-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--tm-line);
+  border-radius: 6px;
+  background: var(--tm-surface);
+  color: var(--tm-text);
+  font-size: 13px;
+}
+
+.eng-chip.mono {
+  font-family: var(--tm-mono);
+  font-size: 12px;
+}
+
+.tm-card > .mt-auto {
+  margin-top: auto;
+}

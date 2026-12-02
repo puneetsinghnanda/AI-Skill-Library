@@ -590,6 +590,10 @@ h1[tabindex='-1']:focus-visible {
   padding-top: 20px;
 }
 
+.pt-16 {
+  padding-top: 16px;
+}
+
 .pt-24 {
   padding-top: 24px;
 }
