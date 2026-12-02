@@ -125,9 +125,12 @@ describe('Run detail (board RunDetail)', () => {
     const user = userEvent.setup();
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
     await findH1(/run_01J9ZK2M/);
+    // The check record opens in a dialog from the step's View control (redesign spec §7.5).
+    await user.click(await screen.findByRole('button', { name: /View check record for design/ }));
     expect(
       await screen.findByRole('heading', { name: 'Check record · design' }),
     ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     const link = screen.getByRole('link', { name: 'Read and answer in open-questions.md' });
     expect(link.getAttribute('href')).toMatch(
       /runs\/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD\/open-questions\.md$/,
@@ -137,6 +140,7 @@ describe('Run detail (board RunDetail)', () => {
     expect(
       screen.getByRole('heading', { name: 'Check record · impact-analysis' }),
     ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     expect(screen.getAllByText('Waiting').length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Needs input at design' })).toBeInTheDocument();
     expect(screen.queryByText('Live')).toBeNull(); // nothing moves on a paused run
@@ -175,6 +179,7 @@ describe('Run detail (board RunDetail)', () => {
   });
 
   it('shows run metrics per step and for the run (D1)', async () => {
+    const user = userEvent.setup();
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
     await findH1(/run_01J9ZK2M/);
     expect(await screen.findByRole('heading', { name: 'Run metrics' })).toBeInTheDocument();
@@ -182,11 +187,65 @@ describe('Run detail (board RunDetail)', () => {
     expect(within(steps).getByRole('columnheader', { name: 'AI time' })).toBeInTheDocument();
     expect(within(steps).getAllByText('3.6 min').length).toBeGreaterThan(0);
     expect(within(steps).getByText('+6.3 min wait')).toBeInTheDocument();
+    // Per-step metrics are in the check record dialog.
+    await user.click(screen.getByRole('button', { name: /View check record for design/ }));
     expect(screen.getByRole('heading', { name: 'Metrics · 1 attempt' })).toBeInTheDocument();
     expect(
       screen.getByText(/Steps only; the run loop between attempts is not counted/),
     ).toBeInTheDocument();
     expect(screen.getAllByText('Engineer wait')).toHaveLength(2); // step panel and run card
+  });
+});
+
+describe('Run detail: check record dialog and activity (redesign spec §7.5)', () => {
+  it('opens from View, moves with Previous/Next and the arrow keys, closes on Esc and returns focus', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    // No record is shown until the viewer asks for one.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const view = await screen.findByRole('button', { name: /View check record for design/ });
+    expect(view).toHaveAttribute('aria-haspopup', 'dialog');
+    await user.click(view);
+    const dialog = screen.getByRole('dialog', { name: 'Check record · design' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Close check record' })).toHaveFocus();
+    // design is the last step with a record: Next is disabled, Previous goes back one.
+    expect(within(dialog).getByRole('button', { name: 'Next step' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Previous step' }));
+    expect(screen.getByRole('dialog')).not.toHaveAccessibleName('Check record · design');
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('dialog', { name: 'Check record · design' })).toBeInTheDocument();
+    // Tab stays inside the dialog.
+    for (let i = 0; i < 6; i += 1) await user.tab();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view).toHaveFocus();
+  });
+
+  it('closes with the close button and returns focus to the View that opened it', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    const view = await screen.findByRole('button', {
+      name: /View check record for impact-analysis/,
+    });
+    await user.click(view);
+    await user.click(screen.getByRole('button', { name: 'Close check record' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view).toHaveFocus();
+  });
+
+  it('lists every activity item and scrolls inside the card past three', async () => {
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    const region = await screen.findByRole('region', { name: 'Activity, newest first' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass('run-feed-scroll');
+    expect(within(region).getAllByRole('listitem').length).toBeGreaterThan(3);
+    // No "Show all" toggle any more: nothing is hidden.
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
   });
 });
 

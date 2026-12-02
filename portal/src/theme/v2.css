@@ -1659,3 +1659,283 @@ fieldset.form-field {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
+
+/* ================================================================ Run detail (spec §7.5) */
+.run-h1 {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+
+.text-ink {
+  color: var(--tm-ink);
+}
+
+.break-any {
+  overflow-wrap: anywhere;
+}
+
+.block {
+  display: block;
+}
+
+/* compact progress: small nodes, thin bar, short labels */
+.run-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.run-progress .run-track {
+  height: 6px;
+  background: var(--tm-soft);
+}
+
+.run-progress .run-steps-scroll {
+  margin-top: 0;
+  padding: 4px 0 2px;
+}
+
+.run-progress .run-step {
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  padding: 0 8px 0 0;
+}
+
+.run-progress .run-step::before {
+  display: none;
+}
+
+.run-progress .run-node {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  border-width: 1.5px;
+}
+
+.run-progress .run-step.active .run-node::after {
+  inset: -4px;
+  border-width: 1.5px;
+}
+
+.run-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.run-progress .run-step .l {
+  font-size: 13px;
+}
+
+/* now card */
+.run-now {
+  border-color: var(--tm-cyan);
+  box-shadow: 0 10px 30px -14px var(--tm-glow-cyan-strong);
+}
+
+.run-now,
+.run-now.amber,
+section.tm-card[aria-labelledby='run-now'] {
+  padding: 22px 24px;
+}
+
+.run-now.amber {
+  border-color: var(--tm-tone-amber);
+}
+
+.now-head {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.now-step {
+  font-size: 20px;
+}
+
+.kicker-amber {
+  color: var(--tm-tone-amber);
+}
+
+.now-working {
+  color: var(--tm-accent-ink);
+}
+
+/* activity: scrolls inside the card after three items */
+.run-feed-scroll {
+  max-height: 212px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  border-radius: 8px;
+}
+
+.run-feed .live-dot {
+  margin-top: 6px;
+}
+
+/* label/value rows (record dialog, metrics, tokens) */
+.kv-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--tm-line);
+  font-size: 14px;
+}
+
+.kv-rows > div:first-child {
+  border-top: 0;
+}
+
+.kv-rows dt {
+  color: var(--tm-muted);
+}
+
+.kv-rows dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* check record dialog */
+.record-backdrop {
+  display: flex;
+  justify-content: center;
+  padding-top: 72px;
+}
+
+.record-dialog {
+  width: min(880px, 100%);
+  background: var(--tm-surface);
+  border-radius: var(--tm-radius-dialog);
+  box-shadow: var(--tm-shadow-dialog);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.record-dialog:focus {
+  outline: none;
+}
+
+.record-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.record-title {
+  margin: 4px 0 0;
+  font-family: var(--tm-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--tm-navy);
+  overflow-wrap: anywhere;
+}
+
+.record-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--tm-line);
+  background: var(--tm-surface);
+  color: var(--tm-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.record-close:hover {
+  background: var(--tm-subtle);
+}
+
+.record-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px;
+}
+
+.record-sub {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tm-muted);
+}
+
+.record-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.severity-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.severity-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--tm-subtle);
+  border: 1px solid var(--tm-line);
+}
+
+.severity-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tm-muted);
+}
+
+.severity-n {
+  font-family: var(--tm-display);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--tm-ink);
+}
+
+.severity-tile.blocker .severity-n {
+  color: var(--tm-tone-coral);
+}
+
+.severity-tile.major .severity-n {
+  color: var(--tm-tone-amber);
+}
+
+.record-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tm-line);
+}
+
+@media (width < 768px) {
+  .record-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .record-dialog {
+    padding: 20px;
+  }
+
+  .record-backdrop {
+    padding-top: 16px;
+  }
+}
