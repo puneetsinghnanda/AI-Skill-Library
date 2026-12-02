@@ -64,7 +64,7 @@ strong {
 }
 
 .tm-wrap {
-  max-width: 1200px;
+  max-width: var(--tm-page-max);
   padding-left: 40px;
   padding-right: 40px;
 }
@@ -524,7 +524,7 @@ strong {
 
 /* Business admin + engineer screens: content starts on the light page under the band. */
 .page-body {
-  max-width: 1200px;
+  max-width: var(--tm-page-max);
   margin: 0 auto;
   padding: 28px 40px 64px;
   display: flex;
@@ -533,7 +533,7 @@ strong {
 }
 
 .page-body.wide {
-  max-width: 1240px;
+  max-width: var(--tm-page-max);
 }
 
 /* ================================================================ components (spec §4) */
@@ -1693,6 +1693,7 @@ fieldset.form-field {
 }
 
 .run-progress .run-steps-scroll {
+  overflow-y: hidden;
   margin-top: 0;
   padding: 4px 0 2px;
 }

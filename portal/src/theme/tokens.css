@@ -7,6 +7,9 @@
  * Never use a hex colour anywhere else: Stylelint (color-no-hex) and ESLint fail the build.
  */
 :root {
+  /* page container: 1440px of content plus 40px side padding */
+  --tm-page-max: 1520px;
+
   /* ------------------------------------------------------------ v2 brand (spec §2.1) */
   --tm-navy: #22328a;
   --tm-blue: #344da1;
