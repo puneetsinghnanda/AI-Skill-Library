@@ -5,6 +5,7 @@ import { canOpenImprovement, useView } from '../app/ViewContext';
 import { HBars } from '../components/Charts';
 import { CodeChip } from '../components/CodeChip';
 import { PageTitle } from '../components/Heading';
+import laptop from '../assets/photos/laptop.jpg';
 import { ArrowRightIcon, BlockIcon } from '../components/Icons';
 import { MkHead, MkHero } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
@@ -226,6 +227,9 @@ export default function SkillDetail() {
     ];
     return (
       <div className="marketing">
+        <div className="print-only mk-print-photo">
+          <img src={laptop} alt="" />
+        </div>
         <MkHero
           docTitle={s.title}
           back={<BackLink to="/skills">All skills</BackLink>}

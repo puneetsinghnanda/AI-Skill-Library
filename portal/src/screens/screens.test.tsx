@@ -286,7 +286,7 @@ describe('Pods', () => {
 
   it('the shared capability map never shows pilot skills', async () => {
     renderApp('/insights/capability-map/share', { user: 'viewer' });
-    await findH1('Capability map');
+    await findH1('What Truminds AI delivers');
     expect(
       await screen.findByRole('table', { name: /Production skills by role/ }),
     ).toBeInTheDocument();

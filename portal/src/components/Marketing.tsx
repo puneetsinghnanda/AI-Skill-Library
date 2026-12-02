@@ -4,6 +4,7 @@
  * from the caller's existing query. Photos are the design's own (docs/redesign/design/img).
  */
 import type { ReactNode } from 'react';
+import { BrandMark } from './BrandMark';
 import { PageTitle } from './Heading';
 import { Reveal } from './Motion';
 
@@ -184,4 +185,66 @@ const WORDS = [
 export function countWord(n: number, lower = false): string {
   const w = WORDS[n] ?? String(n);
   return lower ? w.toLowerCase() : w;
+}
+
+/**
+ * Printable sheet (design BizPodOnePager.html, BizCapabilityMap.html): a short dark band with the
+ * back link and print button, then a white page with a photo header, the brand line, a kicker,
+ * the h1 and the content. Prints as a plain document (print.css hides the band and photo).
+ */
+export function PrintSheet({
+  docTitle,
+  back,
+  photo,
+  badge,
+  kicker,
+  title,
+  lead,
+  footer,
+  children,
+}: {
+  docTitle: string;
+  back: ReactNode;
+  photo: string;
+  badge?: ReactNode;
+  kicker: ReactNode;
+  title: ReactNode;
+  lead?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mk-sheet-page">
+      <div className="mk-sheet-band on-dark no-print">
+        <div className="tm-wrap row between gap-12">
+          {back}
+          <button type="button" className="tm-btn btn-accent" onClick={() => window.print()}>
+            Print or save as PDF
+          </button>
+        </div>
+      </div>
+      <article className="mk-sheet">
+        <div className="mk-sheet-photo">
+          <img src={photo} alt="" />
+        </div>
+        <div className="mk-sheet-body">
+          <div className="mk-sheet-brand">
+            <span className="row gap-8">
+              <BrandMark size={28} />
+              <span className="mk-sheet-word">truminds</span>
+              <span className="small text-2">· AI Skill Library</span>
+            </span>
+            {badge}
+          </div>
+          <p className="mk-sheet-kicker">{kicker}</p>
+          <PageTitle title={docTitle} className="mk-sheet-h1">
+            {title}
+          </PageTitle>
+          {lead ? <p className="mk-sheet-lead">{lead}</p> : null}
+          {children}
+          {footer ? <p className="mk-sheet-foot">{footer}</p> : null}
+        </div>
+      </article>
+    </div>
+  );
 }
