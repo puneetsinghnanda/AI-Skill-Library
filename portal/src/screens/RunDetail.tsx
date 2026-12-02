@@ -96,7 +96,7 @@ function ProgressCard({
           aria-label="Steps of this run"
           style={{
             gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))`,
-            minWidth: total * 96,
+            minWidth: total * 120,
           }}
         >
           {p.steps.map((s) => (

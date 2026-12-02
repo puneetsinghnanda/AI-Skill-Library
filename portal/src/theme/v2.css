@@ -213,7 +213,7 @@ strong {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
+  height: 44px;
   width: 180px;
   max-width: 100%;
   padding: 0 12px;
@@ -226,7 +226,7 @@ strong {
 .searchbox-field input {
   flex: 1;
   min-width: 0;
-  height: 36px;
+  height: 44px;
   border: 0;
   background: transparent;
   color: var(--tm-topbar-text);
@@ -284,8 +284,8 @@ strong {
 }
 
 .segmented button {
-  height: 36px;
-  min-height: 36px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 14px;
   border: 0;
   border-radius: 8px;
@@ -965,8 +965,8 @@ strong {
 .code-block .copy-btn {
   flex: none;
   width: 44px;
-  min-height: 40px;
-  height: 40px;
+  min-height: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1123,7 +1123,7 @@ fieldset.form-field {
 
 /* admin sub-nav (spec §4) */
 .admin-subnav a {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--tm-line);
   border-radius: 8px;
@@ -1730,6 +1730,7 @@ fieldset.form-field {
 
 .run-progress .run-step .l {
   font-size: 13px;
+  overflow-wrap: normal;
 }
 
 /* now card */
@@ -2061,4 +2062,11 @@ section.tm-card[aria-labelledby='run-now'] {
 
 .form-field select {
   max-width: 420px;
+}
+
+/* 44px targets for link-styled buttons (spec §11): table "View", chart "Show as table". */
+button.tm-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }

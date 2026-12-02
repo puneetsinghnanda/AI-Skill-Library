@@ -52,7 +52,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'run_01J9ZK2M4Q8X7T3B5N6R0VWYCD',
     );
-    await page.getByRole('link', { name: '← Monitoring' }).click();
+    await page.getByRole('link', { name: 'Monitoring', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Monitoring');
   });
 });
