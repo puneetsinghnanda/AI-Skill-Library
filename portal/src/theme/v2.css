@@ -2058,3 +2058,7 @@ section.tm-card[aria-labelledby='run-now'] {
 .band-primary .tm-card .tm-link {
   color: var(--tm-link);
 }
+
+.form-field select {
+  max-width: 420px;
+}
