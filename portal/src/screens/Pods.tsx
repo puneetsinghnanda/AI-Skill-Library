@@ -2,7 +2,12 @@ import { Link } from 'react-router-dom';
 import { usePodMetrics, usePods } from '../api/queries';
 import type { PodCard, PodMetrics } from '../api/types';
 import { useView } from '../app/ViewContext';
+import aiteam from '../assets/photos/aiteam.jpg';
+import { BrandMark } from '../components/BrandMark';
 import { PageTitle } from '../components/Heading';
+import { ArrowRightIcon } from '../components/Icons';
+import { MkAvatar, MkCtaBand, MkHero, MkPhoto, initials } from '../components/Marketing';
+import { Reveal } from '../components/Motion';
 import { EmptyState, Section, SkeletonGrid } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { percent } from '../lib/format';
@@ -26,6 +31,7 @@ export default function Pods() {
   const { view } = useView();
   const eng = view === 'engineer';
   const pods = usePods({ limit: 100 });
+  if (!eng) return <BusinessPods pods={pods} />;
   return (
     <div className="pb-56">
       <section className="band-surface title-band on-dark">
@@ -156,6 +162,158 @@ export default function Pods() {
           </Link>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Pods, Business view (design BizPods.html): photo hero, colour-topped pod cards, CTA band. */
+function BusinessPods({ pods }: { pods: ReturnType<typeof usePods> }) {
+  const first = pods.data?.data.items[0];
+  return (
+    <div className="marketing">
+      <MkHero
+        docTitle="Pods"
+        kicker="Pods"
+        title="Ready-made AI delivery teams"
+        lead="AI agents for each role, the workflows they run, and the people who stay accountable. Propose one in your next engagement."
+        actions={
+          <>
+            {first ? (
+              <Link className="tm-btn btn-accent mk-btn-lg" to={`/pods/${first.id}`}>
+                See a pod <ArrowRightIcon />
+              </Link>
+            ) : null}
+            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/insights">
+              Open capability map
+            </Link>
+          </>
+        }
+        media={
+          <MkPhoto
+            src={aiteam}
+            float={
+              first ? (
+                <>
+                  <span className="mk-float-label">{first.title}</span>
+                  <span className="row gap-8">
+                    {first.agents.map((a, i) => (
+                      <span key={a} className={`mk-square mk-tone-${i % 4}`}>
+                        {first.code[i] ?? initials(a)}
+                      </span>
+                    ))}
+                  </span>
+                  <span className="small">
+                    {first.agents.length} AI {first.agents.length === 1 ? 'agent' : 'agents'}
+                    {first.people.filter(Boolean).length
+                      ? ` · ${first.people.filter(Boolean).length} people accountable`
+                      : ''}
+                  </span>
+                </>
+              ) : undefined
+            }
+          />
+        }
+      />
+
+      <section className="mk-section" aria-label="All pods">
+        <div className="tm-wrap">
+          <Section query={pods} skeleton={<SkeletonGrid count={4} height={300} cls="g-380" />}>
+            {(p) => (
+              <div className="mk-grid-fill wide">
+                {p.data.items.length === 0 ? (
+                  <EmptyState title="No pods are published yet">
+                    Pods appear here after the next catalogue release.
+                  </EmptyState>
+                ) : null}
+                {p.data.items.map((pod, n) => (
+                  <Reveal
+                    as="article"
+                    key={pod.id}
+                    delay={n}
+                    className="mk-tile mk-tile-top mk-lift"
+                  >
+                    <div className={`mk-tile-bar bar-${n % 4}`} />
+                    <div className="mk-tile-body">
+                      <div className="row between gap-10">
+                        <span className="mk-avatars" aria-hidden="true">
+                          {pod.agents.map((a, i) => (
+                            <MkAvatar
+                              key={a}
+                              label={pod.code[i] ?? initials(a)}
+                              tone={i}
+                              title={a}
+                            />
+                          ))}
+                        </span>
+                        <StatusBadge status={podStatus(pod.status)} />
+                      </div>
+                      <h2 className="mk-tile-h">{pod.title}</h2>
+                      {pod.summary ? <p className="mk-tile-text">{pod.summary}</p> : null}
+                      <p className="m-0 small">
+                        <span className="text-2">Agents: </span>
+                        {pod.agents.join(', ')}
+                      </p>
+                      <dl className="mk-kv">
+                        {pod.best_for ? (
+                          <div>
+                            <dt>Best for</dt>
+                            <dd>{pod.best_for}</dd>
+                          </div>
+                        ) : null}
+                        <div>
+                          <dt>First-try pass</dt>
+                          <dd>
+                            <CardPass pod={pod} />
+                          </dd>
+                        </div>
+                      </dl>
+                      {pod.people.filter(Boolean).length ? (
+                        <p className="m-0 small text-2">
+                          People accountable: {pod.people.filter(Boolean).join(', ')}
+                        </p>
+                      ) : null}
+                      <Link className="mk-more" to={`/pods/${pod.id}`}>
+                        View pod<span className="sr-only">: {pod.title}</span>
+                        <ArrowRightIcon />
+                      </Link>
+                    </div>
+                  </Reveal>
+                ))}
+                <Reveal as="article" className="mk-tile mk-dashed">
+                  <BrandMark size={40} />
+                  <div className="row gap-8">
+                    <h2 className="mk-tile-h">Build your own pod</h2>
+                    <Badge tone="input">Phase 3</Badge>
+                  </div>
+                  <p className="mk-tile-text">
+                    Assemble agents and workflows into a custom pod for a client. Coming after
+                    Release 1 usage data.
+                  </p>
+                  <Link className="mk-more" to="/pods/builder">
+                    Preview the builder <ArrowRightIcon />
+                  </Link>
+                </Reveal>
+              </div>
+            )}
+          </Section>
+        </div>
+      </section>
+
+      <MkCtaBand
+        id="pods-cta"
+        title="Not sure which pod fits?"
+        sub="Share the capability map with the client and pick the pod together."
+        actions={
+          <>
+            <Link className="tm-btn btn-accent mk-btn-lg" to="/insights">
+              Open capability map <ArrowRightIcon />
+            </Link>
+            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/how-it-works">
+              How it works
+            </Link>
+          </>
+        }
+      />
     </div>
   );
 }

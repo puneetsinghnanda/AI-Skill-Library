@@ -81,6 +81,33 @@ export function SearchIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+export function ArrowRightIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg {...ICON} width={size} height={size} strokeWidth={2}>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg {...ICON} width={size} height={size} strokeWidth={3}>
+      <path d="M5 12l5 5L20 7" />
+    </svg>
+  );
+}
+
+export function PullRequestIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg {...ICON} width={size} height={size} strokeWidth={2}>
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="18" cy="18" r="2.5" />
+      <path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5L10.5 6 13 8.5" />
+    </svg>
+  );
+}
+
 export function CopyIcon() {
   return (
     <svg {...ICON} width={16} height={16} strokeWidth={2}>

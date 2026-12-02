@@ -74,6 +74,22 @@
   --tm-on-dark-border: rgb(255 255 255 / 30%);
   --tm-on-cyan: #06101f;
 
+  /* Business marketing pages (design Main.html, Biz*.html) */
+  --tm-mk-panel: #0d1430;
+  --tm-mk-track: #1c2544;
+  --tm-mk-track-text: #a9b2c8;
+  --tm-mk-yellow: #f2c14c;
+  --tm-mk-green-bright: #8bd460;
+  --tm-mk-periwinkle: #6e86e0;
+  --tm-mk-footer-link: #c9d1e3;
+  --tm-mk-blue-glow: #344da1;
+  --tm-mk-cyan-glow: #03b2cb;
+  --tm-mk-coral-glow: #f25a4c;
+  --tm-mk-shadow-photo: 0 0 0 1px rgb(255 255 255 / 14%), 0 40px 120px rgb(3 178 203 / 32%);
+  --tm-mk-shadow-float: 0 20px 44px rgb(20 27 52 / 18%);
+  --tm-mk-shadow-warm: 0 40px 80px rgb(34 50 138 / 18%);
+  --tm-mk-grid-line: rgb(255 255 255 / 5%);
+
   /* glows and shadows (spec §2.3) */
   --tm-glow-blue: rgb(52 77 161 / 60%);
   --tm-glow-cyan: rgb(3 178 203 / 30%);
