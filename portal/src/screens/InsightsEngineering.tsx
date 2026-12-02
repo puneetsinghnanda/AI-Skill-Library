@@ -11,10 +11,11 @@ import {
 import type { RunItem } from '../api/types';
 import { canOpenImprovement, useView } from '../app/ViewContext';
 import { BandBar, HBars, OutcomeBar } from '../components/Charts';
-import { PageTitle } from '../components/Heading';
 import { StatTile } from '../components/StatTile';
 import { EmptyState, ErrorState, Section, Skeleton, SkeletonGrid } from '../components/States';
-import { StatusBadge } from '../components/StatusBadge';
+import { RunStatusPill, StatusBadge } from '../components/StatusBadge';
+import { TableCard } from '../components/TableCard';
+import { TitleBand } from '../components/TitleBand';
 import { Tabs, tabPanelProps } from '../components/Tabs';
 import { TableRegion } from '../components/TableRegion';
 import { policy } from '../config/policy';
@@ -30,7 +31,7 @@ import {
   shortRunId,
   usd,
 } from '../lib/format';
-import { bandStatus, packStatus, runStatus } from '../lib/status';
+import { bandStatus, packStatus } from '../lib/status';
 
 const PERIODS = [
   { id: '30d', label: 'Last 30 days' },
@@ -59,12 +60,18 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
           const c = s.data.status_counts;
           return (
             <>
-              <div className="grid g-170">
-                <StatTile label="Running" value={count(c.running)} />
+              <div className="grid stat-grid-6">
+                <StatTile
+                  label="Running"
+                  value={count(c.running)}
+                  tone={c.running ? 'live' : undefined}
+                  countUp
+                />
                 <StatTile
                   label="Paused for input"
                   value={count(c.paused_input)}
                   tone={c.paused_input ? 'input' : undefined}
+                  countUp
                   sub={
                     s.data.oldest_input_wait_s !== null
                       ? `oldest waiting ${duration(s.data.oldest_input_wait_s)}`
@@ -75,13 +82,15 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
                   label="Waiting for approval"
                   value={count(c.paused_approval)}
                   tone={c.paused_approval ? 'esc' : undefined}
+                  countUp
                 />
-                <StatTile label="Completed" value={count(c.completed)} />
-                <StatTile label="Cancelled" value={count(c.cancelled)} />
+                <StatTile label="Completed" value={count(c.completed)} tone="pass" countUp />
+                <StatTile label="Cancelled" value={count(c.cancelled)} countUp />
                 <StatTile
                   label="Aborted"
                   value={count(c.aborted)}
                   tone={c.aborted ? 'abort' : undefined}
+                  countUp
                   sub={
                     s.data.aborted_by_code.length
                       ? s.data.aborted_by_code.map((a) => `${a.n} ${codeWords(a.code)}`).join(' · ')
@@ -89,9 +98,9 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
                   }
                 />
               </div>
-              <div className="tm-card stack gap-10 mt-16">
+              <div className="tm-card stack gap-14 mt-24">
                 <div className="row between gap-8">
-                  <h2 className="h3 sm">Step outcomes</h2>
+                  <h2 className="card-title">Step outcomes</h2>
                   <span className="small text-2">
                     {count(s.data.step_outcomes.total)} harness decisions
                   </span>
@@ -107,93 +116,85 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
         }}
       </Section>
 
-      <div className="row between mt-24">
-        <h2 className="h2-sm" style={{ fontSize: 18 }}>
-          Runs
-        </h2>
-        <span className="small text-2">Open a run for its steps and records</span>
-      </div>
-      <div className="mt-12">
-        {runs.isPending ? (
-          <Skeleton height={260} />
-        ) : runs.isError ? (
-          <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />
-        ) : items.length === 0 ? (
-          <EmptyState title="No runs in this view">
-            Try a longer period, or another project or system.
-          </EmptyState>
-        ) : (
-          <>
-            <TableRegion label="Runs" minWidth={980}>
-              <thead>
-                <tr>
-                  <th scope="col">Run</th>
-                  <th scope="col">System</th>
-                  <th scope="col">Ticket</th>
-                  <th scope="col">Workflow</th>
-                  <th scope="col">Step</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Lowest band</th>
-                  <th scope="col">Engineer</th>
-                  <th scope="col">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((r) => {
-                  const band = bandStatus(r.lowest_band);
-                  return (
-                    <tr key={r.run_id}>
-                      <td>
-                        <Link
-                          className="tm-link mono"
-                          style={{ fontSize: 13 }}
-                          to={`/runs/${r.run_id}`}
-                          title={r.run_id}
-                        >
-                          {shortRunId(r.run_id)}
-                        </Link>
-                      </td>
-                      <td className="mono">{r.system ?? '—'}</td>
-                      <td>{r.ticket_ref ?? '—'}</td>
-                      <td className="mono" style={{ fontSize: 13 }}>
-                        {r.workflow ?? '—'}
-                      </td>
-                      <td>{r.current_step?.step_id ?? '—'}</td>
-                      <td>
-                        <StatusBadge status={runStatus(r.status_label)} />
-                      </td>
-                      <td>{band ? <StatusBadge status={band} /> : '—'}</td>
-                      <td
-                        className={r.engineer.display_name ? '' : 'mono'}
-                        style={{ fontSize: 13 }}
-                      >
-                        {engineerName(r)}
-                      </td>
-                      <td>
-                        <time
-                          dateTime={r.updated_at ?? undefined}
-                          title={r.updated_at ?? undefined}
-                        >
-                          {relativeTime(r.updated_at) ?? '—'}
-                        </time>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </TableRegion>
-            {runs.hasNextPage ? (
-              <button
-                type="button"
-                className="tm-btn btn-ghost mt-12"
-                onClick={() => void runs.fetchNextPage()}
-                disabled={runs.isFetchingNextPage}
-              >
-                {runs.isFetchingNextPage ? 'Loading more runs…' : 'Load more runs'}
-              </button>
-            ) : null}
-          </>
-        )}
+      <div className="mt-24">
+        <TableCard
+          title="Runs"
+          id="mon-runs"
+          aside={<span className="small text-2">Open a run for its steps and records</span>}
+        >
+          {runs.isPending ? (
+            <Skeleton height={260} />
+          ) : runs.isError ? (
+            <div className="table-card-pad">
+              <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />
+            </div>
+          ) : items.length === 0 ? (
+            <div className="table-card-pad">
+              <EmptyState title="No runs in this view">
+                Try a longer period, or another project or system.
+              </EmptyState>
+            </div>
+          ) : (
+            <>
+              <TableRegion label="Runs" minWidth={980}>
+                <thead>
+                  <tr>
+                    <th scope="col">Run</th>
+                    <th scope="col">System</th>
+                    <th scope="col">Ticket</th>
+                    <th scope="col">Workflow</th>
+                    <th scope="col">Step</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Band</th>
+                    <th scope="col">Engineer</th>
+                    <th scope="col">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((r) => {
+                    const band = bandStatus(r.lowest_band);
+                    return (
+                      <tr key={r.run_id}>
+                        <td>
+                          <Link className="tm-link mono" to={`/runs/${r.run_id}`} title={r.run_id}>
+                            {shortRunId(r.run_id)}
+                          </Link>
+                        </td>
+                        <td className="mono">{r.system ?? '—'}</td>
+                        <td>{r.ticket_ref ?? '—'}</td>
+                        <td>{r.workflow ?? '—'}</td>
+                        <td>{r.current_step?.step_id ?? '—'}</td>
+                        <td>
+                          <RunStatusPill label={r.status_label} />
+                        </td>
+                        <td>{band ? <StatusBadge status={band} /> : '—'}</td>
+                        <td className={r.engineer.display_name ? '' : 'mono'}>{engineerName(r)}</td>
+                        <td>
+                          <time
+                            dateTime={r.updated_at ?? undefined}
+                            title={r.updated_at ?? undefined}
+                          >
+                            {relativeTime(r.updated_at) ?? '—'}
+                          </time>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </TableRegion>
+            </>
+          )}
+        </TableCard>
+        {runs.hasNextPage && !runs.isPending && !runs.isError && items.length > 0 ? (
+          <button
+            type="button"
+            className="tm-btn btn-secondary mt-16"
+            onClick={() => void runs.fetchNextPage()}
+            disabled={runs.isFetchingNextPage}
+          >
+            {runs.isFetchingNextPage ? 'Loading more runs…' : 'Load more runs'}
+          </button>
+        ) : null}
       </div>
     </>
   );
@@ -506,100 +507,86 @@ export default function InsightsEngineering() {
   }
 
   return (
-    <div className="pb-56">
-      <section className="band-surface">
-        <div className="tm-wrap stack gap-16" style={{ paddingTop: 32 }}>
-          <div className="row between align-end gap-16">
-            <div>
-              <p className="tm-eyebrow">Insights · Engineering</p>
-              <PageTitle title="Monitoring">Monitoring</PageTitle>
-              <p className="tm-sub">
-                Runs, quality and health from run events, Claude Code telemetry and GitHub. Metadata
-                only.
-              </p>
-            </div>
-            <div className="row gap-10">
-              <label className="field">
-                Project
-                <select value={project} onChange={(e) => setFilter('project', e.target.value)}>
-                  <option value="">All my projects</option>
-                  {projects.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.code}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                System
-                <select value={system} onChange={(e) => setFilter('system', e.target.value)}>
-                  <option value="">All systems</option>
-                  {systemsInView.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Period
-                <select
-                  value={period}
-                  onChange={(e) =>
-                    setFilter('period', e.target.value === '30d' ? '' : e.target.value)
-                  }
-                >
-                  {PERIODS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+    <>
+      <TitleBand
+        docTitle="Monitoring"
+        title="Monitoring"
+        sub="Runs, quality and health. Metadata only."
+      />
+      <div className="page-body monitoring">
+        <div className="filter-row">
+          <div className="filter-selects">
+            <label className="field">
+              Project
+              <select value={project} onChange={(e) => setFilter('project', e.target.value)}>
+                <option value="">All my projects</option>
+                {projects.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              System
+              <select value={system} onChange={(e) => setFilter('system', e.target.value)}>
+                <option value="">All systems</option>
+                {systemsInView.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Period
+              <select
+                value={period}
+                onChange={(e) =>
+                  setFilter('period', e.target.value === '30d' ? '' : e.target.value)
+                }
+              >
+                {PERIODS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-          <div className="row between gap-12">
-            <Tabs
-              label="Monitoring views"
-              items={ENG_TABS}
-              selected={tab}
-              onSelect={selectTab}
-              idPrefix="mon"
-              flat
-            />
-            {me.can_reveal_names && tab === 'runs' ? (
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={names}
-                  onChange={(e) => setNames(e.target.checked)}
-                />
-                Show names
-                <span className="xsmall text-2">(each reveal is recorded)</span>
-              </label>
-            ) : null}
-          </div>
+          {me.can_reveal_names && tab === 'runs' ? (
+            <label className="toggle">
+              <input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} />
+              Show names
+              <span className="text-2">(each reveal is recorded)</span>
+            </label>
+          ) : null}
         </div>
-      </section>
-
-      <section className="tm-wrap pt-24" {...tabPanelProps('mon', tab)}>
-        {projects.length === 0 ? (
-          <EmptyState title="No systems in your scope yet">
-            Ask your tech lead to grant you access to a system.
-          </EmptyState>
-        ) : tab === 'runs' ? (
-          <RunsTab filters={filters} names={names} />
-        ) : tab === 'skills' ? (
-          <SkillsTab filters={filters} />
-        ) : tab === 'usage' ? (
-          <UsageTab filters={filters} />
-        ) : (
-          <HealthTab filters={filters} />
-        )}
-        <p className="xsmall text-2 mt-24">
-          Views refresh every 5 minutes. Times are in your local time.
-        </p>
-      </section>
-    </div>
+        <Tabs
+          label="Monitoring views"
+          items={ENG_TABS}
+          selected={tab}
+          onSelect={selectTab}
+          idPrefix="mon"
+          flat
+        />
+        <section className="monitoring-panel" {...tabPanelProps('mon', tab)}>
+          {projects.length === 0 ? (
+            <EmptyState title="No systems in your scope yet">
+              Ask your tech lead to grant you access to a system.
+            </EmptyState>
+          ) : tab === 'runs' ? (
+            <RunsTab filters={filters} names={names} />
+          ) : tab === 'skills' ? (
+            <SkillsTab filters={filters} />
+          ) : tab === 'usage' ? (
+            <UsageTab filters={filters} />
+          ) : (
+            <HealthTab filters={filters} />
+          )}
+          <p className="small text-2 mt-24">Refreshes every 5 minutes. Times in your local time.</p>
+        </section>
+      </div>
+    </>
   );
 }

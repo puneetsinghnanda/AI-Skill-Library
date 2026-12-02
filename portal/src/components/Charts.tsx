@@ -6,7 +6,6 @@ import { useId, useState } from 'react';
 import type { Outcome } from '../api/types';
 import { OUTCOME } from '../lib/status';
 import { percent } from '../lib/format';
-import { StatusBadge } from './StatusBadge';
 
 export interface Datum {
   label: string;
@@ -137,11 +136,14 @@ export function OutcomeBar({ shares }: { shares: Record<Outcome, number | null> 
           <span key={p.o} className={OUTCOME_FILL[p.o]} style={{ width: `${p.v * 100}%` }} />
         ))}
       </div>
-      <div className="row gap-8">
+      <ul className="plain-list chart-legend" aria-label="Step outcomes legend">
         {parts.map((p) => (
-          <StatusBadge key={p.o} status={OUTCOME[p.o]} suffix={percent(p.v) ?? '0%'} />
+          <li key={p.o}>
+            <span className={`legend-swatch ${OUTCOME_FILL[p.o]}`} aria-hidden="true" />
+            {OUTCOME[p.o].word} <strong>{percent(p.v) ?? '0%'}</strong>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 }
