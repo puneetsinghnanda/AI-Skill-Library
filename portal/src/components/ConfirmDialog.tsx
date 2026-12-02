@@ -79,11 +79,16 @@ export function ConfirmDialog({
         <div id={`${id}-d`} className="body dialog-body">
           {children}
         </div>
-        <div className="row end gap-12 mt-20">
+        <div className="row end gap-12 mt-20 dialog-actions">
           <button ref={cancelRef} type="button" className="tm-btn btn-ghost" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="tm-btn btn-danger" onClick={onConfirm} disabled={busy}>
+          <button
+            type="button"
+            className="tm-btn btn-danger-fill"
+            onClick={onConfirm}
+            disabled={busy}
+          >
             {busy ? 'Working…' : confirmLabel}
           </button>
         </div>

@@ -1,57 +1,144 @@
 /*
  * Truminds brand tokens: the ONE brand file (SDD-09 §9).
  *
- * Names match the prototype docs/ux/prototype/brand.css. Values are placeholders until the official
- * Truminds colours, logo and fonts arrive (OQ-13). To swap the brand: change values here and the two
- * SVGs in public/brand/, then run `npm run check:tokens`, the axe suite and a visual review.
+ * Redesign v2 (docs/redesign/REDESIGN-SPEC.md §2). The older prototype names (--tm-primary,
+ * --tm-accent-ink, --tm-pass, ...) are kept and now carry the v2 palette, so every existing class
+ * follows the new brand; the v2 names below are the source of truth for new styles.
  * Never use a hex colour anywhere else: Stylelint (color-no-hex) and ESLint fail the build.
  */
 :root {
-  /* Prototype brand.css tokens */
-  --tm-primary: #0b2a4a; /* deep navy: top bar, hero bands, primary buttons */
-  --tm-primary-soft: #e8eef5; /* light navy tint: bands, chips */
-  --tm-accent: #00a3b4; /* teal: decorative accents only (never text) */
-  --tm-accent-ink: #00707b; /* teal dark enough for text and buttons on white (AA) */
-  --tm-accent-soft: #e0f4f6;
-  --tm-highlight: #9a4a08; /* orange ink for "illustrative" tags (demo only); prototype #B4570B was 4.19:1 */
+  /* ------------------------------------------------------------ v2 brand (spec §2.1) */
+  --tm-navy: #22328a;
+  --tm-blue: #344da1;
+  --tm-green: #78c249;
+  --tm-coral: #f25a4c;
+  --tm-cyan: #03b2cb;
+  --tm-dark: #060b1a;
+  --tm-topbar-dark: #0b1020;
+
+  /* v2 neutrals */
+  --tm-ink: #141b34;
+  --tm-muted: #4a5470;
+  --tm-line: #e2e6ee;
+  --tm-soft: #eef1f5;
+  --tm-subtle: #f7f9fc;
+  --tm-code: #f2f4f8;
+  --tm-border-strong: #c9d0de;
+  --tm-tint-cyan: #eef6f8;
+  --tm-tint-warm: #fff5f1;
+  --tm-tint-green: #f3f9ee;
+
+  /* v2 status tones: background / text */
+  --tm-tone-green-bg: #edf7e6;
+  --tm-tone-green: #3a7a1e;
+  --tm-tone-blue-bg: #e8ecf8;
+  --tm-tone-blue: #22328a;
+  --tm-tone-amber-bg: #fbf1dc;
+  --tm-tone-amber: #6b4600;
+  --tm-tone-grey-bg: #eef1f5;
+  --tm-tone-grey: #4a5470;
+  --tm-tone-coral-bg: #fdecea;
+  --tm-tone-coral: #b8382b;
+  --tm-tone-cyan-bg: #e3f5f8;
+  --tm-tone-cyan: #00798a;
+
+  /* chart and step colours (spec §7.2) */
+  --tm-chart-pass: #3a7a1e;
+  --tm-chart-find: #344da1;
+  --tm-chart-retry: #8a94a8;
+  --tm-chart-input: #d69a1f;
+  --tm-chart-esc: #c2410c;
+  --tm-chart-abort: #b8382b;
+
+  /* danger */
+  --tm-danger: #b8382b;
+  --tm-danger-line: #e7b7b1;
+
+  /* top bar, dark theme (spec §2.1) */
+  --tm-topbar-line: #26304f;
+  --tm-topbar-text: #eef1f8;
+  --tm-topbar-muted: #a9b2c8;
+  --tm-topbar-accent: #8fb3ff;
+  --tm-topbar-field: #18203b;
+  --tm-topbar-seg-on: #26304f;
+  --tm-footer-line: #141c38;
+
+  /* text on dark bands */
+  --tm-on-dark: #ffffff;
+  --tm-on-dark-body: rgb(255 255 255 / 76%);
+  --tm-on-dark-kicker: #7fdde6;
+  --tm-on-dark-faint: rgb(255 255 255 / 55%);
+  --tm-on-dark-line: rgb(255 255 255 / 14%);
+  --tm-on-dark-fill: rgb(255 255 255 / 6%);
+  --tm-on-dark-fill-2: rgb(255 255 255 / 8%);
+  --tm-on-dark-border: rgb(255 255 255 / 30%);
+  --tm-on-cyan: #06101f;
+
+  /* glows and shadows (spec §2.3) */
+  --tm-glow-blue: rgb(52 77 161 / 60%);
+  --tm-glow-cyan: rgb(3 178 203 / 30%);
+  --tm-glow-cyan-strong: rgb(3 178 203 / 45%);
+  --tm-shadow-popover: 0 12px 32px rgb(20 27 52 / 16%);
+  --tm-shadow-dialog: 0 24px 56px rgb(6 11 26 / 28%);
+  --tm-shadow-cta: 0 10px 30px rgb(3 178 203 / 35%);
+  --tm-shadow-lift: 0 16px 32px rgb(34 50 138 / 12%);
+  --tm-shadow-card: 0 1px 2px rgb(20 27 52 / 8%);
+  --tm-scrim: rgb(6 11 26 / 45%);
+
+  /* type (spec §2.2) */
+  --tm-display: 'Montserrat', 'Segoe UI', system-ui, sans-serif;
+  --tm-font: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --tm-mono: 'JetBrains Mono', ui-monospace, menlo, monospace;
+
+  /* radius (spec §2.3) */
+  --tm-radius-sm: 8px;
+  --tm-radius-md: 10px;
+  --tm-radius-pop: 12px;
+  --tm-radius: 14px;
+  --tm-radius-dialog: 16px;
+  --tm-radius-xl: 28px;
+
+  /* ------------------------------------------------------------ prototype names, v2 values */
+  --tm-primary: #22328a;
+  --tm-primary-soft: #e8ecf8;
+  --tm-accent: #03b2cb;
+  --tm-accent-ink: #00798a;
+  --tm-accent-soft: #e3f5f8;
+  --tm-highlight: #9a4a08;
   --tm-page: #f5f7fa;
   --tm-surface: #ffffff;
-  --tm-border: #dde3ea;
-  --tm-text: #0f1b2d;
-  --tm-text-2: #4f5e72;
+  --tm-border: #e2e6ee;
+  --tm-text: #141b34;
+  --tm-text-2: #4a5470;
   --tm-text-inverse: #ffffff;
-  --tm-pass: #1b7a4e;
-  --tm-pass-soft: #e3f3ea;
-  --tm-findings: #2458c6;
-  --tm-findings-soft: #e6edfb;
-  --tm-input: #8a5a00;
-  --tm-input-soft: #fbf0d9;
+  --tm-link: #344da1;
+  --tm-pass: #3a7a1e;
+  --tm-pass-soft: #edf7e6;
+  --tm-findings: #22328a;
+  --tm-findings-soft: #e8ecf8;
+  --tm-input: #6b4600;
+  --tm-input-soft: #fbf1dc;
   --tm-escalate: #b4470f;
-  --tm-escalate-soft: #fbe7db;
-  --tm-abort: #b3261e;
-  --tm-abort-soft: #f9e1df;
-  --tm-retry: #556378;
-  --tm-retry-soft: #e9edf2;
-  --tm-font: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-  --tm-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
-  --tm-radius: 12px;
-
-  /* Values the prototype boards used inline, lifted into tokens so the brand stays in one file */
-  --tm-accent-line: #9fd6dc; /* border of the "now running" card */
-  --tm-accent-row: #f2fafb; /* row of the running step */
-  --tm-accent-ring: rgb(0 112 123 / 28%); /* halo and spinner track of the running step */
-  --tm-accent-stripe: rgb(255 255 255 / 30%); /* stripes on the running progress segment */
-  --tm-dash: #b7c2cf; /* dashed outline of a waiting step */
-  --tm-demo-soft: #fcebdd; /* "Illustrative data" badge background (demo mode only) */
-  --tm-accent-on-primary: #7fdde6; /* eyebrow and back links on the navy band */
-  --tm-nav-active: #5fd3de; /* active top-bar underline */
-  --tm-input-ink: #6b4600; /* text on the amber "next action" and human-gate boxes */
-  --tm-input-line: #e8d3a6; /* border of the amber boxes */
-  --tm-on-primary-muted: rgb(255 255 255 / 86%); /* body text on the navy band */
-  --tm-on-primary-faint: rgb(255 255 255 / 80%);
-  --tm-overlay: rgb(255 255 255 / 10%); /* translucent chips on the navy band */
+  --tm-escalate-soft: #fbebe0;
+  --tm-abort: #b8382b;
+  --tm-abort-soft: #fdecea;
+  --tm-retry: #4a5470;
+  --tm-retry-soft: #eef1f5;
+  --tm-accent-line: #9fd6dc;
+  --tm-accent-row: #f2fafb;
+  --tm-accent-ring: rgb(0 121 138 / 28%);
+  --tm-accent-stripe: rgb(255 255 255 / 30%);
+  --tm-dash: #c9d0de;
+  --tm-demo-soft: #fcebdd;
+  --tm-accent-on-primary: #7fdde6;
+  --tm-nav-active: #8fb3ff;
+  --tm-input-ink: #6b4600;
+  --tm-input-line: #e8d3a6;
+  --tm-on-primary-muted: rgb(255 255 255 / 76%);
+  --tm-on-primary-faint: rgb(255 255 255 / 70%);
+  --tm-overlay: rgb(255 255 255 / 8%);
   --tm-overlay-strong: rgb(255 255 255 / 14%);
-  --tm-focus: #00707b; /* 2 px focus ring, 3:1 against page and surface */
-  --tm-focus-on-primary: #ffffff;
-  --tm-shadow: rgb(15 27 45 / 12%);
+  --tm-focus: #22328a;
+  --tm-focus-on-primary: #7fdde6;
+  --tm-shadow: rgb(20 27 52 / 12%);
 }

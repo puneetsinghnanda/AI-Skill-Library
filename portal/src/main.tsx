@@ -1,10 +1,15 @@
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
-import '@fontsource/ibm-plex-sans/600.css';
-import '@fontsource/ibm-plex-sans/700.css';
-import '@fontsource/ibm-plex-mono/500.css';
+// Fonts (redesign spec §2.2): self-hosted by @fontsource (CSP font-src 'self'), font-display: swap.
+import '@fontsource/montserrat/600.css';
+import '@fontsource/montserrat/700.css';
+import '@fontsource/montserrat/800.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/jetbrains-mono/500.css';
 import './theme/tokens.css';
 import './theme/base.css';
+import './theme/v2.css';
+import './theme/marketing.css';
 import './theme/print.css';
 
 const root = document.getElementById('root');

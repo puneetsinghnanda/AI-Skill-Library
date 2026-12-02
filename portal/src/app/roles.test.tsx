@@ -139,11 +139,16 @@ describe('top bar (TC-POR-001)', () => {
     ).toHaveLength(1);
   });
 
-  it('shows the role label and initials, never the full own name', async () => {
+  it('shows initials in the bar; the role label only inside the account popover', async () => {
+    const user = userEvent.setup();
     renderApp('/', { user: 'engineer' });
     await findH1();
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByText('AE')).toBeInTheDocument();
+    // The bar itself never prints the full own name (SDD-09 §4.2); the popover does (own name).
+    expect(within(bar).queryByText('Avery Example')).toBeNull();
+    await user.click(within(bar).getByRole('button', { name: /^Account/ }));
     expect(screen.getByText('Engineer · Tech lead')).toBeInTheDocument();
-    expect(screen.getByText('AE')).toBeInTheDocument();
   });
 
   it('search suggests skills and Enter opens the catalogue with q', async () => {

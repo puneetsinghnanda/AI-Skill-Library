@@ -7,7 +7,8 @@ import { ErrorState, Skeleton, SkeletonGrid } from '../components/States';
 import { NoAccess } from '../screens/NoAccess';
 import { StatusBanner, TestEnvironmentBanner } from './StatusBanner';
 import { TopBar } from './TopBar';
-import { ViewProvider } from './ViewContext';
+import { useView, ViewProvider } from './ViewContext';
+import { BrandLockup } from '../components/BrandMark';
 
 /** On route change, focus moves to the screen's h1 (SDD-09 §8) and the page scrolls to the top. */
 function useRouteFocus() {
@@ -45,17 +46,51 @@ export function PageSkeleton() {
   );
 }
 
+const FOOTER_NAV = [
+  { to: '/how-it-works', label: 'How it works' },
+  { to: '/skills', label: 'Skills' },
+  { to: '/pods', label: 'Pods' },
+  { to: '/insights', label: 'Impact' },
+  { to: '/get-started', label: 'Get started' },
+];
+
+/**
+ * Footer. The Business view gets the dark marketing footer (redesign spec §3.4); both views keep
+ * the build line and "Need help?" (SDD-09 §4.1).
+ */
 function Footer() {
+  const { view } = useView();
   const help = env.helpUrl;
+  const build = (
+    <p className="footer-build">
+      Truminds AI Skill Library · {env.envName} · build <span className="mono">{env.buildId}</span>
+      {' · '}
+      {help ? <a href={help}>Need help?</a> : <Link to="/get-started#help">Need help?</Link>}
+    </p>
+  );
+  if (view !== 'business') {
+    return (
+      <footer className="site-footer">
+        <div className="tm-wrap">{build}</div>
+      </footer>
+    );
+  }
   return (
-    <footer className="site-footer">
-      <div className="tm-wrap">
-        <span>
-          Truminds AI Skill Library · {env.envName} · build{' '}
-          <span className="mono">{env.buildId}</span>
-        </span>
-        {help ? <a href={help}>Need help?</a> : <Link to="/get-started#help">Need help?</Link>}
+    <footer className="site-footer marketing-footer on-dark">
+      <div className="tm-wrap marketing-footer-inner">
+        <Link to="/" className="brand-link" aria-label="Truminds AI Skill Library home">
+          <BrandLockup />
+        </Link>
+        <nav aria-label="Footer" className="footer-nav">
+          {FOOTER_NAV.map((n) => (
+            <Link key={n.to} to={n.to}>
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="footer-copy">© Truminds Software Systems</p>
       </div>
+      <div className="tm-wrap">{build}</div>
     </footer>
   );
 }
