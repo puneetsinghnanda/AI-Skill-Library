@@ -2118,3 +2118,17 @@ button.tm-link {
   background: var(--tm-tone-cyan-bg);
   color: var(--tm-tone-cyan);
 }
+
+/* Skill inputs as rows with a Required / Optional pill (design EngSkillDetail.html). */
+.io-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--tm-line);
+}
+
+.io-list code {
+  overflow-wrap: anywhere;
+}

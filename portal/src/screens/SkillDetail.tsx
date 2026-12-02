@@ -46,23 +46,26 @@ function EngineerTabs({ skill }: { skill: Skill }) {
       <Tabs label="Skill details" items={TABS} selected={tab} onSelect={select} idPrefix="skill" />
       <div {...tabPanelProps('skill', tab)}>
         {tab === 'io' ? (
-          <div className="grid g-340 pt-20">
-            <div className="tm-card stack gap-8">
+          <div className="split pt-20">
+            <div className="main tm-card stack gap-12">
               <h2 className="h3 sm">Inputs</h2>
               {skill.current.inputs.length === 0 ? (
                 <p className="body text-2 m-0">No declared inputs.</p>
               ) : (
-                skill.current.inputs.map((i) => (
-                  <p className="m-0 body" key={i.name}>
-                    <code className="mono">{i.schema ?? i.name}</code>
-                    {i.required ? ' · required' : ' · optional'}
-                  </p>
-                ))
+                <ul className="plain-list io-list">
+                  {skill.current.inputs.map((i) => (
+                    <li key={i.name}>
+                      <code className="mono">{i.schema ?? i.name}</code>
+                      <Badge tone={i.required ? 'find' : 'retry'}>
+                        {i.required ? 'Required' : 'Optional'}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
               )}
               {skill.current.context_sections.length ? (
-                <p className="m-0 body">
-                  <code className="mono">context pack</code> ·{' '}
-                  {skill.current.context_sections.join(', ')}
+                <p className="m-0 small text-2">
+                  Context pack: {skill.current.context_sections.join(', ')}
                 </p>
               ) : null}
               <p className="m-0 small text-2">
@@ -73,7 +76,7 @@ function EngineerTabs({ skill }: { skill: Skill }) {
                 · allowed tools: {skill.current.allowed_tools.join(', ') || 'none'}
               </p>
             </div>
-            <div className="tm-card stack gap-8">
+            <div className="side tm-card stack gap-8">
               <h2 className="h3 sm">Output</h2>
               {skill.current.outputs.map((o) => (
                 <p className="m-0 body" key={o.name}>
