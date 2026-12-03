@@ -263,9 +263,16 @@ describe('Home: Engineer (board HomeEngineer)', () => {
 describe('Pods', () => {
   it('Pod builder is the static Phase 3 notice with no API call', async () => {
     renderApp('/pods/builder', { user: 'viewer' });
-    await findH1('Build a pod');
+    await findH1('Build your own pod');
     expect(screen.getByText(/Phase 3 preview, not in Release 1/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save pod/ })).toBeNull();
+  });
+
+  it('Pod builder in the Engineer view is the same static notice', async () => {
+    renderApp('/pods/builder', { user: 'engineer' });
+    await findH1('Build a pod');
+    expect(screen.getByText(/Phase 3 preview, not in Release 1/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to pods' })).toHaveAttribute('href', '/pods');
   });
 
   it('a pilot pod one-pager prints the internal-only label', async () => {

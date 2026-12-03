@@ -212,7 +212,33 @@ function SkillsTab({ filters }: { filters: EngParams }) {
             Try a longer period, or another project or system.
           </EmptyState>
         ) : (
-          <>
+          <TableCard
+            title="Skill performance"
+            id="eng-skills-title"
+            aside={
+              <p className="band-key m-0" aria-hidden="true">
+                <span>
+                  <span className="dot fill-pass" />
+                  High
+                </span>
+                <span>
+                  <span className="dot fill-find" />
+                  Medium
+                </span>
+                <span>
+                  <span className="dot fill-esc" />
+                  Low
+                </span>
+              </p>
+            }
+            footer={
+              <p className="xsmall text-2 m-0">
+                Bar: green High, blue Medium, orange Low. Skills under{' '}
+                {percent(policy.firstTryTarget)} first-try go to the owner&apos;s improvement
+                report.
+              </p>
+            }
+          >
             <TableRegion label="Skill performance" minWidth={1080}>
               <thead>
                 <tr>
@@ -277,11 +303,7 @@ function SkillsTab({ filters }: { filters: EngParams }) {
                 ))}
               </tbody>
             </TableRegion>
-            <p className="xsmall text-2" style={{ margin: '10px 0 0' }}>
-              Bar: green High, blue Medium, orange Low. Skills under{' '}
-              {percent(policy.firstTryTarget)} first-try go to the owner&apos;s improvement report.
-            </p>
-          </>
+          </TableCard>
         )
       }
     </Section>
@@ -313,72 +335,80 @@ function UsageTab({ filters }: { filters: EngParams }) {
                 sub="share of opened PRs"
               />
             </div>
-            <div className="tm-card stack gap-12 mt-16">
-              <h2 className="h3 sm">Runs by workflow</h2>
-              {d.runs_by_workflow.length === 0 ? (
-                <p className="body text-2 m-0">No data yet.</p>
-              ) : (
-                <HBars
-                  label="Runs by workflow"
-                  mono
-                  items={d.runs_by_workflow.map((w) => ({ label: w.workflow_id, value: w.runs }))}
-                />
-              )}
-              <p className="m-0 xsmall text-2">
-                Engineers are shown by pseudonym (eng-xxxx). Names are visible only to{' '}
-                {roleList(policy.rd1NameRevealRoles)}, and only when they ask for them.
-              </p>
-            </div>
-            <div className="grid g-340 mt-16">
-              <div className="stack gap-8">
-                <h2 className="h3 sm">Weekly active engineers and runs</h2>
-                {d.weekly.length === 0 ? (
-                  <p className="body text-2 m-0">No data yet.</p>
-                ) : (
-                  <TableRegion label="Weekly active engineers and runs started">
-                    <thead>
-                      <tr>
-                        <th scope="col">Week</th>
-                        <th scope="col">Active engineers</th>
-                        <th scope="col">Runs started</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.weekly.map((w) => (
-                        <tr key={w.week}>
-                          <td className="mono">{w.week}</td>
-                          <td>{w.active_engineers}</td>
-                          <td>{w.runs_started}</td>
+            <div className="split usage-split mt-16">
+              <div className="main stack gap-16">
+                <div className="tm-card stack gap-12">
+                  <h2 className="card-title">Runs by workflow</h2>
+                  {d.runs_by_workflow.length === 0 ? (
+                    <p className="body text-2 m-0">No data yet.</p>
+                  ) : (
+                    <HBars
+                      label="Runs by workflow"
+                      mono
+                      items={d.runs_by_workflow.map((w) => ({
+                        label: w.workflow_id,
+                        value: w.runs,
+                      }))}
+                    />
+                  )}
+                  <p className="m-0 xsmall text-2">
+                    Engineers are shown by pseudonym (eng-xxxx). Names are visible only to{' '}
+                    {roleList(policy.rd1NameRevealRoles)}, and only when they ask for them.
+                  </p>
+                </div>
+                <TableCard title="Weekly active engineers and runs" id="eng-weekly-title">
+                  {d.weekly.length === 0 ? (
+                    <p className="body text-2 m-0 table-card-pad">No data yet.</p>
+                  ) : (
+                    <TableRegion label="Weekly active engineers and runs started">
+                      <thead>
+                        <tr>
+                          <th scope="col">Week</th>
+                          <th scope="col">Active engineers</th>
+                          <th scope="col">Runs started</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </TableRegion>
-                )}
+                      </thead>
+                      <tbody>
+                        {d.weekly.map((w) => (
+                          <tr key={w.week}>
+                            <td className="mono">{w.week}</td>
+                            <td>{w.active_engineers}</td>
+                            <td>{w.runs_started}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </TableRegion>
+                  )}
+                </TableCard>
               </div>
-              <div className="stack gap-8">
-                <h2 className="h3 sm">Average tokens and cost per run</h2>
-                {d.cost_by_workflow.length === 0 ? (
-                  <p className="body text-2 m-0">No data yet.</p>
-                ) : (
-                  <TableRegion label="Average tokens and cost per run, by workflow">
-                    <thead>
-                      <tr>
-                        <th scope="col">Workflow</th>
-                        <th scope="col">Avg tokens</th>
-                        <th scope="col">Avg cost</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.cost_by_workflow.map((w) => (
-                        <tr key={w.workflow_id}>
-                          <td className="mono">{w.workflow_id}</td>
-                          <td>{compactTokens(w.avg_tokens)}</td>
-                          <td>{usd(w.avg_cost_usd)}</td>
+              <div className="side">
+                <TableCard title="Average tokens and cost per run" id="eng-cost-title">
+                  {d.cost_by_workflow.length === 0 ? (
+                    <p className="body text-2 m-0 table-card-pad">No data yet.</p>
+                  ) : (
+                    <TableRegion
+                      label="Average tokens and cost per run, by workflow"
+                      minWidth={260}
+                    >
+                      <thead>
+                        <tr>
+                          <th scope="col">Workflow</th>
+                          <th scope="col">Avg tokens</th>
+                          <th scope="col">Avg cost</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </TableRegion>
-                )}
+                      </thead>
+                      <tbody>
+                        {d.cost_by_workflow.map((w) => (
+                          <tr key={w.workflow_id}>
+                            <td className="mono">{w.workflow_id}</td>
+                            <td>{compactTokens(w.avg_tokens)}</td>
+                            <td>{usd(w.avg_cost_usd)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </TableRegion>
+                  )}
+                </TableCard>
               </div>
             </div>
           </>
@@ -396,12 +426,14 @@ function HealthTab({ filters }: { filters: EngParams }) {
       {(h) => {
         const d = h.data;
         return (
-          <div className="grid g-320" style={{ gap: 16 }}>
+          <div className="stack gap-24">
             <div className="tm-card stack gap-10">
-              <h2 className="h3 sm">Context packs</h2>
-              <p className="m-0 small text-2">
-                {d.fresh_systems} of {d.packs.length} systems have a fresh pack
-              </p>
+              <div className="row between align-center gap-12">
+                <h2 className="card-title">Context packs</h2>
+                <p className="m-0 small text-2">
+                  {d.fresh_systems} of {d.packs.length} systems have a fresh pack
+                </p>
+              </div>
               {d.packs.length === 0 ? (
                 <p className="body text-2 m-0">No systems in this view.</p>
               ) : (
@@ -429,40 +461,59 @@ function HealthTab({ filters }: { filters: EngParams }) {
                 </ul>
               )}
             </div>
-            <div className="tm-card stack gap-10">
-              <h2 className="h3 sm">CI verification</h2>
-              <dl className="kv m-0">
-                <dt>PRs verified</dt>
-                <dd>{count(d.ci.verified)}</dd>
-                <dt>Missing records (E-CI-01)</dt>
-                <dd className={d.ci.e_ci_01 ? 'tone-input' : ''}>{count(d.ci.e_ci_01)}</dd>
-                <dt>Signature problems (E-CI-02)</dt>
-                <dd className={d.ci.e_ci_02 ? 'tone-abort' : ''}>{count(d.ci.e_ci_02)}</dd>
-                <dt>Re-check mismatch (E-CI-03)</dt>
-                <dd className={d.ci.e_ci_03 ? 'tone-abort' : ''}>{count(d.ci.e_ci_03)}</dd>
-              </dl>
-            </div>
-            <div className="tm-card stack gap-10">
-              <h2 className="h3 sm">Telemetry and plugin</h2>
+            <section className="stack gap-12" aria-labelledby="eng-ci-title">
+              <h2 className="card-title" id="eng-ci-title">
+                CI verification
+              </h2>
+              <div className="grid g-200">
+                <StatTile label="PRs verified" value={count(d.ci.verified)} />
+                <StatTile
+                  label="Missing records"
+                  value={count(d.ci.e_ci_01)}
+                  tone={d.ci.e_ci_01 ? 'input' : undefined}
+                  sub="E-CI-01"
+                />
+                <StatTile
+                  label="Signature problems"
+                  value={count(d.ci.e_ci_02)}
+                  tone={d.ci.e_ci_02 ? 'abort' : undefined}
+                  sub="E-CI-02"
+                />
+                <StatTile
+                  label="Re-check mismatch"
+                  value={count(d.ci.e_ci_03)}
+                  tone={d.ci.e_ci_03 ? 'abort' : undefined}
+                  sub="E-CI-03"
+                />
+              </div>
+            </section>
+            <section className="stack gap-12" aria-labelledby="eng-tel-title">
+              <h2 className="card-title" id="eng-tel-title">
+                Telemetry and plugin
+              </h2>
               {d.telemetry === null ? (
                 <p className="body text-2 m-0">
                   Shown to tech leads, engineering leads and admins.
                 </p>
               ) : (
-                <dl className="kv m-0">
-                  <dt>Events received today</dt>
-                  <dd>{count(d.telemetry.events_today)}</dd>
-                  <dt>Devices with queued events</dt>
-                  <dd>{count(d.telemetry.devices_with_queue)}</dd>
-                  <dt>Engineers on plugin {d.telemetry.plugin_spread.latest ?? 'latest'}</dt>
-                  <dd>
-                    {d.telemetry.plugin_spread.on_latest} of {d.telemetry.plugin_spread.active}
-                  </dd>
-                  <dt>Policy blocks by hooks</dt>
-                  <dd>{count(d.telemetry.policy_blocks)}</dd>
-                </dl>
+                <div className="grid g-200">
+                  <StatTile label="Events received today" value={count(d.telemetry.events_today)} />
+                  <StatTile
+                    label="Devices with queued events"
+                    value={count(d.telemetry.devices_with_queue)}
+                    tone={d.telemetry.devices_with_queue ? 'input' : undefined}
+                  />
+                  <StatTile
+                    label={`Engineers on plugin ${d.telemetry.plugin_spread.latest ?? 'latest'}`}
+                    value={`${d.telemetry.plugin_spread.on_latest} of ${d.telemetry.plugin_spread.active}`}
+                  />
+                  <StatTile
+                    label="Policy blocks by hooks"
+                    value={count(d.telemetry.policy_blocks)}
+                  />
+                </div>
               )}
-            </div>
+            </section>
           </div>
         );
       }}

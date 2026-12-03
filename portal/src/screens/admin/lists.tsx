@@ -33,7 +33,7 @@ import { EmptyState, ErrorState, Skeleton } from '../../components/States';
 import { TableRegion } from '../../components/TableRegion';
 import { localDate } from '../../lib/format';
 import type { StatusWord } from '../../lib/status';
-import { ActionError, FormCard, Result, SelectField, TextField } from './parts';
+import { ActionError, Result, SelectField, TextField } from './parts';
 
 /* ------------------------------------------------------------------ shared table */
 interface ListQuery<T> {
@@ -95,13 +95,27 @@ function ListTable<T>({
   );
 }
 
-function ListCard({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+function ListCard({
+  title,
+  id,
+  filter,
+  children,
+}: {
+  title: string;
+  id: string;
+  filter?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="mt-24">
-      <FormCard title={title} id={id}>
-        {children}
-      </FormCard>
-    </div>
+    <section className="table-card list-card mt-24" aria-labelledby={id}>
+      <div className="table-card-head">
+        <h2 className="table-card-title" id={id}>
+          {title}
+        </h2>
+        {filter ? <div className="list-filter">{filter}</div> : null}
+      </div>
+      <div className="list-card-body">{children}</div>
+    </section>
   );
 }
 
@@ -143,39 +157,42 @@ export function ClientsList() {
   const [consent, setConsent] = useState<ConsentStatus | 'all'>('all');
   const q = useAdminClients(consent === 'all' ? {} : { consent });
   return (
-    <ListCard title="Clients" id="list-clients">
-      <SelectField
-        id="list-clients-consent"
-        label="Consent"
-        value={consent}
-        options={[
-          { value: 'all', label: 'All clients' },
-          { value: 'recorded', label: 'Recorded' },
-          { value: 'withdrawn', label: 'Withdrawn' },
-          { value: 'none', label: 'Not recorded' },
-        ]}
-        onChange={setConsent}
-      />
-      <div className="mt-12">
-        <ListTable
-          label="Client list"
-          query={q}
-          head={['Code', 'Consent', 'Reference', 'Scopes', 'Recorded', 'Projects']}
-          empty="No clients match."
-          row={(c) => (
-            <tr key={c.code}>
-              <td className="mono">{c.code}</td>
-              <td>
-                <StatusBadge status={CONSENT_WORD[c.consent.status]} />
-              </td>
-              <td className="mono">{c.consent.ref ?? '—'}</td>
-              <td className="small">{c.consent.scope.join(', ') || '—'}</td>
-              <td>{when(c.consent.recorded_at)}</td>
-              <td>{c.projects}</td>
-            </tr>
-          )}
+    <ListCard
+      title="Clients"
+      id="list-clients"
+      filter={
+        <SelectField
+          id="list-clients-consent"
+          label="Consent"
+          value={consent}
+          options={[
+            { value: 'all', label: 'All clients' },
+            { value: 'recorded', label: 'Recorded' },
+            { value: 'withdrawn', label: 'Withdrawn' },
+            { value: 'none', label: 'Not recorded' },
+          ]}
+          onChange={setConsent}
         />
-      </div>
+      }
+    >
+      <ListTable
+        label="Client list"
+        query={q}
+        head={['Code', 'Consent', 'Reference', 'Scopes', 'Recorded', 'Projects']}
+        empty="No clients match."
+        row={(c) => (
+          <tr key={c.code}>
+            <td className="mono">{c.code}</td>
+            <td>
+              <StatusBadge status={CONSENT_WORD[c.consent.status]} />
+            </td>
+            <td className="mono">{c.consent.ref ?? '—'}</td>
+            <td className="small">{c.consent.scope.join(', ') || '—'}</td>
+            <td>{when(c.consent.recorded_at)}</td>
+            <td>{c.projects}</td>
+          </tr>
+        )}
+      />
     </ListCard>
   );
 }
@@ -258,61 +275,65 @@ export function GrantsList() {
 
   return (
     <div ref={box}>
-      <ListCard title="All role grants" id="list-grants">
-        <SelectField
-          id="list-grants-status"
-          label="Show"
-          value={status}
-          options={[
-            { value: 'all', label: 'Active and revoked' },
-            { value: 'active', label: 'Active only' },
-            { value: 'revoked', label: 'Revoked only' },
-          ]}
-          onChange={setStatus}
-        />
-        <div className="mt-12">
-          <ListTable
-            label="Grant list"
-            query={q}
-            head={['User', 'Role', 'Applies to', 'Status', 'Granted', 'Grant id', 'Actions']}
-            empty="No grants match."
-            minWidth={820}
-            row={(g) => (
-              <tr key={g.id}>
-                <td className="mono">{g.user}</td>
-                <td>{roleLabel(g.role)}</td>
-                <td>
-                  {g.scope_type === 'org' ? (
-                    'Whole organisation'
-                  ) : (
-                    <>
-                      {g.scope_type} <span className="mono">{g.scope ?? '—'}</span>
-                    </>
-                  )}
-                </td>
-                <td>
-                  <StatusBadge status={GRANT_WORD[g.status]} />
-                </td>
-                <td>{when(g.granted_at)}</td>
-                <td className="mono xsmall">{g.id}</td>
-                <td>
-                  {g.status === 'active' ? (
-                    <button
-                      type="button"
-                      className="tm-btn btn-danger"
-                      aria-label={`Revoke grant ${roleLabel(g.role)} for ${g.user}`}
-                      onClick={() => open(g)}
-                    >
-                      Revoke…
-                    </button>
-                  ) : (
-                    '—'
-                  )}
-                </td>
-              </tr>
-            )}
+      <ListCard
+        title="All role grants"
+        id="list-grants"
+        filter={
+          <SelectField
+            id="list-grants-status"
+            label="Show"
+            value={status}
+            options={[
+              { value: 'all', label: 'Active and revoked' },
+              { value: 'active', label: 'Active only' },
+              { value: 'revoked', label: 'Revoked only' },
+            ]}
+            onChange={setStatus}
           />
-        </div>
+        }
+      >
+        <ListTable
+          label="Grant list"
+          query={q}
+          head={['User', 'Role', 'Applies to', 'Status', 'Granted', 'Grant id', 'Actions']}
+          empty="No grants match."
+          minWidth={820}
+          row={(g) => (
+            <tr key={g.id}>
+              <td className="mono">{g.user}</td>
+              <td>{roleLabel(g.role)}</td>
+              <td>
+                {g.scope_type === 'org' ? (
+                  'Whole organisation'
+                ) : (
+                  <>
+                    {g.scope_type} <span className="mono">{g.scope ?? '—'}</span>
+                  </>
+                )}
+              </td>
+              <td>
+                <StatusBadge status={GRANT_WORD[g.status]} />
+              </td>
+              <td>{when(g.granted_at)}</td>
+              <td className="mono xsmall">{g.id}</td>
+              <td>
+                {g.status === 'active' ? (
+                  <button
+                    type="button"
+                    className="tm-btn btn-danger"
+                    aria-label={`Revoke grant ${roleLabel(g.role)} for ${g.user}`}
+                    onClick={() => open(g)}
+                  >
+                    Revoke…
+                  </button>
+                ) : (
+                  '—'
+                )}
+              </td>
+            </tr>
+          )}
+        />
+
         <ConfirmDialog
           open={target !== null}
           title="Revoke this role grant?"
@@ -470,60 +491,64 @@ export function UsersList() {
 
   return (
     <div ref={box}>
-      <ListCard title="Users" id="list-users">
-        <SelectField
-          id="list-users-active"
-          label="Show"
-          value={show}
-          options={[
-            { value: 'all', label: 'All users' },
-            { value: 'active', label: 'Active only' },
-            { value: 'inactive', label: 'Inactive only' },
-          ]}
-          onChange={setShow}
-        />
-        <div className="mt-12">
-          <ListTable
-            label="User list"
-            query={q}
-            head={['Pseudonym', 'App roles', 'Roles', 'Status', 'Actions']}
-            empty="No users match."
-            minWidth={720}
-            row={(u) => (
-              <tr key={u.pseudonym}>
-                <td className="mono">{u.pseudonym}</td>
-                <td className="small">{u.app_roles.join(', ') || '—'}</td>
-                <td className="small">{u.roles.map(roleLabel).join(', ') || '—'}</td>
-                <td>
-                  <StatusBadge status={USER_WORD(u.active)} />
-                </td>
-                <td>
-                  <div className="row gap-8">
+      <ListCard
+        title="Users"
+        id="list-users"
+        filter={
+          <SelectField
+            id="list-users-active"
+            label="Show"
+            value={show}
+            options={[
+              { value: 'all', label: 'All users' },
+              { value: 'active', label: 'Active only' },
+              { value: 'inactive', label: 'Inactive only' },
+            ]}
+            onChange={setShow}
+          />
+        }
+      >
+        <ListTable
+          label="User list"
+          query={q}
+          head={['Pseudonym', 'App roles', 'Roles', 'Status', 'Actions']}
+          empty="No users match."
+          minWidth={720}
+          row={(u) => (
+            <tr key={u.pseudonym}>
+              <td className="mono">{u.pseudonym}</td>
+              <td className="small">{u.app_roles.join(', ') || '—'}</td>
+              <td className="small">{u.roles.map(roleLabel).join(', ') || '—'}</td>
+              <td>
+                <StatusBadge status={USER_WORD(u.active)} />
+              </td>
+              <td>
+                <div className="row gap-8">
+                  <button
+                    type="button"
+                    className="tm-btn btn-ghost"
+                    aria-label={`Show keys of ${u.pseudonym}`}
+                    aria-pressed={keysOf === u.pseudonym}
+                    onClick={() => setKeysOf(keysOf === u.pseudonym ? null : u.pseudonym)}
+                  >
+                    Keys
+                  </button>
+                  {u.active && u.pseudonym !== me.pseudonym ? (
                     <button
                       type="button"
-                      className="tm-btn btn-ghost"
-                      aria-label={`Show keys of ${u.pseudonym}`}
-                      aria-pressed={keysOf === u.pseudonym}
-                      onClick={() => setKeysOf(keysOf === u.pseudonym ? null : u.pseudonym)}
+                      className="tm-btn btn-danger"
+                      aria-label={`Deactivate ${u.pseudonym}`}
+                      onClick={() => open(u)}
                     >
-                      Keys
+                      Deactivate…
                     </button>
-                    {u.active && u.pseudonym !== me.pseudonym ? (
-                      <button
-                        type="button"
-                        className="tm-btn btn-danger"
-                        aria-label={`Deactivate ${u.pseudonym}`}
-                        onClick={() => open(u)}
-                      >
-                        Deactivate…
-                      </button>
-                    ) : null}
-                  </div>
-                </td>
-              </tr>
-            )}
-          />
-        </div>
+                  ) : null}
+                </div>
+              </td>
+            </tr>
+          )}
+        />
+
         <ConfirmDialog
           open={target !== null}
           title={`Deactivate ${target?.pseudonym ?? ''}?`}

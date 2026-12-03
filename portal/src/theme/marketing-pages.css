@@ -1384,3 +1384,61 @@ a.mk-tile:hover,
     object-fit: cover;
   }
 }
+
+/* Business skill detail printed as the one-pager sheet (design BizSkillOnePager.html) */
+@media print {
+  .mk-print-head {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--tm-line);
+  }
+
+  .mk-print-head .mk-sheet-kicker {
+    margin: 12px 0 0;
+  }
+
+  .marketing .mk-page-hero-inner {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .marketing .mk-h1-page {
+    font-size: 30px;
+  }
+
+  .marketing .mk-lead {
+    font-size: 15px;
+  }
+
+  .mk-print-block {
+    display: grid;
+    gap: 10px;
+  }
+
+  .mk-print-h {
+    margin: 14px 0 0;
+    font-family: var(--tm-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--tm-ink);
+  }
+
+  .mk-print-plain {
+    padding: 8px 0;
+    background: var(--tm-surface);
+  }
+
+  .mk-print-plain .mk-tile {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .mk-print-plain .mk-square {
+    display: none;
+  }
+
+  .mk-print-plain .mk-grid-auto {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}

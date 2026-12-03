@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ApiError } from '../../api/client';
+import { useView } from '../../app/ViewContext';
 import { TitleBand } from '../../components/TitleBand';
 
 export const ADMIN_NAV = [
@@ -25,10 +26,11 @@ export function AdminPage({
   children: ReactNode;
 }) {
   const { pathname } = useLocation();
+  const { view } = useView();
   return (
     <>
-      <TitleBand docTitle={`${title} · Admin`} title={title} eyebrow="Admin" sub={sub} />
-      <div className="page-body admin-body">
+      <TitleBand docTitle={`${title} · Admin`} title={title} sub={sub} />
+      <div className={`page-body admin-body${view === 'engineer' ? '' : ' admin-overlap'}`}>
         <nav aria-label="Admin sections" className="admin-subnav">
           {ADMIN_NAV.map((n) => (
             <Link key={n.to} to={n.to} aria-current={pathname === n.to ? 'page' : undefined}>
@@ -207,7 +209,7 @@ export function SubmitRow({
 /** Success panel: what the service did, in words, plus the identifiers it returned. */
 export function Result({ children }: { children: ReactNode }) {
   return (
-    <div className="tm-card result-card mt-12" role="status" style={{ padding: 14 }}>
+    <div className="tm-card result-card mt-12" role="status">
       {children}
       <p className="xsmall m-0 mt-4">Recorded in the audit log.</p>
     </div>
@@ -230,7 +232,7 @@ export function ActionError({ error }: { error: unknown }) {
               ? 'The service did not accept these values.'
               : 'The action did not complete.';
   return (
-    <div className="tm-card error-card mt-12" role="alert" style={{ padding: 14 }}>
+    <div className="tm-card error-card mt-12" role="alert">
       <p className="m-0 strong">{title}</p>
       {e?.detail ? <p className="body text-2 m-0 mt-4">{e.detail}</p> : null}
       {e ? (

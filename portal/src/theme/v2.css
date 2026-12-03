@@ -2257,3 +2257,137 @@ button.tm-link {
 .run-steps-table .tm-table td:first-child {
   padding-left: 20px;
 }
+
+/* admin (EngAdmin*.html, BizAdmin*.html): tabs straight under the band, list filter in the card head */
+.page-body.admin-body {
+  padding-top: 14px;
+  gap: 14px;
+}
+
+.page-body.admin-body .admin-subnav {
+  margin-top: 0;
+}
+
+.page-body.admin-body.admin-overlap .admin-subnav {
+  position: relative;
+  margin-top: -24px;
+}
+
+.admin-grid {
+  align-items: stretch;
+}
+
+.form-field .toggle {
+  font-weight: 400;
+}
+
+.admin-card {
+  height: 100%;
+  padding: 22px;
+  gap: 8px;
+}
+
+.admin-before {
+  padding: 22px 20px;
+}
+
+.admin-before ul {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+.list-filter .form-field {
+  min-width: 160px;
+}
+
+.list-card-body > :not(.tm-scroll) {
+  margin-left: 20px;
+  margin-right: 20px;
+}
+
+.list-card-body > :last-child:not(.tm-scroll) {
+  margin-bottom: 20px;
+}
+
+/* Monitoring (EngMonitoring*.html): band key in the Skill performance head, cost table in the side */
+.band-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--tm-muted);
+}
+
+.band-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.band-key .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.usage-split > .side {
+  flex-basis: 300px;
+}
+
+/* Skill detail "Used in workflows" cards (EngSkillWorkflows.html): the workflow id in mono */
+.wf-card-id {
+  margin: 0;
+  font-family: var(--tm-mono);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--tm-ink);
+}
+
+/* Pod builder (EngPodBuilder.html, BizPodBuilder.html) */
+.pb-notice {
+  padding: 12px 16px;
+  border-radius: var(--tm-radius);
+  background: var(--tm-input-soft);
+  color: var(--tm-input-ink);
+  font-size: 14px;
+}
+
+.pb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px;
+}
+
+.pb-card .pb-h1 {
+  margin: 0;
+  font-family: var(--tm-display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--tm-ink);
+}
+
+.pb-text {
+  max-width: 680px;
+}
+
+.pb-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  gap: 16px;
+  justify-content: center;
+  padding: 40px;
+  border: 2px dashed var(--tm-line);
+  border-radius: 20px;
+  background: var(--tm-surface);
+}
+
+.pb-tiles .mk-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  border: 0;
+  font-size: 18px;
+}
