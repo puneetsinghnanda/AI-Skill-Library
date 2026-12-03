@@ -1,0 +1,67 @@
+# Skill code: CP. Merged planning step for small changes: requirement review, acceptance criteria and design in one artifact.
+# Replaces requirement-review + story-split + design in brownfield-small only; the three skills stay for the other workflows.
+schema: skill-metadata.v1
+id: change-plan
+version: 1.0.0
+agent: business-analyst
+status: draft
+owner: skill-owner-7a1c
+title: Change plan
+phase: design
+summary: Plans one small change in one step, with reviewed requirements, Given/When/Then acceptance criteria and the design on existing modules.
+inputs:
+- name: ticket
+  schema: ticket-snapshot.v1
+  source: run
+  required: true
+- name: intent_baseline
+  source: context
+  path: context/intent-baseline.md
+  required: true
+- name: glossary
+  source: context
+  path: context/glossary.md
+  required: false
+- name: architecture
+  source: context
+  path: context/architecture.md
+  required: true
+- name: module_map
+  source: context
+  path: context/generated/module-map.json
+  required: true
+- name: api_inventory
+  source: context
+  path: context/generated/api-inventory.json
+  required: false
+outputs:
+- name: plan
+  schema: change-plan.v1
+  file: plan.md
+context_sections:
+- intent-baseline#goals
+- intent-baseline#constraints
+- glossary
+- architecture
+- conventions
+- module-map
+- api-inventory
+size_budget_tokens: 60000
+rubric: rubric.md
+checks: checks.yaml
+evals:
+  path: evals/
+  min_cases: 10
+  min_pass_rate: 0.9
+allowed_tools:
+- Read
+- Grep
+- Glob
+- Write
+- Edit
+- AskUserQuestion
+change_limits: null
+deprecated_by: null
+harness:
+  checks: checks.yaml
+  trace_required: false

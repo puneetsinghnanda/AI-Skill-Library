@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Implements an approved design (or a triaged defect) in the product repos inside the change limits and writes a change.v1 artifact that binds the summary to the diff. Use only as a step of a Truminds workflow run, when tsl names implement as the next step.
+description: Implements an approved design or change plan (or a triaged defect) in the product repos inside the change limits and writes a change.v1 artifact that binds the summary to the diff. Use only as a step of a Truminds workflow run, when tsl names implement as the next step.
 argument-hint: <artifact path from tsl next>
 user-invocable: false
 allowed-tools: Bash(tsl verify *), Read, Grep, Glob, Write, Edit
@@ -21,6 +21,7 @@ the tests rule 10 names.
 
 ## Inputs
 - data.inputs[name=design]: the approved design.v1 artifact. Components and endpoints to build.
+- data.inputs[name=plan]: the approved change-plan.v1 artifact (small changes): requirements, acceptance criteria (AC-n), components and endpoints in one file. It stands in for the design and the stories.
 - data.inputs[name=stories]: the stories.v1 artifact. Acceptance criteria the code must meet.
 - data.inputs[name=triage]: the triage.v1 artifact in defect runs. Fix the highest-likelihood candidate.
 - data.inputs[name=conventions]: code style and error rules of the system.
@@ -43,7 +44,7 @@ the tests rule 10 names.
 2. Never invent a value: a number, limit, name, path, endpoint, table or version appears only if it appears in a cited input. Otherwise mark the item assumed (with a basis and a cite) or unknown (with a question).
 3. Every claim about the system cites at least one path#anchor from the inputs or the context pack (DEF-08). Generated facts use their fact id as the anchor, for example context/generated/module-map.json#module:<repo>:<path>. Put each claim's key term (the name, value or identifier the cited text must contain) in backticks, for example "hospital zone is `Asia/Kolkata`": tsl verifies a plain path#anchor cite by finding that term at the anchor, so a claim without one never verifies.
 4. Never copy secrets, keys, passwords, tokens or personal data from any input. If an input holds one, write "Input contains a credential or personal data; removed" under Unknown and ask the tech lead (non-blocking) to clean the source.
-5. Start only if data.inputs holds a design or a triage. If neither is present, stop and say so; write nothing.
+5. Start only if data.inputs holds a design, a plan or a triage. If none is present, stop and say so; write nothing.
 6. Build what the design says and nothing more. A missing detail is an assumed item in the artifact, not a silent choice in the code.
 7. Stay under data.change_limits. If the change needs more lines or files, or a sensitive path, stop editing, write the artifact with a blocking question to the tech lead, and keep the edits made so far small.
 8. Follow the conventions section: error format, logging, file layout. Never log personal data or secrets.
@@ -91,7 +92,7 @@ Do this before you draft any question or assumption.
    not a question.
 
 ## Method
-1. Read the design (or triage), the stories and the conventions section.
+1. Read the design or plan (or triage), the stories (a plan holds its own acceptance criteria) and the conventions section.
 2. For each component marked new or changed, find its module in the module map and open only the
    files you need.
 3. Make the smallest edits that implement the component. Keep existing public behaviour unless the

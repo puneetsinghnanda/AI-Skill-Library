@@ -1,5 +1,14 @@
 # Changelog: unit-test
 
+## 1.6.0
+- brownfield-small now plans in one step (change-plan). New optional input `plan`
+  (change-plan.v1): its acceptance criteria (AC-n) are covered and named on Tests lines in place
+  of the stories' S-n ACm. Checks unit-test.plan-acs-named and unit-test.plan-reqs-traced mirror
+  the stories checks and skip when the step has no plan. stories stay accepted, so the other
+  workflows are unchanged.
+- MINOR: new optional input, same tools and output schema. Needs a signed eval result for this
+  version before any status change (SKL-V13).
+
 ## 1.5.0
 - Roadmap 25-27 Nov, B (each step knows its tools): the step was never told its allowed
   tools and learned them from pre-tool refusals (E-POL-06), even for a read-only `grep`.

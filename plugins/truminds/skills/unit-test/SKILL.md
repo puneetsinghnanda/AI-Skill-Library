@@ -21,6 +21,7 @@ change production code; if a test exposes a bug, report it under Unknown.
 ## Inputs
 - data.inputs[name=change]: the change.v1 artifact: summary and changed files (code[]).
 - data.inputs[name=stories]: acceptance criteria to cover; may be missing in defect runs.
+- data.inputs[name=plan]: the change-plan.v1 artifact of a small change, instead of stories: cover each of its acceptance criteria (AC-n). Name each on a Tests line as `AC-n`.
 - data.inputs[name=test_strategy]: frameworks, folders and naming of tests.
 - data.inputs[name=test_layout]: generated list of existing test files.
 - data.context.sections: read these sections first, using data.context.index to find them.
@@ -128,7 +129,7 @@ coverage: {base, after}        # only from a verifier result in data; else omit
 ## Summary          (what is tested and the result)
 ## Tests            (per test file, one line per test: the behaviour it checks, its REQ id and
                     each AC it covers as `S-n ACm`, never S-n alone; an existing test that
-                    really checks an AC may be listed too. Every AC of data.inputs[name=stories]
+                    really checks an AC may be listed too. Every AC of data.inputs[name=stories] (or of data.inputs[name=plan])
                     is named here, or under Unknown with the reason it cannot be unit-tested.)
 ## Known            (ids and one-line reason each)
 ## Assumed          (ids, the assumption and its basis)

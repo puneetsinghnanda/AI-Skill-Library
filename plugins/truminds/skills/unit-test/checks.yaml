@@ -36,6 +36,23 @@ checks:
   each: $.stories[*].trace[*]
   covered_by: $.trace[*]
   or_named_in: [Unknown]
+# Small changes (change-plan): every AC-n of the plan is named on a Tests line, or under Unknown.
+- id: unit-test.plan-acs-named
+  kind: named-in
+  gate: H5
+  each_input: plan
+  optional_input: true
+  each: $.acceptance_criteria[*].id
+  sections: [Tests, Unknown]
+# Every REQ the plan covers is in this trace, or under Unknown.
+- id: unit-test.plan-reqs-traced
+  kind: coverage
+  gate: H5
+  each_input: plan
+  optional_input: true
+  each: $.requirements[?(@.status!='unknown')].id
+  covered_by: $.trace[*]
+  or_named_in: [Unknown]
 # UT-R2 (meaningful assertions): an AC named as covered has at least one of its values (a count,
 # size or time such as 21, 300, 09:30) in the lines the step added to its tests (HMS-30: page 2
 # needs 21 rows, the fixture had 5). Hint: it matches text and can be wrong, so it is shown in the

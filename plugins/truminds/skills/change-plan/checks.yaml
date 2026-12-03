@@ -1,0 +1,146 @@
+# Merged from requirement-review (RR-C01..C13), story-split and design checks, re-pointed at change-plan.v1.
+# SDD-01 §13.5. H4 secrets/PII, H6 staleness and H7 permitted tools run for every skill without being declared.
+schema: skill-checks.v1
+skill: change-plan
+artifact_schema: change-plan.v1
+checks:
+- {id: CP-C01, uses: schema.valid, gate: H1}            # envelope + structured keys valid against change-plan.v1
+- id: CP-C02                                             # the intent sections in order, then the plan sections
+  uses: sections.present
+  gate: H2
+  with:
+    sections: [Summary, Requirements, Known, Assumed, Unknown, Open questions, Out of scope, Acceptance criteria, Overview, Components]
+    ordered: true
+- id: CP-C03                                             # REQ-1..n, U-1..n, Q-01..n: no gaps, no duplicates
+  uses: ids.sequence
+  gate: H2
+  with:
+    series:
+    - {path: "requirements[].id", prefix: "REQ-", start: 1}
+    - {path: "unknowns[].id", prefix: "U-", start: 1}
+    - {path: "questions[].id", prefix: "Q-", start: 1, width: 2}
+- id: CP-C04                                             # status lists equal the ids by status; each id appears in its body section
+  uses: ids.consistent
+  gate: H2
+  with:
+    lists:
+    - {list: known, equals: "requirements[?status=='known'].id", section: Known}
+    - {list: assumed, equals: "requirements[?status=='assumed'].id", section: Assumed}
+    - {list: unknown, equals: "unknowns[].id", section: Unknown}
+    - {list: trace, equals: "requirements[].id", section: Requirements}
+- id: CP-C05                                             # every requirement and claim has >= 1 cite inside the declared inputs, context/** or product code
+  uses: cites.present
+  gate: H5
+  with:
+    items: ["requirements[]", "claims[]"]
+    allowed_paths: ["<inputs>", "context/**"]
+- id: CP-C06                                             # signal S1 only: unresolved cites lower S1, never block
+  uses: cites.resolve
+  soft: true
+  with: {signal: S1}
+- id: CP-C07                                             # numbers, durations and units in known statements appear in a cited line
+  uses: values.sourced
+  gate: H4
+  with:
+    fields: ["requirements[].statement"]
+    allow_status: [assumed, unknown]
+- id: CP-C08                                             # every unknown links to a question; questions complete; blocking => default null; a default cites code, PRD, context or an answer
+  uses: questions.linked
+  gate: H2
+  with: {require: [ask, why, evidence], blocking_default_null: true, default_sourced: true}
+- id: CP-C09                                             # every assumed requirement has a basis and a cite
+  uses: assumed.basis
+  gate: H2
+- id: CP-C10                                             # terms marked found exist as headings in context/glossary.md
+  uses: glossary.terms
+  soft: true
+  with: {glossary: context/glossary.md}
+- id: CP-C11                                             # no unqualified vague terms in statements
+  uses: text.vague_terms
+  soft: true
+  with: {terms_file: vague-terms.txt, fields: ["requirements[].statement"]}
+- id: CP-C12                                             # 1 <= requirements <= 60; summary <= 5 sentences
+  uses: size.limits
+  soft: true
+  with: {requirements: {min: 1, max: 60}, summary_sentences: {max: 5}}
+- id: CP-C13                                             # RR-C13 + DS-C02: answers match runs/<run_id>/ide-answers.md; none dropped; cited by every item they decided
+  uses: answers.logged
+  gate: H4
+  with: {targets: [requirements, acceptance_criteria, components, endpoints, claims], field: decides, noun: item}
+- id: CP-C14                                             # DS-C01: every new or changed endpoint lists >= 1 fields entry
+  uses: contract.stated
+  gate: H4
+  with: {items: endpoints, field: fields, change: [new, changed]}
+- id: change-plan.ac-format                              # Given/When/Then (from story-split.ac-format)
+  kind: regex
+  gate: H2
+  select: $.acceptance_criteria[*].text
+  must: (?i)^given .+, when .+, then .+$
+- id: change-plan.ac-ids
+  kind: regex
+  gate: H2
+  select: $.acceptance_criteria[*].id
+  must: ^AC-[1-9][0-9]*$
+- id: change-plan.component-ids
+  kind: regex
+  gate: H2
+  select: $.components[*].id
+  must: ^CO-[1-9][0-9]*$
+- id: change-plan.endpoint-ids
+  kind: regex
+  gate: H2
+  select: $.endpoints[*].id
+  must: ^EP-[1-9][0-9]*$
+# Trace: every known or assumed REQ has >= 1 AC (a REQ that stays unknown is excused: it has a question).
+- id: change-plan.req-has-ac
+  kind: coverage
+  gate: H5
+  each: $.requirements[?(@.status!='unknown')].id
+  covered_by: $.acceptance_criteria[*]
+  link: reqs
+  min: 1
+# Every AC is served by >= 1 component (an endpoint names the component that implements it).
+- id: change-plan.ac-served
+  kind: coverage
+  gate: H5
+  each: $.acceptance_criteria[*].id
+  covered_by: $.components[*]
+  link: serves
+  min: 1
+# Every known or assumed REQ is served by >= 1 component.
+- id: change-plan.req-served
+  kind: coverage
+  gate: H5
+  each: $.requirements[?(@.status!='unknown')].id
+  covered_by: $.components[*]
+  link: serves
+  min: 1
+# Every endpoint names an existing component.
+- id: change-plan.endpoint-component
+  kind: coverage
+  gate: H5
+  each: $.endpoints[*].component
+  covered_by: $.components[*]
+  link: id
+  min: 1
+- id: change-plan.modules-exist
+  kind: lookup
+  gate: H5
+  select: $.components[?(@.change!='new')].module
+  in:
+    file: context/generated/module-map.json
+    path: $.facts[*].id
+- id: change-plan.endpoints-no-clash
+  kind: no-clash
+  gate: H5
+  select: $.endpoints[?(@.change=='new')]
+  against:
+    file: context/generated/api-inventory.json
+    path: $.facts[*]
+  key:
+  - method
+  - path
+- id: change-plan.claims-cited
+  kind: cites-required
+  gate: soft
+  select: $.claims[*]
