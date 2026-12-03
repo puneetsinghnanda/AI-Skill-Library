@@ -705,7 +705,7 @@ In the envelope, a citation may be a plain string (Doc 5 §3.6) or `{ref, quote}
 
 | Step | Rule |
 | --- | --- |
-| Pick the version | Companion repo: working tree, file hash recorded in the record. Product repo: the SHA in the artifact's `pack_sha` for that repo; for code steps, the step's `tree_sha` |
+| Pick the version | Companion repo: working tree, file hash recorded in the record. Product repo: for code steps, the step's `tree_sha`; otherwise the run branch head when the run has one (a step after `impl` cites the code the run added); otherwise the SHA in the artifact's `pack_sha` (else the pack's `source_sha`) for that repo. `tsl decide` records the version it used per repo in `verification.v1` `cite_shas`, so `tsl ci-verify` resolves at the same code |
 | Read | `git show <sha>:<path>` through GitPython. Cache per `(repo, sha, path)` |
 | Reject | Path outside the repo after normalisation, a symlink leaving the repo, a path matching the managed read-deny globs (never read; counts as unverifiable), binary files, files over 2 MB |
 | Span for `L n-m` | Lines n to m, widened by ±3 lines (tolerates small drift) |
@@ -880,6 +880,7 @@ Additive to Doc 5 §3.7; every existing field keeps its meaning.
     "thresholds_sha256": {"$ref": "#/$defs/sha"},
     "pack": {"type": "object", "properties": {"signed_at": {"type": ["string", "null"]}, "source_sha": {"type": "object"}}},
     "prev_attempt_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+    "cite_shas": {"type": "object", "additionalProperties": {"type": "string"}},
     "decided_by": {"type": "string", "pattern": "^tsl@\\d+\\.\\d+\\.\\d+$"},
     "decided_at": {"type": "string", "format": "date-time"},
     "key_id": {"type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$"},
@@ -937,7 +938,7 @@ Each record names the records it consumed by hash, so changing any upstream file
 | 8 | Code binding: for this repo, the last code-producing record's `tree_sha` equals the PR head tree, `base_sha` is an ancestor of the PR base, and `diff_sha256` equals the recomputed diff | E-CI-04 |
 | 9 | Re-run code checks: `tsl verify --ci` on every artifact (H1, H2, H4, H5, H6, H7 from the committed tool log, and soft checks). Pass/fail per gate must equal the record | E-CI-03 |
 | 10 | Re-run the verifier profile (H3) on the PR head with the same image digest | E-CI-03 |
-| 11 | Replay `decide`: citation verification, S1–S6 (S3 from the signed `review.json`, S5 from the recorded pack fields), caps, band, outcome. Must equal the record | E-CI-03 |
+| 11 | Replay `decide` with the inputs `tsl decide` used (answers, the attempt's feedback, generated facts): citation verification at the record's `cite_shas` (a record without them: at the pack commit or the run head), S1–S6 (S3 from the signed `review.json`, S5 from the recorded pack fields), caps, band, outcome. Must equal the record | E-CI-03 |
 | 12 | Post the `tsl-ci-verify` check with a table (step, outcome, band, CI re-check) and send `ci.verified` | — |
 
 **Not checked:** the reviewer's judgement (no LLM in CI, L-04). The signed `review.json` plus the human PR review cover it.

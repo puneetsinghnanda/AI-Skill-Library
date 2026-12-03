@@ -172,7 +172,9 @@ def decide(
             generated=generated,
         )
         d = evaluate(inp)
-        record = _record(rt, ctx, rel, attempt, checks, review, d, thresholds, signer, sk.ref)
+        record = _record(
+            rt, ctx, rel, attempt, checks, review, d, thresholds, signer, sk.ref, resolver.shas
+        )
         write_json(comp.path(vrel), record)
         vsha = sha256_file(comp.path(vrel))
         data = _apply(rt, ctx, rel, step, attempt, d, vrel, vsha, record, warnings)
@@ -201,6 +203,7 @@ def _record(
     thresholds: dict[str, Any],
     signer: Signer,
     skill_ref: str,
+    cite_shas: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     comp = ctx.comp
     prev_sha = None
@@ -254,6 +257,9 @@ def _record(
             "manifest_sha256": pack.get("manifest_sha256"),
         },
         "prev_attempt_sha256": prev_sha,
+        # The code product citations were resolved against, so tsl ci-verify re-checks them
+        # at the same commit (H-03, H-13); the run branch head moves on after this step.
+        **({"cite_shas": dict(sorted(cite_shas.items()))} if cite_shas else {}),
         "decided_by": f"tsl@{rt.tsl_version}",
         "decided_at": iso(rt.clock()),
     }
