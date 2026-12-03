@@ -142,6 +142,17 @@ def test_row3_retry_upstream_on_h6(root: Path) -> None:
     assert (d.outcome, d.row, d.rerun_step, d.budget_kind) == ("RETRY", 3, "impact", None)
 
 
+def test_row3_h6_with_no_step_to_rerun_uses_the_checks_budget(root: Path) -> None:
+    # H-06: an upstream record missing or unsigned names no stale step; the same step would
+    # fail H6 again on every retry, and with no budget used nothing ended the loop.
+    h6 = {"gates": gates({"H6": ["E-H6-03"]}), "soft": []}
+    d = evaluate(make(root, checks=h6, stale_steps=[]))
+    assert (d.outcome, d.row, d.rerun_step, d.budget_kind) == ("RETRY", 3, None, "checks")
+    used = {"checks": 2, "review": 0, "verifier": 0}
+    d = evaluate(make(root, checks=h6, stale_steps=[], used=used))
+    assert (d.outcome, d.row) == ("ESCALATE", 2) and "checks" in str(d.escalate_reason)
+
+
 def test_row4_retry_fix_loop(root: Path) -> None:
     d = evaluate(make(root, checks={"gates": gates({"H3": ["E-H3-02"]}), "soft": []}))
     assert (d.outcome, d.row, d.budget_kind) == ("RETRY", 4, "verifier")

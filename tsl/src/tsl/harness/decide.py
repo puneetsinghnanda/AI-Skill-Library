@@ -393,9 +393,11 @@ def evaluate(inp: DecideInput) -> Decision:
         )
         return mk("ESCALATE", 2, escalate_reason=f"retry budget exhausted ({kind})")
     if "H6" in failed:
-        return mk(
-            "RETRY", 3, budget_kind=None, rerun_step=inp.stale_steps[0] if inp.stale_steps else None
-        )
+        # A stale upstream step re-runs at no cost to this step. With none to re-run (an
+        # upstream record missing, unsigned or not passed), the same step would fail H6 again and
+        # again: that retry counts against `checks`, so row 2 escalates once it is used up (H-06).
+        rerun = inp.stale_steps[0] if inp.stale_steps else None
+        return mk("RETRY", 3, budget_kind=None if rerun else "checks", rerun_step=rerun)
     if "H3" in failed:
         return mk("RETRY", 4, budget_kind="verifier")
     if failed:
