@@ -1,6 +1,6 @@
 # Redesign report
 
-Branch: `redesign/portal-v2` · Commits: `c209af5` (inventory) … `6d796c3` (24 commits on top of `313fcfe`, plus this report update) · Date: 2026-12-02
+Branch: `redesign/portal-v2` · Commits: `c209af5` (inventory) … `257b8ee` (29 commits on top of `313fcfe`, plus this report update) · Date: 2026-12-02
 
 ## Summary
 
@@ -12,8 +12,8 @@ The portal front end (`portal/`) now uses the v2 visual system from `docs/redesi
 - a view-aware footer
 
 Restyled screens:
-- **Engineer Home, Monitoring and Run detail:** follow the design closely. Run detail has the compact progress, the check-record dialog and the scrolling Activity list.
-- **Admin, in both views:** restyled.
+- **Engineer Home, Monitoring (all four tabs), Skill detail tabs, Pod builder and Run detail:** follow the design closely. A second screen-by-screen audit (every `docs/redesign/screens` file against the demo) fixed the remaining layout gaps. Run detail has the compact progress, the check-record dialog and the scrolling Activity list.
+- **Admin, in both views:** follows `EngAdmin*.html` and `BizAdmin*.html`: tabs straight under the band, list filters in the card head, tables edge to edge.
 - **Business view, every page:** rebuilt section by section to its design file: Home (`Main.html`), Skills, Skill detail, Pods, Pod detail, Impact, How it works, Get started, and the printable pod one-pager and capability map sheets (`Biz*.html`). They use the design's own photos from `docs/redesign/design/img` (see Placeholders: licence).
 - **Engineer inner pages:** Skills (now a table), Skill detail, Pods, Pod detail, How it works and Get started follow their `Eng*.html` files: compact title band, outlined chips, numbered workflow tiles.
 - **Every other screen:** takes the dark band and the v2 components.
@@ -175,7 +175,12 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
   - Reason: there is no overview document.
 - **§6 Built by Truminds:** the team photo and the "Since 2018 · engineering for the connected world" card are shown as static design copy.
 - **§7.1 "Running now in your systems":** built as "My runs" (owner decision). It shows the latest of my recent runs at any status, because the data covers my runs only.
-- **§8 Admin "Client not created" summary banner:** not implemented. Inline field errors and focus on the first error work as before.
+- **§8 Admin "Client not created" / "Client … created" banners:** the design shows them above the form grid; the app keeps each form's result or error panel inside its own card (restyled like the design's banner). Moving them up would mean lifting each form's state to the page. Inline field errors and focus on the first error work as before.
+- **Admin "Keys of …" card:** the design has a "Close" link in its head. Not added (new behaviour); the row's "Keys" button still toggles the card.
+- **Admin wording:** the band and card sub-texts keep their current, longer wording (the design shortens them); headings and labels are unchanged.
+- **Skill detail "Open workflow" links:** not added. There is no workflow page to link to.
+- **Business skill one-pager:** the design draws it as a separate sheet page. There is no such route, so the Business Skill detail page prints as that sheet instead (brand line, "Skill one-pager", where it is used, three results, the two owner-written lists, "Aggregates only · no client names · {generated date}"). The on-screen page is unchanged.
+- **Business Pod builder tiles:** the six agent tiles (BA, SA, DV, QA, SE, UX) are a decorative, `aria-hidden` illustration copied from the design, not data.
 - **Page width:** the content container is 1440px (token `--tm-page-max: 1520px` including 40px side padding), wider than the design's 1120px, at the owner's request (2026-12-02) to use more of large screens. Narrow screens are unchanged.
 - **§3.2 Search:** kept in the top bar, because it is functional (F-30). The placeholder is shortened to "Search".
 - **Print views** (pod one-pager, capability map share): on screen they follow the design (short dark band, white sheet with a photo header and brand line). Print hides the band and prints a plain document.
@@ -214,6 +219,10 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 | Run detail | Steps (table title) | Step details |
 | Run detail | (run id code chip) | Copy run id (button) |
 | Skill detail inputs | {input} · required / optional | {input} with a Required / Optional pill |
+| Skill detail Versions | Change (column) | What changed |
+| Pod builder Business H1 | Build a pod | Build your own pod (Engineer keeps "Build a pod") |
+| Pod builder lead | The builder will let you pick … | Pick the AI agents an engagement needs … (design copy) |
+| Admin band | ADMIN kicker | (none) |
 
 ## Data gaps (design shows data the app does not have)
 
@@ -246,6 +255,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
   - Tabs keep their arrow, Home and End behaviour.
   - The skip link works.
 - **Reduced motion:** checked in Chromium with `reducedMotion: 'reduce'`: zero running animations on Home (both views) and Run detail, no hidden reveals, and count-ups render the final value. Unit tests cover count-up running once and the reduced-motion path.
+- **Admin result and error panels:** an inline padding hid the first word under the status icon; fixed.
 - **Contrast:** `check:tokens` passes on 68 pairs (34 before). Axe found one more on the rebuilt Home (the "Illustrative" label on the dark pipeline card, 4.48:1); fixed.
 
 ## Tests
@@ -259,13 +269,13 @@ Unit tests run on Node 20; Node 24's jsdom AbortSignal breaks MSW, at baseline t
 | `npm run check:tokens` | pass (34 pairs) | pass (68 pairs) |
 | `npm run check:api` | pass | pass |
 | `npm run build` | pass | pass |
-| `vitest run` (Node 20) | 312 / 312 | 325 / 325 |
+| `vitest run` (Node 20) | 312 / 312 | 326 / 326 |
 | `playwright test` | not run at baseline | 49 / 49 (axe spec re-run after the last fix: 36 / 36) |
 
 **New tests:**
 - `src/app/AccountMenu.test.tsx` (5): open, contents, Esc and focus return, outside click, route change, sign-out clears the cache.
 - `src/components/Motion.test.tsx` (5): parseCount, count-up once and no replay, no start from 0 later, reduced motion, no matchMedia.
-- `src/screens/screens.test.tsx` (+3): record dialog open, Previous/Next, arrows, Tab trap, Esc and focus return; close button and focus return; Activity scrolls and lists every item.
+- `src/screens/screens.test.tsx` (+4): Pod builder in the Engineer view (H1, notice, back link); record dialog open, Previous/Next, arrows, Tab trap, Esc and focus return; close button and focus return; Activity scrolls and lists every item.
 
 **Updated tests (markup changed, assertions kept):**
 - Home H1 texts in both views
@@ -274,7 +284,7 @@ Unit tests run on Node 20; Node 24's jsdom AbortSignal breaks MSW, at baseline t
 - record assertions open the dialog first
 - the e2e back-link name
 - the e2e record test also checks Esc and focus return
-- H1 expectations that follow the design wording above: Skills (Business), Impact (unit and e2e), capability map share, Get started (Engineer, e2e), Pods (Engineer, e2e)
+- H1 expectations that follow the design wording above: Skills (Business), Impact (unit and e2e), capability map share, Get started (Engineer, e2e), Pods (Engineer, e2e), Pod builder (Business)
 
 No test was deleted or weakened.
 
