@@ -1091,6 +1091,8 @@ Harness-case ids are kebab-case (`harness-case.v1`); they are a separate series 
 | Reviewer precision | kept findings that match a planted defect / kept findings | Seat |
 | High-band audit miss rate | audited High results judged "not High-worthy" / audited High results | Pilot, from audits (§16.3) |
 
+**Not on target without data.** A labelled gate result that `tsl harness eval` cannot measure (H6 and H7 skip when a case is scored on its own, H3 is not run) and a gate or citation case whose outcome or band differs from its label each count as a miss: the command fails with E-HARN-01 and names them. Decide cases count through decide accuracy.
+
 **Match rule** (finding to planted defect): same repo and path, cited span overlaps the planted line range, severity within one level. Deterministic, so the score is computed by code.
 
 ### 16.3 Audit procedure (calibration, Doc 3 §5.6)

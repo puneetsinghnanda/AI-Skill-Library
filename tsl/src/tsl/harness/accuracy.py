@@ -258,6 +258,15 @@ def run(rt: Runtime, cases_dir: Path | None, code_only: bool) -> tuple[dict[str,
         v = measures[key]
         if isinstance(v, float) and (v > t[target] if is_max else v < t[target]):
             misses.append(f"{key} {v}")
+    # A labelled gate result that could not be measured, or a case whose outcome differs from its
+    # label, is not "on target" (H-10, October draft 01): these used to be listed in the data and
+    # still reported a pass. Decide cases already count through decide_accuracy.
+    if unmeasured:
+        which = ", ".join(sorted({u.rsplit(":", 1)[1] for u in unmeasured}))
+        misses.append(f"{len(unmeasured)} labelled gate result(s) not measurable ({which})")
+    wrong = [r["id"] for r in per if not r["outcome_ok"] and r["kind"] != "decide"]
+    if wrong:
+        misses.append(f"{len(wrong)} case outcome(s) differ from the label: {', '.join(wrong)}")
     data = {
         "cases_dir": str(base),
         "cases": len(per),

@@ -418,6 +418,37 @@ def test_harness_eval_below_target(world: World, tmp_path: Path) -> None:
     assert any("H2 precision" in x for x in env["data"]["misses"])
 
 
+def test_harness_eval_is_not_on_target_with_an_unmeasured_gate(
+    world: World, tmp_path: Path
+) -> None:
+    # H-10: H6 and H7 skip when a case is scored on its own, so this label cannot be measured.
+    root = tmp_path / "cases"
+    _labelled_set(root)
+    meta = root / "h2-missing-unknown-01" / "case.yaml"
+    case = yaml.safe_load(meta.read_text())
+    case["expect"]["gates"]["H7"] = "fail"
+    meta.write_text(yaml.safe_dump(case))
+    code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
+    assert env is not None and (code, env["code"]) == (2, "E-HARN-01")
+    assert env["data"]["unmeasured"] == ["h2-missing-unknown-01:H7"]
+    assert any("not measurable (H7)" in x for x in env["data"]["misses"])
+
+
+def test_harness_eval_is_not_on_target_when_an_outcome_differs(
+    world: World, tmp_path: Path
+) -> None:
+    # H-10: the gate labels match, but the case's outcome does not.
+    root = tmp_path / "cases"
+    _labelled_set(root)
+    meta = root / "h2-missing-unknown-01" / "case.yaml"
+    case = yaml.safe_load(meta.read_text())
+    case["expect"]["outcome"] = "ABORT"
+    meta.write_text(yaml.safe_dump(case))
+    code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
+    assert env is not None and (code, env["code"]) == (2, "E-HARN-01")
+    assert any("differ from the label: h2-missing-unknown-01" in x for x in env["data"]["misses"])
+
+
 def test_harness_eval_without_cases(world: World, tmp_path: Path) -> None:
     code, env, _, _ = world.cli(["harness", "eval", "--dir", str(tmp_path / "none"), "--json"])
     assert env is not None and (code, env["code"]) == (3, "E-ENV-01")
