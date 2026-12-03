@@ -1204,17 +1204,23 @@ fieldset.form-field {
 }
 
 /* dialog (spec §4) */
+/* Every modal covers the whole window, top bar included; the page behind is locked
+   (useScrollLock) and only the dialog's content scrolls. */
 .dialog-backdrop {
   position: fixed;
-  inset: 64px 0 0;
-  z-index: 25;
+  inset: 0;
+  z-index: 60;
   background: var(--tm-scrim);
-  align-items: flex-start;
-  padding: 120px 16px 16px;
-  overflow-y: auto;
+  align-items: center;
+  padding: 32px 16px;
+  overflow: hidden;
 }
 
 .dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 64px);
+  min-height: 0;
   width: min(520px, 100%);
   border-radius: var(--tm-radius);
   padding: 24px;
@@ -1224,6 +1230,17 @@ fieldset.form-field {
 .dialog-title {
   font-family: var(--tm-display);
   font-size: 19px;
+}
+
+.dialog-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog-actions {
+  flex: none;
 }
 
 /* skeleton */
@@ -1806,15 +1823,9 @@ section.tm-card[aria-labelledby='run-now'] {
 }
 
 /* check record dialog */
-/* Above the sticky top bar; the page behind is locked and only the record content scrolls. */
 .record-backdrop {
-  inset: 0;
-  z-index: 60;
   display: flex;
   justify-content: center;
-  align-items: center;
-  padding: 32px 16px;
-  overflow: hidden;
 }
 
 .record-dialog {

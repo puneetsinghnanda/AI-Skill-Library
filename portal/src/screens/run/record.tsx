@@ -5,6 +5,7 @@
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useScrollLock } from '../../components/useScrollLock';
 import type { CheckRecord, RunStep, SignalValue } from '../../api/types';
 import { StatusBadge } from '../../components/StatusBadge';
 import { SIGNAL_LABELS, signalLabel } from '../../content/labels';
@@ -236,17 +237,10 @@ export function RecordDialog({
   const nav = useRef({ prev, next, onSelect, onClose });
   nav.current = { prev, next, onSelect, onClose };
   const back = useRef(returnFocus);
+  useScrollLock(true);
 
   useEffect(() => {
     const root = document.getElementById('root');
-    // Lock the page behind the dialog: only the record content scrolls. Keep the scrollbar's width
-    // so the page does not shift.
-    const { body } = document;
-    const prevOverflow = body.style.overflow;
-    const prevPad = body.style.paddingRight;
-    const bar = window.innerWidth - document.documentElement.clientWidth;
-    body.style.overflow = 'hidden';
-    if (bar > 0) body.style.paddingRight = `${bar}px`;
     root?.setAttribute('inert', '');
     root?.setAttribute('aria-hidden', 'true');
     closeBtn.current?.focus();
@@ -287,8 +281,6 @@ export function RecordDialog({
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      body.style.overflow = prevOverflow;
-      body.style.paddingRight = prevPad;
       root?.removeAttribute('inert');
       root?.removeAttribute('aria-hidden');
       restore()?.focus();

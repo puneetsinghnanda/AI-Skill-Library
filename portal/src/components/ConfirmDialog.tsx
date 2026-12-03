@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useScrollLock } from './useScrollLock';
 
 /**
  * Confirmation for a destructive admin action (SDD-09 §4.16). Modal `alertdialog`: focus starts on
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const cancel = useRef(onCancel);
   cancel.current = onCancel;
+  useScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +66,8 @@ export function ConfirmDialog({
   }, [open]);
 
   if (!open) return null;
-  return (
+  // Rendered on <body> so it sits above the sticky top bar, whatever its parent stacks.
+  return createPortal(
     <div className="dialog-backdrop">
       <div
         ref={boxRef}
@@ -76,7 +80,7 @@ export function ConfirmDialog({
         <h2 className="dialog-title" id={`${id}-t`}>
           {title}
         </h2>
-        <div id={`${id}-d`} className="body dialog-body">
+        <div id={`${id}-d`} className="body dialog-body dialog-scroll">
           {children}
         </div>
         <div className="row end gap-12 mt-20 dialog-actions">
@@ -93,6 +97,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
