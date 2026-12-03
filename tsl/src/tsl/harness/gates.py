@@ -192,15 +192,16 @@ OTHER_RUN = re.compile(
 )
 
 
-WEB_LINK = re.compile(r"https?://\S*$", re.IGNORECASE)
+# An http(s) link, up to the first character that cannot be part of a URL in an artifact:
+# whitespace, quotes, brackets, Markdown emphasis or a table pipe, a comma or a semicolon.
+WEB_LINK = re.compile(r"https?://[^\s<>()\[\]{}\"'`|*,;]+", re.IGNORECASE)
 
 
-def _in_web_link(text: str, at: int) -> bool:
-    """True when the match at `at` is part of an http(s) link, such as the portal's run page
-    https://<portal>/runs/run_.../: a web page, not a file of another run (H-25). A local path or
-    a file:// link is still checked."""
-    start = max(text.rfind(c, 0, at) for c in " \t\r\n(<[\"'`") + 1
-    return WEB_LINK.match(text[start:at]) is not None
+def _web_spans(text: str) -> list[tuple[int, int]]:
+    """Where the http(s) links are. A run path inside one, such as the portal's run page
+    https://<portal>/runs/run_..., is a web page, not a file of another run (H-25); a path after
+    the link ends (`https://x,runs/run_.../a.md`), a local path or a file:// link is checked."""
+    return [m.span() for m in WEB_LINK.finditer(text)]
 
 
 def other_run_refs(
@@ -215,10 +216,15 @@ def other_run_refs(
     given = {str(i.get("path")) for i in inputs}
     out: list[str] = []
     flat = text.replace("\\", "/")
+    spans: list[tuple[int, int]] | None = None
     for m in OTHER_RUN.finditer(flat):
-        if _in_web_link(flat, m.start()):
-            continue
         path, rid = m.group(1).rstrip(".,;:"), m.group(2)
+        if rid == run_id:
+            continue  # this run's own path: no need to look for links
+        if spans is None:
+            spans = _web_spans(flat)
+        if any(s <= m.start() < e for s, e in spans):
+            continue
         if run_states and path.split("/")[0] == "runs" and path.split("/")[2:] == ["state.json"]:
             continue
         if rid != run_id and path not in given and path not in out:

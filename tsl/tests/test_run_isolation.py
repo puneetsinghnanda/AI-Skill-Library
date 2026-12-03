@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from e2e_steps import hook, next_action, start_run
 from helpers import World
 from tsl.harness.gates import other_run_refs
@@ -50,6 +52,37 @@ def test_a_web_link_to_another_run_is_not_a_file_of_that_run() -> None:
         f"runs/{OLD}/ide-answers.md",  # a file link is a file
         f"runs/{OLD}/state.json",
     ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"cites: [https://p/x,runs/{OLD}/a.md]",
+        f"see https://p/x;runs/{OLD}/a.md",
+        f"<https://p/x>runs/{OLD}/a.md",
+        f"(https://p/x)runs/{OLD}/a.md",
+        f"https://p/x|runs/{OLD}/a.md",
+    ],
+)
+def test_a_path_right_after_a_link_is_still_another_runs_file(text: str) -> None:
+    # PR #89 review: a look-back for the link's start skipped these real cross-run paths.
+    assert other_run_refs(text, RUN, []) == [f"runs/{OLD}/a.md"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"**https://p/runs/{OLD}**",
+        f"*https://p/runs/{OLD}*",
+        f"|https://p/runs/{OLD}|",
+        f"{{https://p/runs/{OLD}}}",
+        f"login?next=https://p/runs/{OLD}",
+        f"url=https://p/runs/{OLD}",
+    ],
+)
+def test_a_link_in_markdown_or_a_query_is_a_web_page(text: str) -> None:
+    # PR #89 review: these forms of a portal run link still failed E-H1-06.
+    assert other_run_refs(text, RUN, []) == []
 
 
 def test_declared_input_of_another_run_is_allowed() -> None:
