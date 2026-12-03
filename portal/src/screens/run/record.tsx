@@ -5,6 +5,7 @@
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import { useScrollLock } from '../../components/useScrollLock';
 import type { CheckRecord, RunStep, SignalValue } from '../../api/types';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -204,7 +205,8 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Check record dialog (spec §7.5). Modal: focus trap, Esc and the close button close it and focus
+ * Check record dialog (spec §7.5). Modal: focus trap, Esc, the close button and a backdrop click
+ * close it and focus
  * returns to the View control that opened it; the rest of the page is inert while it is open.
  * Previous/Next (and the arrow keys) move between the steps that have a record.
  */
@@ -237,7 +239,9 @@ export function RecordDialog({
   const nav = useRef({ prev, next, onSelect, onClose });
   nav.current = { prev, next, onSelect, onClose };
   const back = useRef(returnFocus);
+  const backdrop = useRef<HTMLDivElement>(null);
   useScrollLock(true);
+  useBackdropClose(backdrop, onClose);
 
   useEffect(() => {
     const root = document.getElementById('root');
@@ -314,7 +318,7 @@ export function RecordDialog({
     </div>
   );
   return createPortal(
-    <div className="dialog-backdrop record-backdrop">
+    <div ref={backdrop} className="dialog-backdrop record-backdrop">
       <div
         ref={box}
         className="record-dialog"

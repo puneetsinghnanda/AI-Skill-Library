@@ -229,6 +229,27 @@ describe('destructive actions ask for confirmation', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
+  it('a backdrop click cancels without sending; a click inside does not', async () => {
+    const user = userEvent.setup();
+    renderApp('/admin/clients', { user: 'admin' });
+    await findH1('Clients and consent');
+    const card = screen.getByRole('region', { name: 'Withdraw consent' });
+    await user.type(within(card).getByLabelText('Client code'), 'CL-DEMO');
+    const open = within(card).getByRole('button', { name: 'Withdraw consent…' });
+    await user.click(open);
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Withdraw consent for CL-DEMO?',
+    });
+    await user.click(
+      within(dialog).getByRole('heading', { name: 'Withdraw consent for CL-DEMO?' }),
+    );
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await user.click(dialog.parentElement as HTMLElement);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(open).toHaveFocus();
+  });
+
   it.each([
     ['/admin/clients', 'Withdraw consent', 'Withdraw consent…', 'Withdraw consent for CL-DEMO?'],
     ['/admin/users', 'Revoke a signing key', 'Revoke key…', /Revoke key key_/],

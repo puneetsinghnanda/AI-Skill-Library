@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackdropClose } from './useBackdropClose';
 import { useScrollLock } from './useScrollLock';
 
 /**
  * Confirmation for a destructive admin action (SDD-09 §4.16). Modal `alertdialog`: focus starts on
  * Cancel, Tab stays inside (fields in the body included, such as a row action's reason), Escape
- * cancels, and focus returns to the control that opened it.
+ * or a click on the backdrop cancels, and focus returns to the control that opened it.
  */
 export function ConfirmDialog({
   open,
@@ -29,7 +30,9 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const cancel = useRef(onCancel);
   cancel.current = onCancel;
+  const backdropRef = useRef<HTMLDivElement>(null);
   useScrollLock(open);
+  useBackdropClose(backdropRef, onCancel, open);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +71,7 @@ export function ConfirmDialog({
   if (!open) return null;
   // Rendered on <body> so it sits above the sticky top bar, whatever its parent stacks.
   return createPortal(
-    <div className="dialog-backdrop">
+    <div ref={backdropRef} className="dialog-backdrop">
       <div
         ref={boxRef}
         className="tm-card dialog"

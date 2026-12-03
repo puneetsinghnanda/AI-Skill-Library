@@ -237,6 +237,20 @@ describe('Run detail: check record dialog and activity (redesign spec §7.5)', (
     expect(view).toHaveFocus();
   });
 
+  it('closes on a backdrop click, not on a click inside the dialog', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    const view = await screen.findByRole('button', { name: /View check record for design/ });
+    await user.click(view);
+    const dialog = screen.getByRole('dialog', { name: 'Check record · design' });
+    await user.click(within(dialog).getByRole('heading', { name: 'Check record · design' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(dialog.parentElement as HTMLElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view).toHaveFocus();
+  });
+
   it('locks the page scroll while open; the record scrolls inside the dialog', async () => {
     const user = userEvent.setup();
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
