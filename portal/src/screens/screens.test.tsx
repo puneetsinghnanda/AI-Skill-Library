@@ -237,6 +237,21 @@ describe('Run detail: check record dialog and activity (redesign spec §7.5)', (
     expect(view).toHaveFocus();
   });
 
+  it('locks the page scroll while open; the record scrolls inside the dialog', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    expect(document.body.style.overflow).toBe('');
+    await user.click(await screen.findByRole('button', { name: /View check record for design/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Check record · design' });
+    expect(document.body.style.overflow).toBe('hidden');
+    const content = within(dialog).getByRole('region', { name: 'Check record details' });
+    expect(content).toHaveClass('record-scroll');
+    expect(content).toHaveAttribute('tabindex', '0');
+    await user.keyboard('{Escape}');
+    expect(document.body.style.overflow).toBe('');
+  });
+
   it('lists every activity item and scrolls inside the card past three', async () => {
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
     await findH1(/run_01J9ZK2M/);

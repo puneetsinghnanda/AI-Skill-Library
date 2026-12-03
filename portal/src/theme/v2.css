@@ -1806,14 +1806,21 @@ section.tm-card[aria-labelledby='run-now'] {
 }
 
 /* check record dialog */
+/* Above the sticky top bar; the page behind is locked and only the record content scrolls. */
 .record-backdrop {
+  inset: 0;
+  z-index: 60;
   display: flex;
   justify-content: center;
-  padding-top: 72px;
+  align-items: center;
+  padding: 32px 16px;
+  overflow: hidden;
 }
 
 .record-dialog {
   width: min(880px, 100%);
+  max-height: calc(100dvh - 64px);
+  min-height: 0;
   background: var(--tm-surface);
   border-radius: var(--tm-radius-dialog);
   box-shadow: var(--tm-shadow-dialog);
@@ -1821,6 +1828,19 @@ section.tm-card[aria-labelledby='run-now'] {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.record-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -28px;
+  padding: 0 28px;
+}
+
+.record-scroll:focus-visible {
+  outline-offset: -3px;
 }
 
 .record-dialog:focus {
@@ -1939,7 +1959,16 @@ section.tm-card[aria-labelledby='run-now'] {
   }
 
   .record-backdrop {
-    padding-top: 16px;
+    padding: 16px;
+  }
+
+  .record-dialog {
+    max-height: calc(100dvh - 32px);
+  }
+
+  .record-scroll {
+    margin: 0 -20px;
+    padding: 0 20px;
   }
 }
 
