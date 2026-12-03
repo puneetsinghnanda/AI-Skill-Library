@@ -340,6 +340,11 @@ def _recheck(
         shas.update(front.get("pack_sha") or {})
         shas.update({c["repo"]: c["tree_sha"] for c in checks.get("product_changes") or []})
         candidates = [shas] + ([dict(live.shas)] if dict(live.shas) != shas else [])
+    limits, used = ctx.retry_limits(sid), _used_before(ctx, sid, int(rec["attempt"]))
+    thresholds = effective_bands(
+        sk.harness.get("bands"), (cfg.harness.get("bands") or {}).get(sk.id)
+    )
+    answered, change_limits = _answered(ctx), cfg.limits()
     for shas in candidates:
         d = evaluate(
             DecideInput(
@@ -347,18 +352,16 @@ def _recheck(
                 review=review,
                 front=front,
                 rubric=sk.rubric,
-                limits=ctx.retry_limits(sid),
-                used=_used_before(ctx, sid, int(rec["attempt"])),
-                thresholds=effective_bands(
-                    sk.harness.get("bands"), (cfg.harness.get("bands") or {}).get(sk.id)
-                ),
+                limits=limits,
+                used=used,
+                thresholds=thresholds,
                 s5=str(rec["signals"]["S5"]),
                 requires_fresh_pack=ctx.requires_fresh_pack,
                 is_code=sk.is_code,
-                change_limits=cfg.limits(),
+                change_limits=change_limits,
                 resolver=citations.Resolver(ctx.comp.root, ctx.comp.local_paths(), shas),
                 repos=repos,
-                answered=_answered(ctx),
+                answered=answered,
                 prev_feedback=prev_fb,
                 generated=generated,
             )

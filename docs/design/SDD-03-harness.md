@@ -880,7 +880,7 @@ Additive to Doc 5 §3.7; every existing field keeps its meaning.
     "thresholds_sha256": {"$ref": "#/$defs/sha"},
     "pack": {"type": "object", "properties": {"signed_at": {"type": ["string", "null"]}, "source_sha": {"type": "object"}}},
     "prev_attempt_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
-    "cite_shas": {"type": "object", "additionalProperties": {"type": "string"}},
+    "cite_shas": {"type": "object", "propertyNames": {"pattern": "^[a-z0-9-]{1,40}$"}, "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{40}$"}},
     "decided_by": {"type": "string", "pattern": "^tsl@\\d+\\.\\d+\\.\\d+$"},
     "decided_at": {"type": "string", "format": "date-time"},
     "key_id": {"type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$"},
