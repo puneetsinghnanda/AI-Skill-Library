@@ -36,6 +36,22 @@ def test_artifact_naming_another_run_is_found() -> None:
     ]
 
 
+def test_a_web_link_to_another_run_is_not_a_file_of_that_run() -> None:
+    # H-25: the 0.1.8 portal's run page is https://<portal>/runs/<run_id>; linking to it read as
+    # citing another run's file and failed H1 (harness-evals/repro-cases fp-urls-01).
+    text = (
+        f"- https://insights.example/runs/{OLD}/steps/req?tab=checks\n"
+        f"- [the earlier run](https://portal.example/runs/{OLD})\n"
+        f"- <HTTP://portal.example/artifacts/HMS-5/{OLD}/split.md>\n"
+        f"- file:///C:/repo/runs/{OLD}/ide-answers.md\n"
+        f"- see runs/{OLD}/state.json\n"
+    )
+    assert other_run_refs(text, RUN, []) == [
+        f"runs/{OLD}/ide-answers.md",  # a file link is a file
+        f"runs/{OLD}/state.json",
+    ]
+
+
 def test_declared_input_of_another_run_is_allowed() -> None:
     """status-report cites each run's state.json, which tsl gives it as inputs."""
     text = f"cites: [runs/{OLD}/state.json#key:status]"

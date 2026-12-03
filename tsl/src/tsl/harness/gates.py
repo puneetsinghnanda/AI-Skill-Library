@@ -192,6 +192,17 @@ OTHER_RUN = re.compile(
 )
 
 
+WEB_LINK = re.compile(r"https?://\S*$", re.IGNORECASE)
+
+
+def _in_web_link(text: str, at: int) -> bool:
+    """True when the match at `at` is part of an http(s) link, such as the portal's run page
+    https://<portal>/runs/run_.../: a web page, not a file of another run (H-25). A local path or
+    a file:// link is still checked."""
+    start = max(text.rfind(c, 0, at) for c in " \t\r\n(<[\"'`") + 1
+    return WEB_LINK.match(text[start:at]) is not None
+
+
 def other_run_refs(
     text: str, run_id: str, inputs: list[dict[str, Any]], *, run_states: bool = False
 ) -> list[str]:
@@ -203,7 +214,10 @@ def other_run_refs(
         return []
     given = {str(i.get("path")) for i in inputs}
     out: list[str] = []
-    for m in OTHER_RUN.finditer(text.replace("\\", "/")):
+    flat = text.replace("\\", "/")
+    for m in OTHER_RUN.finditer(flat):
+        if _in_web_link(flat, m.start()):
+            continue
         path, rid = m.group(1).rstrip(".,;:"), m.group(2)
         if run_states and path.split("/")[0] == "runs" and path.split("/")[2:] == ["state.json"]:
             continue
