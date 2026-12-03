@@ -460,7 +460,8 @@ def test_harness_eval_a_pass_label_is_met_by_a_gate_that_skips(
     case["expect"]["gates"]["H7"] = "pass"
     meta.write_text(yaml.safe_dump(case))
     code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
-    assert env is not None and code == 0, env["data"]["misses"]
+    assert env is not None
+    assert code == 0, env["data"]["misses"]
     assert env["data"]["unmeasured"] == ["h2-missing-unknown-01:H7"]
 
 
