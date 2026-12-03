@@ -153,6 +153,26 @@ def test_row3_h6_with_no_step_to_rerun_uses_the_checks_budget(root: Path) -> Non
     assert (d.outcome, d.row) == ("ESCALATE", 2) and "checks" in str(d.escalate_reason)
 
 
+def test_row3_h6_with_a_stale_step_is_free_even_when_checks_is_used_up(root: Path) -> None:
+    # PR #86 review: row 2 counted this H6 against checks and escalated instead of re-running
+    # the stale upstream step, which uses no budget (SDD-03 §11.1 row 3).
+    h6 = {"gates": gates({"H6": ["E-IN-02"]}), "soft": []}
+    used = {"checks": 2, "review": 0, "verifier": 0}
+    d = evaluate(make(root, checks=h6, stale_steps=["impact"], used=used))
+    assert (d.outcome, d.row, d.rerun_step, d.budget_kind) == ("RETRY", 3, "impact", None)
+
+
+def test_row3_h6_with_another_failed_gate_charges_that_gates_budget(root: Path) -> None:
+    # PR #86 review: H3 with H6 skipped the fix-loop (verifier) budget; H1 with a stale-step H6
+    # retried at no cost and could loop.
+    both = {"gates": gates({"H6": ["E-IN-01"], "H3": ["E-H3-02"]}), "soft": []}
+    d = evaluate(make(root, checks=both, stale_steps=[]))
+    assert (d.outcome, d.row, d.budget_kind) == ("RETRY", 3, "verifier")
+    h1 = {"gates": gates({"H6": ["E-IN-02"], "H1": ["E-H1-04"]}), "soft": []}
+    d = evaluate(make(root, checks=h1, stale_steps=["impact"]))
+    assert (d.outcome, d.row, d.rerun_step, d.budget_kind) == ("RETRY", 3, "impact", "checks")
+
+
 def test_row4_retry_fix_loop(root: Path) -> None:
     d = evaluate(make(root, checks={"gates": gates({"H3": ["E-H3-02"]}), "soft": []}))
     assert (d.outcome, d.row, d.budget_kind) == ("RETRY", 4, "verifier")

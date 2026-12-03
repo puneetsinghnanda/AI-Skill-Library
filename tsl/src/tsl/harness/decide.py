@@ -382,7 +382,10 @@ def evaluate(inp: DecideInput) -> Decision:
 
     if any(c in ABORT_CODES for c in codes):
         return mk("ABORT", 1)
-    other = [g for g in failed if g not in ("H3",)]
+    # An H6 failure that re-runs a stale upstream step is not this step's to fix: it uses no
+    # budget and does not count towards the checks limit (SDD-03 §11.1 row 3).
+    upstream = "H6" in failed and bool(inp.stale_steps)
+    other = [g for g in failed if g != "H3" and not (g == "H6" and upstream)]
     if ("H3" in failed and inp.used.get("verifier", 0) >= inp.limits["verifier"]) or (
         other and inp.used.get("checks", 0) >= inp.limits["checks"]
     ):
@@ -393,11 +396,14 @@ def evaluate(inp: DecideInput) -> Decision:
         )
         return mk("ESCALATE", 2, escalate_reason=f"retry budget exhausted ({kind})")
     if "H6" in failed:
-        # A stale upstream step re-runs at no cost to this step. With none to re-run (an
-        # upstream record missing, unsigned or not passed), the same step would fail H6 again and
-        # again: that retry counts against `checks`, so row 2 escalates once it is used up (H-06).
+        # Only H6 alone with a stale upstream step to re-run retries at no cost. With no step to
+        # re-run (an upstream record missing, unsigned or not passed) the same step would fail H6
+        # again and again, so the retry is charged (H-06); so is any other gate that failed with
+        # it: H3 to `verifier` (the fix loop), the rest to `checks`. Row 2 then escalates.
         rerun = inp.stale_steps[0] if inp.stale_steps else None
-        return mk("RETRY", 3, budget_kind=None if rerun else "checks", rerun_step=rerun)
+        rest = [g for g in failed if g != "H6"]
+        kind = None if rerun and not rest else ("verifier" if "H3" in rest else "checks")
+        return mk("RETRY", 3, budget_kind=kind, rerun_step=rerun)
     if "H3" in failed:
         return mk("RETRY", 4, budget_kind="verifier")
     if failed:
