@@ -133,8 +133,13 @@ def run_h3(
         outdir = ctx.comp.path(rel_dir)
         src = export_source(clone)
         try:
+            extra_kw = {"project": clone} if getattr(rt.verifier, "runs_in_place", False) else {}
             res = rt.verifier.run(
-                prof, src, outdir, with_coverage=ctx.skill_for(out["step"]).id == "unit-test"
+                prof,
+                src,
+                outdir,
+                with_coverage=ctx.skill_for(out["step"]).id == "unit-test",
+                **extra_kw,
             )
         finally:
             shutil.rmtree(src, ignore_errors=True)
@@ -349,7 +354,7 @@ def compute(
             try:
                 h3, verifier = run_h3(rt, ctx, extra, changes)
             except VerifierUnavailable as exc:
-                lead = "docker unavailable" if exc.code == "E-H3-07" else "verifier stopped"
+                lead = "verifier unavailable" if exc.code == "E-H3-07" else "verifier stopped"
                 h3 = GateResult("H3", "pending", details=[f"{lead}: {exc}"])
                 extra["_unavailable"] = True
                 extra["_unavailable_code"] = exc.code

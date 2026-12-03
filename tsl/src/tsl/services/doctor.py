@@ -162,14 +162,25 @@ def _run_checks(rt: Runtime, cwd: Path) -> list[dict[str, str]]:
             )
         except Exception as exc:
             checks.append(_chk("key-registered", "fail", type(exc).__name__, "tsl login"))
-    checks.append(
-        _chk(
-            "docker-running",
-            "pass" if rt.verifier.available() else "fail",
-            "",
-            "Start Docker Desktop and wait for 'Engine running' (code steps need it)",
+    if getattr(rt.verifier, "kind", "") == "local":
+        missing = [t for t in ("git", "node", "npm", "uv") if shutil.which(t) is None]
+        checks.append(
+            _chk(
+                "verifier-local",
+                "pass" if "git" not in missing and len(missing) < 3 else "warn",
+                "missing: " + ", ".join(missing) if missing else "",
+                "Install node + npm (Node projects) or uv (Python projects)",
+            )
         )
-    )
+    else:
+        checks.append(
+            _chk(
+                "docker-running",
+                "pass" if rt.verifier.available() else "fail",
+                "",
+                "Start Docker Desktop and wait for 'Engine running' (code steps need it)",
+            )
+        )
     root = find_root(cwd)
     if root is None:
         checks.append(
@@ -297,14 +308,15 @@ def doctor(
         gv = out.strip()
         git_ok = m is not None and (int(m.group(1)), int(m.group(2))) >= (2, 40)
     checks.append(_chk("git", "pass" if git_ok else "fail", gv, "Install git 2.40 or later"))
-    checks.append(
-        _chk(
-            "docker",
-            "pass" if rt.verifier.available() else "warn",
-            "",
-            "Start Docker (needed for H3 verifier containers)",
+    if getattr(rt.verifier, "kind", "") != "local":
+        checks.append(
+            _chk(
+                "docker",
+                "pass" if rt.verifier.available() else "warn",
+                "",
+                "Start Docker (needed for H3 verifier containers)",
+            )
         )
-    )
     want = plugin_version
     if want is None:
         try:

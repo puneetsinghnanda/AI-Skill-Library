@@ -18,6 +18,7 @@ def _git_identity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "GIT_COMMITTER_EMAIL": "eng@example.com",
         "GIT_CONFIG_NOSYSTEM": "1",
         "HOME": str(tmp_path / "home"),
+        "TSL_NO_TOOL_DOWNLOAD": "1",  # tests never fetch scanners from the network
     }.items():
         monkeypatch.setenv(k, v)
     (tmp_path / "home").mkdir(exist_ok=True)
