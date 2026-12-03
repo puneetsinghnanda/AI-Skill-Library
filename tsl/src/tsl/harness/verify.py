@@ -775,11 +775,9 @@ def verify_inputs(
     if attempt is None:
         raise TslError("E-RUN-09", step=step, run_id=run_id)
     # The skill calls this first, so it marks the launch. H5 and H7 read the tool log from here,
-    # which leaves out calls a session made at this step before the skill ran (setup). Every
-    # attempt keeps its first mark, in the main session as in a forked one (attempt.runner, B1):
-    # a later tsl verify --inputs, which a skill runs again after editing, must not move the
-    # window past calls the attempt already made. When it did, 33 % of the edits in the team's
-    # runs were never checked by H7 (harness validation H-02).
+    # which leaves out calls a session made at this step before the skill ran (setup). The mark
+    # is set once per attempt: a later tsl verify --inputs, which a skill runs again after
+    # editing, must not move the window past calls the attempt already made (SDD-03 §4.9).
     launched, n = iso(rt.clock()), attempt["n"]
 
     def mark(st: dict[str, Any]) -> None:
