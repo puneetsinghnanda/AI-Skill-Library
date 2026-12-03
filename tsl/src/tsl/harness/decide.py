@@ -402,8 +402,10 @@ def evaluate(inp: DecideInput) -> Decision:
         # it: H3 to `verifier` (the fix loop), the rest to `checks`. Row 2 then escalates.
         rerun = inp.stale_steps[0] if inp.stale_steps else None
         rest = [g for g in failed if g != "H6"]
-        kind = None if rerun and not rest else ("verifier" if "H3" in rest else "checks")
-        return mk("RETRY", 3, budget_kind=kind, rerun_step=rerun)
+        h6_kind: str | None = (
+            None if rerun and not rest else ("verifier" if "H3" in rest else "checks")
+        )
+        return mk("RETRY", 3, budget_kind=h6_kind, rerun_step=rerun)
     if "H3" in failed:
         return mk("RETRY", 4, budget_kind="verifier")
     if failed:
