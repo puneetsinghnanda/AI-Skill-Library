@@ -47,7 +47,9 @@ def test_fixture_is_schema_valid() -> None:
 
 def test_checks_yaml_is_valid_and_declares_the_ported_checks() -> None:
     doc = dict(read_yaml(SKILL / "checks.yaml"))
-    assert validate_declared(doc, {i["name"] for i in read_yaml(SKILL / "skill.yaml")["inputs"]}) == []
+    assert (
+        validate_declared(doc, {i["name"] for i in read_yaml(SKILL / "skill.yaml")["inputs"]}) == []
+    )
     ids = {c["id"] for c in doc["checks"]}
     assert {f"CP-C{n:02d}" for n in range(1, 15)} <= ids
     # RR-C13 and DS-C02 are merged: exactly one answers.logged check.
