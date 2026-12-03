@@ -200,10 +200,13 @@ def run(rt: Runtime, cases_dir: Path | None, code_only: bool) -> tuple[dict[str,
     fp = {g: 0 for g in GATES}
     fn = {g: 0 for g in GATES}
     unmeasured: list[str] = []
+    ran: list[str] = []  # labelled skip (a gate expected not to run), but it failed
     for r in per:
         for g, want in (labels[r["id"]]["expect"].get("gates") or {}).items():
             got = r["gates"].get(g, "skip")
             if want == "skip":
+                if got == "fail":
+                    ran.append(f"{r['id']}:{g}")
                 continue
             if got == "skip":
                 unmeasured.append(f"{r['id']}:{g}")
@@ -261,10 +264,20 @@ def run(rt: Runtime, cases_dir: Path | None, code_only: bool) -> tuple[dict[str,
     # A labelled gate result that could not be measured, or a case whose outcome differs from its
     # label, is not "on target" (H-10, October draft 01): these used to be listed in the data and
     # still reported a pass. Decide cases already count through decide_accuracy.
-    if unmeasured:
-        which = ", ".join(sorted({u.rsplit(":", 1)[1] for u in unmeasured}))
-        misses.append(f"{len(unmeasured)} labelled gate result(s) not measurable ({which})")
-    wrong = [r["id"] for r in per if not r["outcome_ok"] and r["kind"] != "decide"]
+    # A gate labelled `fail` that could not run measures nothing; a `pass` label is met by a gate
+    # that skips (a skip is not a failure, GateResult.record).
+    blind = [
+        u
+        for u in unmeasured
+        if labels[u.rsplit(":", 1)[0]]["expect"]["gates"].get(u.rsplit(":", 1)[1]) == "fail"
+    ]
+    if blind:
+        misses.append(f"{len(blind)} labelled gate failure(s) not measurable: {', '.join(blind)}")
+    if ran:
+        misses.append(f"{len(ran)} gate(s) labelled skip but failed: {', '.join(ran)}")
+    # Decide cases count through decide_accuracy and reviewer cases through reviewer recall and
+    # precision (SDD-03 §16.2): only gate and citation cases must match their label exactly.
+    wrong = [r["id"] for r in per if not r["outcome_ok"] and r["kind"] in ("gate", "citation")]
     if wrong:
         misses.append(f"{len(wrong)} case outcome(s) differ from the label: {', '.join(wrong)}")
     data = {
