@@ -380,3 +380,20 @@ def test_capped_pointers_keep_the_full_counts(tmp_path: Path) -> None:
     shown = sum(1 for x in out if x.startswith("| S-"))
     more = next(x for x in out if x.startswith("| … | and "))
     assert more == f"| … | and {180 - shown} more rows in {rel} |"
+
+
+def test_a_path_bullet_with_its_own_test_and_sub_bullets(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+- api/test/x.test.ts (new): unknown id is 404. Covers S-1 AC2.
+  - returns the fee. Covers S-1 AC1.
+- web/src/__tests__/P.test.tsx (extended):
+  - shows the fee. Covers S-1 AC3.
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    t = _table(pr_body.test_results(tmp_path, rel))
+    assert list(t) == ["S-1 AC1", "S-1 AC2", "S-1 AC3"]
+    assert t["S-1 AC2"].startswith("API: unknown id is 404")
+    assert t["S-1 AC3"].startswith("Web: shows the fee")

@@ -259,6 +259,9 @@ def _bullets(body: str, title: str) -> list[tuple[str, str]]:
             continue
         if ind == 0 and kids and pm and _is_test_file(pm.group(1)):
             cur_file = pm.group(1)  # a path bullet: its sub-bullets are its tests
+            own = _INLINE.match(txt)  # "- path (new): a test of its own", then its sub-bullets
+            if own and _ac_ids(own.group(2)):
+                out.append((cur_file, own.group(2)))
             out += [(cur_file, k) for k in kids]
             i = j
             continue
