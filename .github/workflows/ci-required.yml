@@ -1,6 +1,8 @@
 # The single required check for branch protection (TST-01 §6): waits for every other check run on
 # the PR head that the path filters started, and fails if any of them failed. Path-filtered
-# workflows that did not start do not block.
+# workflows that did not start do not block. Checks are judged by name: a cancelled run is
+# ignored when another run of the same check exists (ci-docs runs again on every review event,
+# and its concurrency group cancels the earlier runs); a check whose runs were all cancelled fails.
 name: ci-required
 
 on:
@@ -20,15 +22,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
           REPO: ${{ github.repository }}
+          # One line per check name: "pending", "failed" or "ok", then the name (and a failure's
+          # conclusions). A cancelled run is ignored when another run of the same check exists.
+          VERDICTS: |
+            group_by(.name)[]
+            | . as $runs
+            | ($runs | map(select(.conclusion != "cancelled"))) as $live
+            | if ($runs | map(.status != "completed") | any) then
+                "pending\t\($runs[0].name)"
+              elif ($live | length) == 0 then
+                "failed\t\($runs[0].name)\tcancelled"
+              elif ($live | map(.conclusion | test("^(success|skipped|neutral)$") | not) | any) then
+                "failed\t\($runs[0].name)\t\($live | map(.conclusion) | unique | join(","))"
+              else
+                "ok\t\($runs[0].name)"
+              end
         run: |
           sleep 30   # let path-filtered workflows register their check runs
           for _ in $(seq 1 110); do
             runs="$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
-              --jq '.check_runs[] | select(.name != "required") | [.name, .status, (.conclusion // "")] | @tsv')"
-            pending="$(printf '%s\n' "$runs" | awk -F'\t' 'NF && $2 != "completed"' | wc -l)"
-            failed="$(printf '%s\n' "$runs" | awk -F'\t' 'NF && $2 == "completed" && $3 !~ /^(success|skipped|neutral)$/')"
+              --jq '.check_runs[] | select(.name != "required") | {name, status, conclusion: (.conclusion // "")}' \
+              | jq -s '.')"
+            verdicts="$(printf '%s' "$runs" | jq -r "$VERDICTS")"
+            pending="$(printf '%s\n' "$verdicts" | grep -c '^pending' || true)"
+            failed="$(printf '%s\n' "$verdicts" | grep '^failed' || true)"
             if [ -n "$failed" ]; then echo "::error::failed checks:"; echo "$failed"; exit 1; fi
-            if [ "$pending" -eq 0 ]; then echo "all checks passed:"; echo "$runs"; exit 0; fi
+            if [ "$pending" -eq 0 ]; then echo "all checks passed:"; echo "$verdicts"; exit 0; fi
             echo "waiting for $pending check(s)"; sleep 30
           done
           echo "::error::timed out waiting for checks"; exit 1
