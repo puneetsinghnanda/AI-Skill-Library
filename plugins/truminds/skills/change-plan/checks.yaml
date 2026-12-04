@@ -140,6 +140,17 @@ checks:
   key:
   - method
   - path
+# Discriminating criteria: every status the data model lists appears in an AC that serves a REQ
+# about statuses. Hint: it matches text and can be wrong, so it is shown in the self-check and
+# never lowers S2 or costs a retry. Ported from story-split.status-values; the REQs are in this
+# artifact, so `when` has no input.
+- id: change-plan.status-values
+  kind: values-named
+  gate: hint
+  values: {file: context/data-model.md, after: status}
+  each: $.acceptance_criteria[*]
+  text: $.text
+  when: {each: "$.requirements[*]", link: reqs, text: statement}
 - id: change-plan.claims-cited
   kind: cites-required
   gate: soft

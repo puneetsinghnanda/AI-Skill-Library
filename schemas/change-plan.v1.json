@@ -207,13 +207,18 @@
           },
           "found": {
             "type": "boolean"
+          },
+          "definition": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Proposed definition of a term not found in the glossary; a follow-up for the context owner, never a question."
           }
         }
       }
     },
     "acceptance_criteria": {
       "type": "array",
-      "minItems": 1,
       "description": "Given/When/Then criteria of the known and assumed requirements. One deliverable, no stories.",
       "items": {
         "type": "object",
@@ -305,8 +310,7 @@
             "maxLength": 300
           }
         }
-      },
-      "minItems": 1
+      }
     },
     "endpoints": {
       "type": "array",

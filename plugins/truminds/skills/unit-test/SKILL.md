@@ -128,7 +128,7 @@ coverage: {base, after}        # only from a verifier result in data; else omit
 # Unit tests: <ticket id>
 ## Summary          (what is tested and the result)
 ## Tests            (per test file, one line per test: the behaviour it checks, its REQ id and
-                    each AC it covers as `S-n ACm`, never S-n alone; an existing test that
+                    each AC it covers as `S-n ACm` (stories) or `AC-n` (change plan), never S-n alone; an existing test that
                     really checks an AC may be listed too. Every AC of data.inputs[name=stories] (or of data.inputs[name=plan])
                     is named here, or under Unknown with the reason it cannot be unit-tested.)
 ## Known            (ids and one-line reason each)

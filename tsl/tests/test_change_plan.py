@@ -118,3 +118,25 @@ def test_pr_body_reads_endpoints_from_the_plan(tmp_path: Path) -> None:
     )
     lines = pb.what_changed(tmp_path, None, "plan.md")
     assert any("GET /api/orders" in x for x in lines)
+
+
+def test_status_values_reads_the_plans_own_requirements(tmp_path: Path) -> None:
+    (tmp_path / "context").mkdir()
+    (tmp_path / "context/data-model.md").write_text(
+        "# Data model\n\n## Vehicles\nVehicle status is one of Active, Workshop or Retired.\n",
+        encoding="utf-8",
+    )
+    f = _front()
+    f["requirements"] = [
+        {"id": "REQ-1", "title": "t", "type": "functional", "status": "known",
+         "statement": "Only Active vehicles are exported.", "cites": ["x#L1"]}
+    ]  # fmt: skip
+    ac = {"id": "AC-1", "reqs": ["REQ-1"], "cites": ["x#L1"]}
+    f["acceptance_criteria"] = [{**ac, "text": "Given an Active vehicle, when exported, then it is listed."}]
+    doc = dict(read_yaml(SKILL / "checks.yaml"))
+    doc["checks"] = [c for c in doc["checks"] if c["id"] == "change-plan.status-values"]
+    [out] = run_declared(CheckEnv(f, "", tmp_path, [], {}, {}, frozenset()), doc)
+    assert out.status == "fail" and "Workshop, Retired" in out.detail
+    f["acceptance_criteria"][0]["text"] += " Given a Workshop or Retired vehicle, then it is not."
+    [out] = run_declared(CheckEnv(f, "", tmp_path, [], {}, {}, frozenset()), doc)
+    assert out.status == "pass", out.detail

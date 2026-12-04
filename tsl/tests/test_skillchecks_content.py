@@ -279,7 +279,7 @@ def test_named_set_forms() -> None:
 def test_plugin_declarations_are_valid() -> None:
     assert (
         validate_declared(
-            _checks("unit-test"), {"change", "stories", "test_strategy", "test_layout"}
+            _checks("unit-test"), {"change", "stories", "plan", "test_strategy", "test_layout"}
         )
         == []
     )

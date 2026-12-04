@@ -338,13 +338,13 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "input",
                   "each"
                 ],
                 "properties": {
                   "input": {
                     "type": "string",
-                    "pattern": "^[a-z][a-z0-9_]*$"
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "description": "Input whose front matter holds the items; omitted: the step's own artifact."
                   },
                   "each": {
                     "type": "string",

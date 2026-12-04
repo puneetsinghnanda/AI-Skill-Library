@@ -268,7 +268,7 @@ SKILL_IDS = [d.name for d in sdlc_skill_dirs()]
 def test_release1_catalogue_is_complete() -> None:
     cat = sdd01_catalogue()
     assert len(cat) == 17
-    # change-plan merges three catalogue skills for brownfield-small; it is not a catalogue row of its own.
+    # change-plan merges three catalogue skills for brownfield-small; it is not a catalogue row of its own (SDD-01 §12 note under the table).
     assert sorted(r["id"] for r in cat) == sorted(s for s in SKILL_IDS if s != "change-plan")
     roles = {
         "Business Analyst": "business-analyst",

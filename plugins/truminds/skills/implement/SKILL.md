@@ -45,7 +45,7 @@ the tests rule 10 names.
 3. Every claim about the system cites at least one path#anchor from the inputs or the context pack (DEF-08). Generated facts use their fact id as the anchor, for example context/generated/module-map.json#module:<repo>:<path>. Put each claim's key term (the name, value or identifier the cited text must contain) in backticks, for example "hospital zone is `Asia/Kolkata`": tsl verifies a plain path#anchor cite by finding that term at the anchor, so a claim without one never verifies.
 4. Never copy secrets, keys, passwords, tokens or personal data from any input. If an input holds one, write "Input contains a credential or personal data; removed" under Unknown and ask the tech lead (non-blocking) to clean the source.
 5. Start only if data.inputs holds a design, a plan or a triage. If none is present, stop and say so; write nothing.
-6. Build what the design says and nothing more. A missing detail is an assumed item in the artifact, not a silent choice in the code.
+6. Build what the design or change plan says and nothing more. A missing detail is an assumed item in the artifact, not a silent choice in the code.
 7. Stay under data.change_limits. If the change needs more lines or files, or a sensitive path, stop editing, write the artifact with a blocking question to the tech lead, and keep the edits made so far small.
 8. Follow the conventions section: error format, logging, file layout. Never log personal data or secrets.
 9. Edit only product-repo files inside data.change_limits and the paths the design names; write the artifact only at data.artifact_path. Never touch CI files, lock files or secrets.

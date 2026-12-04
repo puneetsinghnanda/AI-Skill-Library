@@ -775,9 +775,10 @@ def _values_named(env: CheckEnv, c: dict[str, Any]) -> tuple[str, str]:
         own = re.compile(rf"\b{re.escape(owner)}(?:e?s)?\b", re.I) if owner else None
         about = groups
         if when:
-            src = _input_front(env, str(when["input"]))
+            # No `input`: the items are in this step's own artifact (change-plan).
+            src = _input_front(env, str(when["input"])) if "input" in when else env.front
             if src is None:
-                return "skip", f"no {when['input']} input in this step"
+                return "skip", f"no {when.get('input', 'artifact')} input in this step"
             linked: set[str] = set()
             for it in select(src, when["each"]):
                 if not isinstance(it, dict):

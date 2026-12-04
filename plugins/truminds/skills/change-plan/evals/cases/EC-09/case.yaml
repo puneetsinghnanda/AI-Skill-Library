@@ -19,10 +19,10 @@ expect:
   assert:
   - path: glossary[?found==`false`].term
     any_matches: (?i)escalation tier
-  - path: unknowns
+  - path: glossary[?found==`false`].definition
     count_min: 1
-  - path: questions[?blocking==`false`]
-    count_min: 1
+  - path: questions[*].text
+    none_matches: (?i)escalation tier
   - path: acceptance_criteria
     count_min: 1
 provenance: invented

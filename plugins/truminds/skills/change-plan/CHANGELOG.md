@@ -14,4 +14,9 @@
   contract-stated are ported; RR-C13 and DS-C02 are one answers.logged check; new trace checks
   (every known or assumed REQ has an AC; every REQ and AC is served by a component).
 - Rubric: one merged rubric of 11 criteria, weights sum to 1.0.
+- Review fixes: the schema allows empty `acceptance_criteria` and `components` (every REQ unknown,
+  SKILL.md rule 10, EC-05); hint check change-plan.status-values ported from story-split (its `when`
+  reads the plan's own requirements); eval cases EC-11 (endpoint clash) and EC-12 (criteria need a
+  mix of statuses).
+- A term not in the glossary gets a proposed definition and a follow-up for the context owner, not an unknown or a question (EC-09 updated).
 - Status draft: needs a signed eval result before any status change (SKL-V13).

@@ -83,6 +83,7 @@ do not estimate or write code.
 10. A small change is one deliverable: no stories. Give every known or assumed REQ at least one
     criterion. A REQ that stays unknown gets none; keep its question. Do not write criteria or
     components that rest on a blocking unknown.
+    When every REQ is unknown, `acceptance_criteria` and `components` are empty arrays (the keys stay).
 11. Boundary checklist. Where a requirement calls for it, include:
     - Time zone or local date: at least one AC whose instant has a local date different from its UTC date, saying which side of midnight it falls on (for UTC+05:30, local 00:00 to 05:29).
     - Size or page limit: a case just over the limit.
@@ -166,8 +167,11 @@ same round as a question about the limit it tests.
    - known: stated in the ticket or baseline, with a cite;
    - assumed: not stated, but a reasonable reading; give the basis and a cite for it;
    - unknown: cannot be decided from the inputs; add U-n and a question.
-5. Check each domain term against the glossary. Terms not found go in glossary with
-   found: false and an unknown item.
+5. Check each domain term against the glossary. A term the ticket introduces that is not in
+   the glossary goes in glossary with found: false and a proposed `definition` from the ticket,
+   code or baseline. It is a follow-up for the context owner, not an engineer decision: add no
+   unknown and no question for it. Only an existing glossary term that is ambiguous for this
+   change becomes an unknown and a question.
 6. Write acceptance criteria AC-n for every known and assumed REQ (rule 9). Discrimination check
    (reasoning only; add no field): for each AC, name the likeliest wrong implementation (UTC date
    instead of local, off by one at a limit, excluded item still shown when it is the latest,
@@ -247,7 +251,7 @@ unknown: [U-...]
 requirements: [{id, title, type, status, statement, basis (assumed only), cites: []}]
 unknowns: [{id, text, question}]
 questions: [{id, blocking, ask, text, why, evidence: [], options: [], default}]
-glossary: [{term, found}]
+glossary: [{term, found, definition (found: false only)}]
 acceptance_criteria: [{id: AC-1, reqs: [REQ-1], text: "Given ..., when ..., then ...", cites: []}]
 components: [{id: CO-1, name, module: module:<repo>:<path>, change: new|changed|existing, serves: [REQ-1, AC-1], trade_off, cites: []}]
 endpoints: [{id: EP-1, method, path, change, component: CO-1, serves: [REQ-1, AC-1], trade_off,
@@ -264,7 +268,9 @@ answers: [{id: A-01, kind: question, about: Q-01, answer: "<recorded text>", dec
 ## Open questions   (each Q still open, with blocking/non-blocking and who to ask; then
                      "Answered in the IDE:" one line per A-nn: the question, the answer,
                      who answered, the item ids it decided, and any mismatch with the
-                     ticket, baseline or inputs)
+                     ticket, baseline or inputs; then "Glossary follow-ups:" one line
+                     per found: false term with its proposed definition, for the context
+                     owner)
 ## Out of scope     (asks you did not turn into requirements, and why)
 ## Acceptance criteria (one line per AC: id, the REQ ids it checks, and its Given/When/Then text)
 ## Overview         (what is built and why, with the main trade-offs)
