@@ -186,9 +186,22 @@ def h1(ci: CheckInput) -> GateResult:
     return g
 
 
-# A run's own folders: artifacts/<ticket>/<run_id>/... and runs/<run_id>/...
+# A run's own folders: artifacts/<ticket>/<run_id>/... and runs/<run_id>/... A path ends at
+# whitespace, an anchor, quotes, brackets, a comma or semicolon, Markdown emphasis or a table pipe
+# (`**runs/<run>/state.json**`, `| runs/<run>/a.md |`).
 OTHER_RUN = re.compile(
-    r"(?<![\w.-])((?:artifacts/[A-Za-z0-9._-]+/|runs/)(run_[A-Za-z0-9]+)(?:/[^\s#'\"`),\]]*)?)"
+    r"(?<![\w.-])((?:artifacts/[A-Za-z0-9._-]+/|runs/)(run_[A-Za-z0-9]+)"
+    r"(?:/[^\s#'\"`()\[\],;|*<>{}]*)?)"
+)
+
+# The portal's run page, https://<host>/runs/<run_id>, with page segments (/steps/req), a query or
+# a fragment, but no file name: a web page about a run, not one of its files (H-25). Any other link
+# that names a run path (GitHub, raw file hosts, a file server, file://) is still checked.
+RUN_PAGE = re.compile(
+    r"https?://[^/\s<>()\[\]{}\"'`|*]+/runs/run_[0-9A-HJKMNP-TV-Z]{26}"
+    # The whole path must match: a file name after it (`/ide-answers.md`) makes it a file link.
+    r"(?:/[A-Za-z0-9_-]+)*/?(?![\w./-])(?:\?[^\s#<>()\[\]{}\"'`|*,;]*)?(?:#[A-Za-z0-9_-]*)?",
+    re.IGNORECASE,
 )
 
 
@@ -198,16 +211,28 @@ def other_run_refs(
     """Paths into another run's folders that the artifact names (cites or prose). Runs are
     independent: a run never builds on, or cites, another run's artifacts, answers or questions,
     even of the same ticket. A declared input is allowed, and with `run_states` (a skill with a
-    run-state.v1 input, status-report) so is runs/<run>/state.json."""
+    run-state.v1 input, status-report) so is runs/<run>/state.json. A link to the portal's run
+    page is not a file (RUN_PAGE); scanning resumes where the link ends, so a path written right
+    after it is still found."""
     if not run_id:
         return []
     given = {str(i.get("path")) for i in inputs}
     out: list[str] = []
-    for m in OTHER_RUN.finditer(text.replace("\\", "/")):
+    flat = text.replace("\\", "/")
+    pages = [m.span() for m in RUN_PAGE.finditer(flat)]
+    pos = 0
+    while (m := OTHER_RUN.search(flat, pos)) is not None:
+        page_end = next((e for s, e in pages if s <= m.start() < e), None)
+        if page_end is not None:
+            pos = max(page_end, m.start() + 1)
+            continue
+        pos = m.end()
         path, rid = m.group(1).rstrip(".,;:"), m.group(2)
+        if rid == run_id:
+            continue
         if run_states and path.split("/")[0] == "runs" and path.split("/")[2:] == ["state.json"]:
             continue
-        if rid != run_id and path not in given and path not in out:
+        if path not in given and path not in out:
             out.append(path)
     return out
 
