@@ -711,27 +711,49 @@ def sarif_errors_of(
 ) -> tuple[list[str], int, int]:
     """sarif_errors over SARIF text (a local `ruff check --output-format sarif`), paths made
     relative to `root`."""
+    found = sarif_error_results(text, root)
+    every = [r.text for r in found]
+    mine = [r.text for r in found if files is not None and r.path in files]
+    shown = every if files is None else (mine or every)
+    return shown[:limit], len(mine), len(found)
+
+
+@dataclass(frozen=True)
+class SarifResult:
+    path: str  # repo-relative
+    line: int | None  # start line, None when the report gives none
+    text: str  # "path:line:col rule: message"
+
+
+def sarif_error_results(text: str, root: str = "", default_rule: str = "lint") -> list[SarifResult]:
+    """The results of SARIF text at level `error` and not suppressed in the source. A level
+    `error` result is what Semgrep reports for an ERROR (high) rule and ESLint or ruff for an
+    error. [] when the text is not a SARIF object. Never raises."""
     import json
 
     try:
         data = json.loads(text)
     except ValueError:
-        return [], 0, 0
+        return []
     if not isinstance(data, dict):
-        return [], 0, 0
-    found: list[tuple[str, str]] = []
+        return []
+    found: list[SarifResult] = []
     for run in data.get("runs") or []:
+        if not isinstance(run, dict):
+            continue
         bases = run.get("originalUriBaseIds") or {}
         for r in run.get("results") or []:
+            if not isinstance(r, dict):
+                continue
             if r.get("suppressions") or str(r.get("level") or "warning") != "error":
                 continue
             locs = r.get("locations") or [{}]
             where = _sarif_path(locs[0], bases, root)
             reg = (locs[0].get("physicalLocation") or {}).get("region") or {}
+            start = reg.get("startLine")
+            line = start if isinstance(start, int) and not isinstance(start, bool) else None
             pos = f"{where}:{reg.get('startLine', '?')}:{reg.get('startColumn', '?')}"
             msg = re.sub(r"\s+", " ", str((r.get("message") or {}).get("text") or "")).strip()
-            found.append((where, f"{pos} {r.get('ruleId') or 'lint'}: {msg[:200]}"))
-    every = [line for _, line in found]
-    mine = [line for where, line in found if files is not None and where in files]
-    shown = every if files is None else (mine or every)
-    return shown[:limit], len(mine), len(found)
+            rule = r.get("ruleId") or default_rule
+            found.append(SarifResult(where, line, f"{pos} {rule}: {msg[:200]}"))
+    return found

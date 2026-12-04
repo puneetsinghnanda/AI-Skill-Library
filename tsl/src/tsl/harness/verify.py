@@ -27,6 +27,7 @@ from tsl.harness.verifier import (
     error_lines,
     export_source,
     log_tail,
+    sarif_error_results,
     sarif_errors,
 )
 from tsl.identity.keys import public_key
@@ -131,6 +132,9 @@ def run_h3(
         rel_dir = f"runs/{ctx.run_id}/verifier/{out['step']}/a{n}"
         outdir = ctx.comp.path(rel_dir)
         src = export_source(clone)
+        # The folder the scanners ran on, resolved while it exists (a short Windows name only
+        # expands then): a scanner run outside a container reports absolute paths under it.
+        scanned = str(Path(src).resolve())
         try:
             # The local verifier names its private workspace by the clone path (hash only).
             extra_kw = {"key_path": clone} if getattr(rt.verifier, "kind", "") == "local" else {}
@@ -143,6 +147,8 @@ def run_h3(
             )
         finally:
             shutil.rmtree(src, ignore_errors=True)
+        mine = next((c for c in changes or [] if c["repo"] == repo), None)
+        _sast_in_change(prof, res.steps, outdir, rel_dir, clone, mine, scanned=scanned)
         verifier = {
             "profile": res.profile,
             "image_digest": res.image_digest,
@@ -191,11 +197,14 @@ def _with_log(
     files: list[str] | None = None,
 ) -> str:
     """Failure detail plus the step log path and its last lines, so the retry can fix it.
-    A failed lint step gives its errors instead (_lint_detail)."""
+    A failed lint step gives its errors instead (_lint_detail); a SAST step failed on its report
+    (_sast_in_change) already names its findings."""
     if s.name == "lint" and s.code == "E-H3-03" and report:
         detail = _lint_detail(s, outdir, rel_dir, report, files)
         if detail:
             return detail
+    if s.name == "sast" and s.code == "E-H3-04" and s.exit_code == 0:
+        return s.detail
     if not s.log:
         return s.detail
     head = f"{s.detail}; log {rel_dir}/{s.log}"
@@ -248,6 +257,91 @@ def _fit(head: str, lines: list[str], total: int | None) -> str:
     if total > len(out):
         out.append(f"... {total - len(out)} more")
     return f"{head}: {' | '.join(out)}"[:LINT_DETAIL_MAX]
+
+
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+def changed_lines(clone: Path, base: str, tree: str) -> dict[str, set[int]]:
+    """Lines of each file that `tree` adds or changes against `base` (new-side numbers), from
+    `git diff -U0`. A file that is only deleted from has no lines. Raises GitError."""
+    text = Git(clone).out("diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, tree)
+    out: dict[str, set[int]] = {}
+    path: str | None = None
+    for line in text.splitlines():
+        if line.startswith("+++ "):
+            name = line[4:].strip()
+            path = None if name == "/dev/null" else name.removeprefix("b/")
+            if path is not None:
+                out.setdefault(path, set())
+            continue
+        m = HUNK.match(line)
+        if m and path is not None:
+            start, count = int(m.group(1)), int(m.group(2) or 1)
+            out[path].update(range(start, start + count))
+    return out
+
+
+def _sast_in_change(
+    prof: dict[str, Any],
+    steps: list[StepResult],
+    outdir: Path,
+    rel_dir: str,
+    clone: Path,
+    change: dict[str, Any] | None,
+    scanned: str = "",
+) -> None:
+    """Fail a SAST step that passed on its exit code when its SARIF report has a level `error`
+    (high) result on a line the step added or changed (SDD-03 §4.5: "SARIF results at severity
+    >= high = 0 in changed lines", E-H3-04). Semgrep exits 0 whatever it finds, so the exit
+    code alone never failed the step. Findings in lines the step did not touch stay with the
+    base: they are not this step's to fix. Without a known change nothing is failed.
+    `scanned` is the folder the scanner ran on: a scanner run outside a container (#66) reports
+    absolute paths under it, which are made repo-relative like the container's /src/."""
+    spec = (prof.get("steps") or {}).get("sast") or {}
+    report = spec.get("report")
+    s = next((x for x in steps if x.name == "sast"), None)
+    if s is None or s.status != "pass" or spec.get("parse") != "sarif" or not report:
+        return
+    if not change or not change.get("base_sha") or not change.get("tree_sha"):
+        return
+    try:
+        text = (outdir / str(report)).read_text(encoding="utf-8")
+    except OSError:
+        return
+    found = sarif_error_results(text, root=scanned, default_rule="sast")
+    if not found:
+        return
+    try:
+        lines: dict[str, set[int]] | None = changed_lines(
+            clone, str(change["base_sha"]), str(change["tree_sha"])
+        )
+    except GitError:
+        lines = None  # without the diff, every file the step changed counts as changed
+    files = set(lines) if lines is not None else set(change.get("files") or [])
+
+    def repo_path(path: str) -> str | None:
+        # Repo-relative already, or an absolute path the root did not strip (a short or long
+        # Windows name of the same folder): match on a changed file's path at the end.
+        if path in files:
+            return path
+        return next((f for f in files if path.endswith("/" + f)), None)
+
+    hits = []
+    for r in found:
+        rel = repo_path(r.path)
+        if rel is None:
+            continue
+        if lines is None or (r.line is not None and r.line in lines[rel]):
+            hits.append(r)
+    if not hits:
+        return
+    s.status, s.code = "fail", "E-H3-04"
+    head = (
+        f"sast: {len(hits)} high-severity finding(s) in lines this step changed; "
+        f"report {rel_dir}/{report}"
+    )
+    s.detail = _fit(head, [r.text for r in hits], None)
 
 
 def _markers(rt: Runtime) -> injection.Markers | None:
