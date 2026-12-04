@@ -132,7 +132,9 @@ def test_status_values_reads_the_plans_own_requirements(tmp_path: Path) -> None:
          "statement": "Only Active vehicles are exported.", "cites": ["x#L1"]}
     ]  # fmt: skip
     ac = {"id": "AC-1", "reqs": ["REQ-1"], "cites": ["x#L1"]}
-    f["acceptance_criteria"] = [{**ac, "text": "Given an Active vehicle, when exported, then it is listed."}]
+    f["acceptance_criteria"] = [
+        {**ac, "text": "Given an Active vehicle, when exported, then it is listed."}
+    ]
     doc = dict(read_yaml(SKILL / "checks.yaml"))
     doc["checks"] = [c for c in doc["checks"] if c["id"] == "change-plan.status-values"]
     [out] = run_declared(CheckEnv(f, "", tmp_path, [], {}, {}, frozenset()), doc)

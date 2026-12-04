@@ -212,8 +212,7 @@ def test_every_preamble_command_is_pre_approved() -> None:
 
     for path in sorted(SKILLS.glob("*/SKILL.md")):
         fm = front_matter(path) or {}
-        pats = [t.strip()[5:-1] for t in str(fm.get("allowed-tools", "")).split(",")
-                if t.strip().startswith("Bash(")]
+        pats = [t.strip()[5:-1] for t in str(fm.get("allowed-tools", "")).split(",") if t.strip().startswith("Bash(")]
         for cmd in re.findall(r"!`([^`]+)`", body(path)):
             assert any(fnmatch.fnmatch(cmd, p) for p in pats), f"{path.parent.name}: {cmd}"
 
@@ -268,7 +267,8 @@ SKILL_IDS = [d.name for d in sdlc_skill_dirs()]
 def test_release1_catalogue_is_complete() -> None:
     cat = sdd01_catalogue()
     assert len(cat) == 17
-    # change-plan merges three catalogue skills for brownfield-small; it is not a catalogue row of its own (SDD-01 §12 note under the table).
+    # change-plan merges three catalogue skills for brownfield-small; it is not a catalogue row
+    # of its own (see the SDD-01 §12 note under the table).
     assert sorted(r["id"] for r in cat) == sorted(s for s in SKILL_IDS if s != "change-plan")
     roles = {
         "Business Analyst": "business-analyst",
