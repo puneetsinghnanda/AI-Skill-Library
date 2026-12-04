@@ -196,6 +196,8 @@ _STEP_LABEL = {
 }
 _STATUS_MARK = {"pass": "✔", "fail": "✖", "skip": "skipped", "pending": "not run"}  # checks.v1
 MAX_AC_ROWS = 30
+# GitHub refuses a PR body over 65,536 characters; the Tests section keeps well under it.
+MAX_SECTION_CHARS = 20_000
 MAX_TESTS_PER_AC = 3
 TEST_CHARS = 140
 
@@ -368,9 +370,40 @@ def test_results(
     if not ut_rel:
         return []
     try:
-        return _test_results(comp_root, ut_rel, checks_sha256, repo)
+        return _cap(_test_results(comp_root, ut_rel, checks_sha256, repo), ut_rel)
     except Exception as exc:  # the PR must open even when these files are unreadable
         return [f"- Test results not available ({type(exc).__name__}); see {ut_rel}"]
+
+
+def _size(lines: list[str]) -> int:
+    return sum(len(x) + 1 for x in lines)
+
+
+def _cap(lines: list[str], ut_rel: str) -> list[str]:
+    """Keep the section under MAX_SECTION_CHARS: drop the collapsed test list first, then table
+    rows from the end, each time saying where the full list is."""
+    if _size(lines) <= MAX_SECTION_CHARS:
+        return lines
+    if "</details>" in lines:
+        start = next(i for i, x in enumerate(lines) if x.startswith("<details>"))
+        end = lines.index("</details>")
+        n = len([x for x in lines[start:end] if x.startswith("- ")])
+        lines = [*lines[:start], f"- All {n} test lines: see {ut_rel}", *lines[end + 1 :]]
+    heads = ("| AC | Covered by |", "| Requirement | Covered by |")
+    rows = [
+        i
+        for i, x in enumerate(lines)
+        if x.startswith("| ") and x not in heads and not x.startswith("| … |")
+    ]
+    dropped = 0
+    while rows and _size(lines) > MAX_SECTION_CHARS - 200:
+        lines.pop(rows.pop())
+        dropped += 1
+    if dropped:
+        lines = [x for x in lines if not x.startswith("| … |")]
+        at = max(i for i, x in enumerate(lines) if x.startswith("| "))
+        lines.insert(at + 1, f"| … | and {dropped} more rows in {ut_rel} |")
+    return lines
 
 
 def _test_results(
