@@ -157,6 +157,7 @@ class Runtime:
 
 def default_runtime() -> Runtime:
     from tsl.github.client import HttpGitHubClient
+    from tsl.harness.local_verifier import LocalVerifier
     from tsl.harness.verifier import DockerVerifier
     from tsl.identity.keystore import KeyringKeyStore
     from tsl.identity.org import load_org
@@ -173,7 +174,10 @@ def default_runtime() -> Runtime:
         keystore=KeyringKeyStore(),
         insights=HttpInsightsClient(org.service_url),
         github=HttpGitHubClient(org.github_api_url),
-        verifier=DockerVerifier(),
+        # Local is the default (issue #66); TSL_VERIFIER=docker opts into the container verifier.
+        verifier=DockerVerifier()
+        if os.environ.get("TSL_VERIFIER", "").lower() == "docker"
+        else LocalVerifier(),
         env=dict(os.environ),
     )
     with contextlib.suppress(Exception):

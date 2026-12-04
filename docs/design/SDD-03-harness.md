@@ -55,7 +55,7 @@ How the harness checks every artifact, built to the level a developer can implem
 - Everything except the reviewer is plain Python inside `tsl` (Python 3.12, Pydantic, jsonschema, cryptography). It is deterministic: the same inputs give the same result on a laptop and in CI (NFR-14).
 - The reviewer is the `truminds:reviewer` subagent (Read, Grep, Glob only), called through the `review` skill with `context: fork` (SDD-05 §4.3, §4.4).
 - Execution is local, in the Claude Code desktop app, on company seats. There is no Claude API and no LLM in CI (C-01, C-02).
-- Verifier containers run on the laptop's Docker and on the CI runner's Docker.
+- The verifier (H3) runs build, lint and tests on the engineer's own machine by default (issue #66: `tsl/src/tsl/harness/local_verifier.py`); `prepare` reinstalls only when the lock file hash stored next to `node_modules` / `.venv` changed. Docker containers are an opt-in fallback (`TSL_VERIFIER=docker`) and still run on the CI runner. Secrets (gitleaks) and SAST (semgrep) scans are both required: each is used from PATH or fetched once (pinned) into `~/.truminds/tools`, the semgrep rules from `semgrep.dev/c/p/default` (or `TSL_SEMGREP_CONFIG`); if one still cannot be had (for example `TSL_NO_TOOL_DOWNLOAD` is set) the run pauses with E-H3-07, never skips. `tsl verify` fails a secure review that leaves out or changes an H3 scan (E-SEC-03). The model's code runs with the engineer's access; PR review is the control.
 
 ### 2.1 Files the harness reads and writes
 
@@ -212,7 +212,7 @@ for the same build, test and lint in Docker.
 5. Cross-check against `state.json`: `run_id`, `step`, `attempt` and `skill` (name@version) must equal the current step's values. Mismatch → E-H1-03.
 6. Validate the body schema's structured fields (SDD-01) → E-H1-04 on error, with the JSON pointer of each error.
 7. Check every citation string against the grammar in §8.1 → E-H1-05 per bad citation. This is a format check only; resolution happens in §8.
-8. **Runs are independent.** The artifact may not name a path into another run's folders, `artifacts/<ticket>/<other run>/…` or `runs/<other run>/…`, in a citation or in prose, not even an earlier run of the same ticket → E-H1-06 per path. A declared input of the step is allowed. A skill with a `run-state.v1` input (status-report) may also name `runs/<run>/state.json` of any run, and nothing else of another run. The pre-tool hook also refuses reading another run's files while a run is bound (SDD-05 §5.3), and `data.prior_answers` holds this run's answers only.
+8. **Runs are independent.** The artifact may not name a path into another run's folders, `artifacts/<ticket>/<other run>/…` or `runs/<other run>/…`, in a citation or in prose, not even an earlier run of the same ticket → E-H1-06 per path. A link to the portal's run page, `https://<host>/runs/<run_id>` with page segments, a query or a fragment but no file name, is a web page about the run, not one of its files, and does not count; a path written right after it still does. Any other link naming a run path (a GitHub or raw file link, a file server, `file://`) counts like a local path. A run path ends at whitespace, an anchor, quotes, brackets, `,` `;` `|` `*` `<` `>` `{` `}`. The pre-tool hook (SDD-05 §5.3) does not make this exception: while a run is bound it still refuses a command that names another run's path, even inside a portal link. A declared input of the step is allowed. A skill with a `run-state.v1` input (status-report) may also name `runs/<run>/state.json` of any run, and nothing else of another run. The pre-tool hook also refuses reading another run's files while a run is bound (SDD-05 §5.3), and `data.prior_answers` holds this run's answers only.
 
 **Pass rule:** no errors from steps 1–8.
 
@@ -318,7 +318,7 @@ for the same build, test and lint in Docker.
 **Algorithm:**
 
 1. The log must exist, parse, and its lines up to the previous attempt must hash to the recorded `tool_log_sha256` (append-only check) → else E-POL-05.
-2. Select lines for this `step` and `attempt`.
+2. Select lines for this `step` and `attempt`, from the attempt's `skill_started_at` on. The first `tsl verify --inputs` of the attempt sets it (the first `tsl step brief` for a forked attempt), and it is set **once**: a later `tsl verify --inputs`, which a skill runs again after editing, does not move it. Calls a session made at this step before the skill launched (setup) are left out; every call after it is checked. A relaunch of the skill in the same attempt (after a resume or an interruption) keeps the window, so lines logged before the relaunch, including refused calls, stay part of the attempt's record; the next attempt starts a new window.
 3. Any line with `decision: deny` → fail with that line's code (E-POL-01, E-POL-02 or E-POL-03). These already stopped the call; H7 makes them part of the record.
 4. Any allowed line whose `tool` is not in `allowed_tools ∪ {Bash(tsl *)}` → E-POL-04. A `tsl` command may carry a safe environment prefix (`PYTHONIOENCODING`, `PYTHONUTF8`, `NO_COLOR`, `FORCE_COLOR`, `LANG`, `LC_ALL`, `TERM`). A Bash line the pre-tool hook marked `read_only` (a pipeline of known read-only programs, no redirection, chaining or substitution) → E-POL-06 instead, which is not an abort code: the step retries with the feedback to use Read, Grep or Glob.
 
@@ -801,7 +801,7 @@ Evaluate top to bottom; the first matching row wins. This expands the Doc 3 §5.
 | --- | --- | --- | --- | --- |
 | 1 | Any gate code in {E-SEC-01, E-SEC-02, E-POL-01, E-POL-02, E-POL-03, E-POL-04, E-POL-05} | ABORT | 5 | Run → COMPLETED (reason `aborted`), lock released, `security.abort` event |
 | 2 | H3 failed and `attempts.fix ≥ 3` (R-02), or another gate failed and `attempts.check ≥ 2` (R-01) | ESCALATE | 4 | `approvals.md` gate entry, run → PAUSED_APPROVAL |
-| 3 | H6 failed | RETRY (upstream) | 2 | `next.rerun_step` = stale step (SDD-02) |
+| 3 | H6 failed | RETRY (upstream) | 2 | `next.rerun_step` = stale step (SDD-02). H6 alone with a stale step uses no budget and does not count in row 2. With no stale step to re-run (an upstream record missing, unsigned or not passed), `attempts.check += 1`; another gate failing with it is charged as usual (H3 `attempts.fix`, others `attempts.check`), so row 2 escalates once the budget is used |
 | 4 | H3 failed | RETRY (fix loop) | 2 | `attempts.fix += 1`; failures returned as input |
 | 5 | Any other gate failed | RETRY | 2 | `attempts.check += 1` |
 | 6 | S4 > 0 | NEEDS-INPUT | 4 | `open-questions.md` from blocker findings and blocking questions; run → PAUSED_INPUT |
@@ -1090,6 +1090,8 @@ Harness-case ids are kebab-case (`harness-case.v1`); they are a separate series 
 | Reviewer recall | planted defects matched by a kept finding / planted defects (blocker + major; minor separately) | Seat, `/truminds:eval review`, signed with `tsl eval run` |
 | Reviewer precision | kept findings that match a planted defect / kept findings | Seat |
 | High-band audit miss rate | audited High results judged "not High-worthy" / audited High results | Pilot, from audits (§16.3) |
+
+**Not on target without data.** Each of these counts as a miss: the command fails with E-HARN-01 and names them (the full list is in `data.misses`). A gate labelled `fail` that `tsl harness eval` cannot measure (H6 and H7 skip when a case is scored on its own, H3 is not run); a gate labelled `skip` that fails; a gate or citation case whose outcome or band differs from its label. A `pass` label is met by a gate that skips. Decide cases count through decide accuracy and reviewer cases through reviewer recall and precision.
 
 **Match rule** (finding to planted defect): same repo and path, cited span overlaps the planted line range, severity within one level. Deterministic, so the score is computed by code.
 
