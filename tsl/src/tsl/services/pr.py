@@ -20,7 +20,7 @@ from tsl.orchestrator.run import RunCtx
 from tsl.services import pr_body as pb
 from tsl.state import lock as lockmod
 from tsl.state.session import unbind_run
-from tsl.state.store import final_ok_attempt
+from tsl.state.store import close_all, final_ok_attempt
 
 BAND_ORDER = {"Low": 0, "Medium": 1, "High": 2}
 
@@ -292,7 +292,8 @@ def open_prs(
         for s in st["steps"]:
             if s["kind"] == "pr":
                 s["status"] = "DONE"
-        st["status"], st["end_reason"], st["cursor"] = "COMPLETED", reason, None
+        st["status"], st["end_reason"] = "COMPLETED", reason
+        close_all(st)
 
     ctx.state = ctx.store.update(apply)
     for p in prs:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import platform
 from pathlib import Path
@@ -149,6 +150,10 @@ def _prefetch_approval_keys(ctx: Ctx) -> None:
 
 
 def end(ctx: Ctx) -> tuple[str, int]:
+    if ctx.session_id:  # the parallel steps' agent map
+        agents = ctx.session_file().with_name(ctx.session_file().name[:-5] + ".agents.json")
+        with contextlib.suppress(OSError):
+            agents.unlink(missing_ok=True)
     try:
         rt = ctx.rt
         active = False

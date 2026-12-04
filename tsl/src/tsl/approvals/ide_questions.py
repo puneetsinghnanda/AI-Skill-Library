@@ -252,7 +252,7 @@ def ask_step(state: dict[str, Any]) -> tuple[str, int]:
     """The step attempt an ask belongs to: the run's open step, or "run" between steps (after
     `state start`, before the first `tsl next`). Both hooks use it, so the ask recorded when the
     dialog opens is the one its answers close."""
-    cur = state.get("cursor") or {}
+    cur = state.get("cursor") or {}  # the first open step when several run side by side
     return str(cur.get("step") or "run"), int(cur.get("attempt") or 1)
 
 

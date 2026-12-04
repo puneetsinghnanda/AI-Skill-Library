@@ -338,7 +338,7 @@ def archive(
     from tsl.identity import me as memod
     from tsl.identity.keys import load_signer
     from tsl.identity.signing import sign_object
-    from tsl.state.store import RunStore, all_runs, read_state_raw
+    from tsl.state.store import RunStore, all_runs, close_all, read_state_raw
     from tsl.telemetry.emit import emit
 
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,39}", reason):
@@ -367,7 +367,8 @@ def archive(
     for run_id, st in open_runs:
 
         def apply(s: dict[str, Any]) -> None:
-            s["status"], s["end_reason"], s["cursor"] = "COMPLETED", "archived", None
+            s["status"], s["end_reason"] = "COMPLETED", "archived"
+            close_all(s)
 
         RunStore(rt, comp, run_id).update(apply)
         lk = comp.path(lock_rel(st))

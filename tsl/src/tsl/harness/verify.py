@@ -32,7 +32,7 @@ from tsl.harness.verifier import (
 from tsl.identity.keys import public_key
 from tsl.orchestrator.run import RunCtx
 from tsl.state.session import compile_policy
-from tsl.state.store import find_step, latest
+from tsl.state.store import find_step, latest, open_step
 
 
 def to_rel(comp: Companion, artifact: str) -> str:
@@ -55,8 +55,7 @@ def to_rel(comp: Companion, artifact: str) -> str:
 
 def _attempt_for(ctx: RunCtx, step: str, ci: bool) -> dict[str, Any]:
     st = ctx.step(step)
-    cur = ctx.state.get("cursor")
-    if not ci and (not cur or cur["step"] != step):
+    if not ci and open_step(ctx.state, step) is None:
         raise TslError("E-RUN-09", step=step, run_id=ctx.run_id)
     a = latest(st)
     if a is None:
@@ -460,9 +459,15 @@ def verify_artifact(
             from tsl.orchestrator.extensions import phase
 
             phase(rt, comp, ctx.state, m.group("step"), int(attempt["n"]), "checks")
-        run, verifier = compute(
-            rt, ctx, rel, attempt, fast=fast, only=only, existing=existing, changes=changes
-        )
+    # The checks (build, tests, lint: minutes) run outside the run lock, so a step running side
+    # by side is not blocked meanwhile. The lock covers reading and writing state only.
+    run, verifier = compute(
+        rt, ctx, rel, attempt, fast=fast, only=only, existing=existing, changes=changes
+    )
+    with ctx.store.local_lock():
+        ctx.state = ctx.store.load()
+        if _attempt_for(ctx, m.group("step"), ci=False)["n"] != attempt["n"]:
+            raise TslError("E-RUN-09", step=m.group("step"), run_id=ctx.run_id)  # stale checks
         art_sha = artmod.load(comp.root, rel).sha256
         rec = record(
             ctx,
@@ -764,12 +769,12 @@ def verify_inputs(
         run_id = str(idx["run_id"])
     ctx = RunCtx(rt, comp, run_id)
     ctx.assert_lock_held()
-    cur = ctx.state.get("cursor")
+    cur = ctx.state.get("cursor")  # with several steps open, the path names the step
     if step is None:
         if not cur:
             raise TslError("E-RUN-09", step="(none)", run_id=run_id)
         step = str(cur["step"])
-    if not cur or cur["step"] != step:
+    if open_step(ctx.state, step) is None:
         raise TslError("E-RUN-09", step=step, run_id=run_id)
     attempt = latest(ctx.step(step))
     if attempt is None:
