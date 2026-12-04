@@ -176,3 +176,228 @@ def finding_line(step: str, f: dict[str, Any]) -> str:
     return f"- [{md(f.get('severity'), 20)}] {md(step, 20)}: {md(f.get('id'), 20)}" + (
         f" {text}" if text else ""
     )
+
+
+# --- Tests: what the unit-test step covered and what the verifier ran (PR quality, Dec 2026) ---
+# A reviewer sees in the PR itself which test covers which acceptance criterion, which ACs could
+# not be unit-tested and why, and whether build, tests, lint and scans passed, without opening the
+# companion repo. Built from the final unit-test attempt's artifact and its checks.json (which the
+# signed record pins); anything unreadable gives one "not available" line, never a failed PR.
+_AC = re.compile(r"\bS-(\d+)\s*/?\s*AC(\d+)\b|(?<![\w-])AC-(\d+)\b")
+_STEP_LABEL = {
+    "build": "build",
+    "test": "tests",
+    "lint": "lint",
+    "sast": "SAST",
+    "secrets": "secrets",
+}
+_STATUS_MARK = {"pass": "✔", "fail": "✖", "error": "✖", "skipped": "skipped", "pending": "not run"}
+MAX_AC_ROWS = 30
+MAX_TESTS_PER_AC = 3
+TEST_CHARS = 140
+
+
+_INLINE = re.compile(r"^`?([\w./@-]+\.[A-Za-z]{1,5})`?\s*(?:\([^)]*\))?\s*:\s+(\S.*)$")
+_PATHISH = re.compile(r"^`?([\w./@-]+\.[A-Za-z]{1,5})`?(?=[\s:(—-]|$)")
+
+
+def _bullets(body: str, title: str) -> list[tuple[str, str]]:
+    """(file, text) for each test line of a section. Three layouts the unit-test step has used:
+    a `path` line followed by bullets; a path bullet with nested bullets; one bullet per file
+    ("- path — what it tests"). A bullet's wrapped lines are joined."""
+    items: list[tuple[int, str]] = []  # (indent, text) per bullet; plain `path` lines as -1
+    on = False
+    for line in body.split("\n"):
+        if line.startswith("## "):
+            on = line[3:].strip().lower() == title.lower()
+            continue
+        if not on or not line.strip():
+            continue
+        m = re.match(r"^(\s*)- (.*)$", line)
+        if m:
+            items.append((len(m.group(1)), m.group(2).strip()))
+        elif line.startswith("`"):
+            items.append((-1, line.strip()))
+        elif items and line.startswith(" "):
+            ind, txt = items[-1]
+            items[-1] = (ind, txt + " " + line.strip())
+    out: list[tuple[str, str]] = []
+    cur_file = ""
+    for i, (ind, txt) in enumerate(items):
+        nxt = items[i + 1][0] if i + 1 < len(items) else None
+        pm = _PATHISH.match(txt)
+        if ind == -1:  # a `path` line heading the bullets below it
+            cur_file = pm.group(1) if pm else txt.strip("`: ")
+            continue
+        if ind == 0 and nxt is not None and nxt > 0:  # a path bullet with nested tests
+            cur_file = pm.group(1) if pm else txt
+            continue
+        if ind == 0 and pm and re.match(r"^`?[\w./@-]+`?\s+(?:—|-)\s+", txt):
+            out.append((pm.group(1), re.sub(r"^`?[\w./@-]+`?\s+(?:—|-)\s+", "", txt)))
+            continue
+        inline = _INLINE.match(txt) if ind == 0 else None
+        if inline:  # "- path (extended): what it tests"
+            out.append((inline.group(1), inline.group(2)))
+            continue
+        out.append((cur_file, txt))
+    return out
+
+
+def _ac_ids(text: str) -> list[str]:
+    """AC ids a line names, in order: `S-1 AC2` (stories) or `AC-3` (change plan)."""
+    ids: list[str] = []
+    for m in _AC.finditer(text):
+        aid = f"S-{int(m.group(1))} AC{int(m.group(2))}" if m.group(1) else f"AC-{int(m.group(3))}"
+        if aid not in ids:
+            ids.append(aid)
+    return ids
+
+
+def _ac_key(aid: str) -> tuple[int, int]:
+    nums = [int(n) for n in re.findall(r"\d+", aid)]
+    return (nums[0], nums[1]) if len(nums) > 1 else (0, nums[0])
+
+
+def _short(text: str) -> str:
+    """A test line without its ids ("HMS-31 REQ-1/REQ-2:", "Covers S-1 AC1.") for the AC table."""
+    t = re.sub(r"\bCovers?\b[^.]*\.?\s*$", "", text, flags=re.IGNORECASE)
+    t = re.sub(r"^(?:[A-Z]+-\d+\s+)?(?:REQ-\d+[/,\s]*)+(?:\w+\s*)?:\s*", "", t)
+    return t.strip() or text
+
+
+def _file_label(path: str) -> str:
+    p = path.replace("\\", "/")
+    if "/web/" in f"/{p}" or "__tests__" in p:
+        return "Web"
+    if "/api/" in f"/{p}":
+        return "API"
+    return p.rsplit("/", 1)[-1]
+
+
+def _verifier_line(checks: dict[str, Any]) -> str:
+    import hashlib
+
+    ver = checks.get("verifier")
+    h3: dict[str, Any] = next(
+        (g for g in checks.get("gates") or [] if isinstance(g, dict) and g.get("id") == "H3"), {}
+    )
+    if not isinstance(ver, dict) or not ver.get("steps"):
+        st = str(h3.get("status") or "not run")
+        return f"- **Verifier:** {_STATUS_MARK.get(st, md(st, 20))} (no step results recorded)"
+    profile = str(ver.get("profile") or "")
+    local = (
+        ver.get("image_digest")
+        == "sha256:" + hashlib.sha256(f"local:{profile}".encode()).hexdigest()
+    )
+    # The profile comes from tsl's own checks.json, not the model: shown as code, no escaping.
+    shown = re.sub(r"[^A-Za-z0-9@._-]", "", profile)[:40]
+    where = f"`{shown}`, {'on the engineer’s machine' if local else 'in Docker'}"
+    parts = []
+    for s in ver["steps"]:
+        name = str(s.get("name") or "")
+        if name not in _STEP_LABEL:
+            continue
+        mark = _STATUS_MARK.get(str(s.get("status")), md(s.get("status"), 20))
+        secs = s.get("duration_ms")
+        took = f" ({round(int(secs) / 1000)} s)" if name == "test" and isinstance(secs, int) else ""
+        parts.append(f"{_STEP_LABEL[name]} {mark}{took}")
+    failed = [s for s in ver["steps"] if s.get("status") in ("fail", "error")]
+    lead = "✖ **Verifier failed**" if failed else "**Verifier**"
+    return f"- {lead} ({where}): " + " · ".join(parts)
+
+
+def test_results(comp_root: Path, ut_rel: str | None) -> list[str]:
+    """The PR body's Tests section from the final unit-test attempt; [] when the run has none."""
+    if not ut_rel:
+        return []
+    try:
+        return _test_results(comp_root, ut_rel)
+    except Exception as exc:  # the PR must open even when these files are unreadable
+        return [f"- Test results not available ({type(exc).__name__}); see {ut_rel}"]
+
+
+def _test_results(comp_root: Path, ut_rel: str) -> list[str]:
+    import json
+
+    from tsl.core.paths import sibling
+
+    art = comp_root / ut_rel
+    if not art.is_file():
+        return [f"- Test results not available: {ut_rel} is missing"]
+    body = split(art.read_text(encoding="utf-8")).body
+    lines: list[str] = []
+    cp = comp_root / sibling(ut_rel, ".checks.json")
+    checks = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else {}
+    lines.append(_verifier_line(checks) if checks else "- **Verifier:** no result recorded")
+    files = [
+        str(f)
+        for pc in checks.get("product_changes") or []
+        if isinstance(pc, dict)
+        for f in pc.get("files") or []
+    ]
+    if files:
+        shown = ", ".join(f"`{f.replace('`', '')[:120]}`" for f in files[:MAX_BULLETS])
+        more = f" and {len(files) - MAX_BULLETS} more" if len(files) > MAX_BULLETS else ""
+        lines.append(f"- **Test files in this change:** {shown}{more}")
+
+    tests = _bullets(body, "Tests")
+    unknown = _bullets(body, "Unknown")
+    covered: dict[str, list[str]] = {}
+    for fpath, text in tests:
+        for aid in _ac_ids(text):
+            covered.setdefault(aid, []).append(f"{_file_label(fpath)}: {_short(text)}")
+    untested: dict[str, str] = {}
+    for _f, text in unknown:
+        for aid in _ac_ids(text):
+            if aid not in covered:
+                untested.setdefault(
+                    aid, re.sub(r"^\s*(?:S-\d+\s*/?\s*AC\d+|AC-\d+)[\s:,—-]*", "", text)
+                )
+    if covered or untested:
+        n_cov, n_un = len(covered), len(untested)
+        lines.append(
+            f"- **Acceptance criteria:** {n_cov} covered by a test"
+            + (f", ⚠ {n_un} not unit-tested (reason below)" if n_un else "")
+        )
+        lines += ["", "| AC | Covered by |", "|---|---|"]
+        rows = sorted(set(covered) | set(untested), key=_ac_key)
+        for aid in rows[:MAX_AC_ROWS]:
+            if aid in covered:
+                ts = covered[aid]
+                cell = " · ".join(md(t, TEST_CHARS) for t in ts[:MAX_TESTS_PER_AC])
+                if len(ts) > MAX_TESTS_PER_AC:
+                    cell += f" · and {len(ts) - MAX_TESTS_PER_AC} more"
+            else:
+                cell = "⚠ not unit-tested: " + md(untested[aid], TEST_CHARS)
+            lines.append(f"| {aid} | {cell} |")
+        if len(rows) > MAX_AC_ROWS:
+            lines.append(f"| … | and {len(rows) - MAX_AC_ROWS} more ACs in {ut_rel} |")
+    elif tests:
+        # Older unit-test artifacts name requirements only (REQ-n): show those instead.
+        reqs: dict[str, list[str]] = {}
+        for fpath, text in tests:
+            for rid in dict.fromkeys(f"REQ-{int(n)}" for n in re.findall(r"\bREQ-(\d+)", text)):
+                reqs.setdefault(rid, []).append(f"{_file_label(fpath)}: {_short(text)}")
+        if reqs:
+            lines.append(
+                f"- **Requirements:** {len(reqs)} named by a test (no AC ids on the test lines)"
+            )
+            lines += ["", "| Requirement | Covered by |", "|---|---|"]
+            order = sorted(reqs, key=lambda r: int(r.split("-")[1]))
+            for rid in order[:MAX_AC_ROWS]:
+                ts = reqs[rid]
+                cell = " · ".join(md(t, TEST_CHARS) for t in ts[:MAX_TESTS_PER_AC])
+                if len(ts) > MAX_TESTS_PER_AC:
+                    cell += f" · and {len(ts) - MAX_TESTS_PER_AC} more"
+                lines.append(f"| {rid} | {cell} |")
+            if len(order) > MAX_AC_ROWS:
+                lines.append(f"| … | and {len(order) - MAX_AC_ROWS} more in {ut_rel} |")
+        else:
+            lines.append("- **Acceptance criteria:** no AC or REQ ids named on the test lines")
+    if tests:
+        lines += ["", f"<details><summary>All {len(tests)} test lines</summary>", ""]
+        lines += [f"- {_file_label(f)}: {md(t, 300)}" for f, t in tests[:60]]
+        if len(tests) > 60:
+            lines.append(f"- … and {len(tests) - 60} more in {ut_rel}")
+        lines += ["", "</details>"]
+    return lines

@@ -154,6 +154,11 @@ def body(
         if r.get("injection")
     ]
     lines += kept or ["- none"]
+    # UX 04 §4.1: which test covers which AC and what the verifier ran, before the checklist.
+    ut_rel = next((r["artifact"] for r in rows if str(r["skill"]).startswith("unit-test@")), None)
+    tested = pb.test_results(ctx.comp.root, ut_rel)
+    if tested:
+        lines += ["", "### Tests", *tested]
     lines += [
         "",
         "### Reviewer checklist",
