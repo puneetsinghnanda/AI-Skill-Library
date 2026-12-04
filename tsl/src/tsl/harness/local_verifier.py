@@ -576,6 +576,10 @@ class LocalVerifier:
                 code = self._finish_coverage(kind, w, out_dir, cmd, int(spec["timeout_s"]))
             if name == "lint":
                 self._finish_lint(out_dir, [w, worktree])
+            if name == "sast" and report and (out_dir / report).is_file():
+                # Semgrep reports the absolute paths it scanned: made repo-relative like lint's,
+                # so H3 (verify._sast_in_change) and reviewers' cites read the paths Docker gives.
+                relativise_sarif(out_dir / report, [worktree])
             ms = int((time.monotonic() - t0) * 1000)
             log = _write_log(out_dir, name, so, se, attempt=_attempt_of(out_dir))
             rep = out_dir / report if report else None
