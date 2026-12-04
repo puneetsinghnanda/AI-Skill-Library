@@ -1,0 +1,36 @@
+{
+  "schema": "context-facts.v1",
+  "section": "api-inventory",
+  "extractor": {
+    "name": "js-api",
+    "version": "1.0.0"
+  },
+  "sources": {
+    "sample-fleet": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+  },
+  "empty_reason": null,
+  "facts": [
+    {
+      "id": "http:GET:/api/vehicles",
+      "kind": "http",
+      "method": "GET",
+      "path": "/api/vehicles",
+      "source": {
+        "repo": "sample-fleet",
+        "path": "api/src/routes/vehicles.js",
+        "line": 9
+      }
+    },
+    {
+      "id": "http:GET:/api/vehicles/export",
+      "kind": "http",
+      "method": "GET",
+      "path": "/api/vehicles/export",
+      "source": {
+        "repo": "sample-fleet",
+        "path": "api/src/routes/vehicles.js",
+        "line": 18
+      }
+    }
+  ]
+}

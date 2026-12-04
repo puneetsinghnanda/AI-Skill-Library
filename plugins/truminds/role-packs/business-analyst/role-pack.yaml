@@ -7,15 +7,18 @@ status: draft
 title: Business Analyst
 owner: skill-owner-3b7e
 persona: P-01
-summary: Turns tickets into numbered requirements and small stories with acceptance criteria.
+summary: Turns tickets into numbered requirements and small stories with acceptance criteria, or a one-step change plan for small changes.
 skills:
 - requirement-review@^1.0
 - story-split@^1.0
+- change-plan@^1.0
 rubrics:
 - skill: requirement-review
   path: skills/requirement-review/rubric.md
 - skill: story-split
   path: skills/story-split/rubric.md
+- skill: change-plan
+  path: skills/change-plan/rubric.md
 default_workflows:
 - brownfield-change@^1.3
 - greenfield-feature@^1.0

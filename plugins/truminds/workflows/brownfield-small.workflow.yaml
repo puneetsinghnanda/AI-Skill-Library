@@ -1,11 +1,13 @@
 # Short variant of brownfield-change for small changes: drops impact-analysis, threat-model and test-plan.
-# design reads the module map and architecture itself; secure-code-review still reviews the code; unit-test covers a small change.
-# status is draft because requirement-review is draft (SDD-01 §7: a workflow that references a draft skill must be draft).
+# One planning step (change-plan) replaces requirement-review, story-split and design: requirements,
+# acceptance criteria and design in one artifact, with one round of questions to the engineer.
+# secure-code-review still reviews the code; unit-test covers a small change.
+# status is draft because change-plan and requirement-review are draft (SDD-01 §7: a workflow that references a draft skill must be draft).
 schema: workflow.v1
 id: brownfield-small
-version: 1.0.0
+version: 1.1.0
 title: Brownfield change (small)
-description: Take a small ticket on an existing system (one story; no schema, auth, new-service or shared-contract change) from requirement to a reviewed pull request.
+description: Take a small ticket on an existing system (one deliverable; no schema, auth, new-service or shared-contract change) from requirement to a reviewed pull request.
 owner: wf-owner-2b                       # pseudonym; TBD by Puneet
 kind: delivery
 status: draft
@@ -17,25 +19,17 @@ defaults:
   retry: {checks: 2, review: 2, verifier: 3, write: 4}
   max_rework: 2
 steps:
-  - id: req
-    skill: requirement-review@^1.0
+  - id: plan
+    skill: change-plan@^1.0
     inputs: {ticket: run.ticket, intent_baseline: context.intent-baseline}
-  - id: split
-    skill: story-split@^1.0
-    after: [req]
-    inputs: {intent: req.intent}
-  - id: design
-    skill: design@^1.4
-    after: [split]
-    inputs: {stories: split.stories, intent: req.intent}
   - id: impl
-    skill: implement@^1.0
-    after: [design]
-    inputs: {design: design.design, stories: split.stories}
+    skill: implement@^1.5
+    after: [plan]
+    inputs: {plan: plan.plan}
   - id: ut
-    skill: unit-test@^1.0
+    skill: unit-test@^1.5
     after: [impl]
-    inputs: {change: impl.change, stories: split.stories}
+    inputs: {change: impl.change, plan: plan.plan}
   - id: secrev
     skill: secure-code-review@^1.0
     after: [impl]

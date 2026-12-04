@@ -7,11 +7,11 @@ status: draft
 title: Developer
 owner: skill-owner-6f3b
 persona: P-03
-summary: Implements approved designs and defect fixes with unit tests, inside the change limits.
+summary: Implements approved designs, change plans and defect fixes with unit tests, inside the change limits.
 skills:
 - defect-triage@^1.0
-- implement@^1.0
-- unit-test@^1.0
+- implement@^1.6
+- unit-test@^1.6
 rubrics:
 - skill: defect-triage
   path: skills/defect-triage/rubric.md
@@ -21,6 +21,6 @@ rubrics:
   path: skills/unit-test/rubric.md
 default_workflows:
 - brownfield-change@^1.3
-- brownfield-small@^1.0
+- brownfield-small@^1.1
 - defect-fix@^1.0
 deprecated_by: null

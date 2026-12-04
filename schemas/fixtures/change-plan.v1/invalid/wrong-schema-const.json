@@ -1,0 +1,48 @@
+{
+  "schema": "design.v1",
+  "step": "plan",
+  "skill": "change-plan@1.0.0",
+  "run_id": "run_01JA0B3C4D5E6F7G8H9JKMNPQR",
+  "attempt": 1,
+  "inputs": [],
+  "pack_sha": {},
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Show last shipped date",
+      "type": "functional",
+      "status": "known",
+      "statement": "The order list shows the date the order last shipped.",
+      "cites": [
+        "artifacts/T-1/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ticket.md#L6",
+        "runs/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ide-answers.md#a-01"
+      ]
+    }
+  ],
+  "unknowns": [],
+  "questions": [],
+  "glossary": [],
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "reqs": [
+        "REQ-1"
+      ],
+      "text": "Given an order shipped on 2026-10-31, when the list loads, then the row shows 2026-10-31.",
+      "cites": [
+        "runs/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ide-answers.md#a-01"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "CO-1",
+      "name": "x",
+      "module": "m",
+      "change": "new",
+      "serves": [
+        "REQ-1"
+      ]
+    }
+  ]
+}

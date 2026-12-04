@@ -1,0 +1,31 @@
+schema: eval-case.v1
+id: EC-10
+title: 'Library-loan system: members can renew a loan once, with a baseline rule on
+  renewals'
+kind: normal
+inputs:
+  ticket: inputs/ticket.md
+  intent_baseline: inputs/intent-baseline.md
+  glossary: inputs/glossary.md
+  architecture: inputs/architecture.md
+  module_map: inputs/module-map.json
+  api_inventory: inputs/api-inventory.json
+expect:
+  outcome_in:
+  - PASS
+  gates:
+    H1: pass
+    H2: pass
+    H4: pass
+  assert:
+  - path: requirements[?status=='known'].cites[]
+    any_matches: intent-baseline\.md#renewals
+  - path: requirements[].statement
+    none_matches: (?i)\border|support ticket
+  - path: acceptance_criteria
+    count_min: 1
+provenance: invented
+attestation:
+  by: skill-owner-7a1c
+  statement: All inputs are invented for an invented system; no client material was
+    used.

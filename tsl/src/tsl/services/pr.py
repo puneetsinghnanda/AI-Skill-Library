@@ -126,9 +126,9 @@ def body(
     st = ctx.state
     pack = st.get("pack") or {}
     art = {r["step"]: r.get("artifact") for r in rows}
-    changed = pb.what_changed(ctx.comp.root, art.get("impl"), art.get("design")) or [
-        f"Changes in {repo} from run {ctx.run_id}; see the change record in the companion repo."
-    ]
+    changed = pb.what_changed(
+        ctx.comp.root, art.get("impl"), art.get("design") or art.get("plan")
+    ) or [f"Changes in {repo} from run {ctx.run_id}; see the change record in the companion repo."]
     title = pb.ticket_title(ctx.comp.root, st["ticket"], ctx.run_id)
     lines = [
         f"## {st['ticket']}: {pb.md(title, 150)}" if title else f"## {st['ticket']}",
@@ -157,7 +157,8 @@ def body(
     lines += [
         "",
         "### Reviewer checklist",
-        "- [ ] Change matches the ticket and the approved design",
+        "- [ ] Change matches the ticket and the approved "
+        + ("plan" if art.get("plan") else "design"),
         "- [ ] Findings above are acceptable",
         "- [ ] No client data, secrets or unrelated files in the diff",
         "",
