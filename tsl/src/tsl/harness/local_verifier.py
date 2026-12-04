@@ -24,6 +24,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -118,10 +119,10 @@ def sync_workspace(src: Path, w: Path) -> None:
         dest = w / rel
         dest.mkdir(parents=True, exist_ok=True)
         for f in files:
-            s, d = Path(root) / f, dest / f
-            if _same_file(s, d):
+            sp, dp = Path(root) / f, dest / f
+            if _same_file(sp, dp):
                 continue  # export_source keeps mtimes, so an unchanged file is not copied again
-            shutil.copy2(s, d)
+            shutil.copy2(sp, dp)
         want = set(dirs) | set(files)
         top = rel == Path()
         for child in list(dest.iterdir()):
@@ -438,7 +439,7 @@ def _tail(f: Any) -> bytes:
 
 
 def _kill_tree(p: subprocess.Popen[bytes]) -> None:
-    if os.name == "nt":
+    if sys.platform == "win32":  # sys.platform (not os.name) so mypy checks each branch per OS
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
                 ["taskkill", "/T", "/F", "/PID", str(p.pid)],
