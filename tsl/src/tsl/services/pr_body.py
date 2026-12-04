@@ -184,12 +184,15 @@ def finding_line(step: str, f: dict[str, Any]) -> str:
 # companion repo. Built from the final unit-test attempt's artifact and its checks.json (which the
 # signed record pins); anything unreadable gives one "not available" line, never a failed PR.
 _AC = re.compile(r"\bS-(\d+)\s*/?\s*AC(\d+)\b|(?<![\w-])AC-(\d+)\b")
+# Bare ACs after one with its story: "S-1 AC1, AC2", "S-1 AC1/AC3", "S-1 AC1 and AC4".
+_AC_MORE = re.compile(r"\s*(?:[,/&]|\band\b)\s*(?:and\s+)?AC(\d+)\b")
 _STEP_LABEL = {
     "build": "build",
     "test": "tests",
     "lint": "lint",
     "sast": "SAST",
     "secrets": "secrets",
+    "coverage": "coverage",
 }
 _STATUS_MARK = {"pass": "✔", "fail": "✖", "skip": "skipped", "pending": "not run"}  # checks.v1
 MAX_AC_ROWS = 30
@@ -201,55 +204,94 @@ _INLINE = re.compile(r"^`?([\w./@-]+\.[A-Za-z]{1,5})`?\s*(?:\([^)]*\))?\s*:\s+(\
 _PATHISH = re.compile(r"^`?([\w./@-]+\.[A-Za-z]{1,5})`?(?=[\s:(—-]|$)")
 
 
+def _is_test_file(path: str) -> bool:
+    """A path a unit-test line names as its file: has a folder, or a test-file name."""
+    base = path.rsplit("/", 1)[-1]
+    return "/" in path or bool(re.search(r"[._](?:test|spec)\.|^test_", base))
+
+
 def _bullets(body: str, title: str) -> list[tuple[str, str]]:
-    """(file, text) for each test line of a section. Three layouts the unit-test step has used:
-    a `path` line followed by bullets; a path bullet with nested bullets; one bullet per file
-    ("- path — what it tests"). A bullet's wrapped lines are joined."""
+    """(file, text) for each test line of a section. Layouts the unit-test step has used: a
+    `path` line followed by bullets; a path bullet with nested test bullets; one bullet per file
+    ("- path — what it tests", "- path (new): what it tests"). A test bullet's wrapped lines,
+    indented or not, and its own sub-bullets are part of it."""
     items: list[tuple[int, str]] = []  # (indent, text) per bullet; plain `path` lines as -1
-    on = False
+    on = joinable = False
     for line in body.split("\n"):
-        if line.startswith("## "):
-            on = line[3:].strip().lower() == title.lower()
+        if line.startswith("#"):
+            if line.startswith("## "):
+                on = line[3:].strip().lower() == title.lower()
+            joinable = False
             continue
-        if not on or not line.strip():
+        if not on:
+            continue
+        if not line.strip():
+            joinable = False
             continue
         m = re.match(r"^(\s*)- (.*)$", line)
         if m:
             items.append((len(m.group(1)), m.group(2).strip()))
+            joinable = True
         elif line.startswith("`"):
             items.append((-1, line.strip()))
-        elif items and line.startswith(" "):
+            joinable = False
+        elif joinable and items:  # a wrapped line of the bullet above, indented or not
             ind, txt = items[-1]
             items[-1] = (ind, txt + " " + line.strip())
+        else:
+            joinable = False  # a plain heading line such as "Tests in the API suite:"
     out: list[tuple[str, str]] = []
-    cur_file = ""
-    for i, (ind, txt) in enumerate(items):
-        nxt = items[i + 1][0] if i + 1 < len(items) else None
+    cur_file, path_line = "", False
+    i = 0
+    while i < len(items):
+        ind, txt = items[i]
         pm = _PATHISH.match(txt)
+        kids: list[str] = []
+        j = i + 1
+        while j < len(items) and items[j][0] > max(ind, 0):
+            kids.append(items[j][1])
+            j += 1
         if ind == -1:  # a `path` line heading the bullets below it
-            cur_file = pm.group(1) if pm else txt.strip("`: ")
+            cur_file, path_line = (pm.group(1) if pm else txt.strip("`: ")), True
+            i += 1
             continue
-        if ind == 0 and nxt is not None and nxt > 0:  # a path bullet with nested tests
-            cur_file = pm.group(1) if pm else txt
+        if ind == 0 and kids and pm and _is_test_file(pm.group(1)):
+            cur_file = pm.group(1)  # a path bullet: its sub-bullets are its tests
+            out += [(cur_file, k) for k in kids]
+            i = j
             continue
-        if ind == 0 and pm and re.match(r"^`?[\w./@-]+`?\s+(?:—|-)\s+", txt):
-            out.append((pm.group(1), re.sub(r"^`?[\w./@-]+`?\s+(?:—|-)\s+", "", txt)))
-            continue
-        inline = _INLINE.match(txt) if ind == 0 else None
-        if inline:  # "- path (extended): what it tests"
-            out.append((inline.group(1), inline.group(2)))
-            continue
-        out.append((cur_file, txt))
+        if ind == 0 and not path_line and pm and _is_test_file(pm.group(1)):
+            dash = re.match(r"^`?[\w./@-]+`?\s+(?:—|-)\s+(.*)$", txt)
+            inline = _INLINE.match(txt)
+            rest = dash.group(1) if dash else (inline.group(2) if inline else None)
+            if rest is not None:  # "- path — text" or "- path (new): text"
+                out.append((pm.group(1), rest))
+                i += 1
+                continue
+        # A test bullet; sub-bullets under a test (not under a path) belong to it.
+        out.append((cur_file, " ".join([txt, *kids]) if ind == 0 and kids else txt))
+        i = j if ind == 0 and kids else i + 1
     return out
 
 
 def _ac_ids(text: str) -> list[str]:
     """AC ids a line names, in order: `S-1 AC2` (stories) or `AC-3` (change plan)."""
     ids: list[str] = []
-    for m in _AC.finditer(text):
-        aid = f"S-{int(m.group(1))} AC{int(m.group(2))}" if m.group(1) else f"AC-{int(m.group(3))}"
+
+    def add(aid: str) -> None:
         if aid not in ids:
             ids.append(aid)
+
+    for m in _AC.finditer(text):
+        if not m.group(1):
+            add(f"AC-{int(m.group(3))}")
+            continue
+        story = int(m.group(1))
+        add(f"S-{story} AC{int(m.group(2))}")
+        pos = m.end()
+        while more := _AC_MORE.match(text, pos):
+            add(f"S-{story} AC{int(more.group(1))}")
+            pos = more.end()
     return ids
 
 
@@ -308,26 +350,32 @@ def _verifier_line(checks: dict[str, Any]) -> str:
         secs = s.get("duration_ms")
         took = f" ({round(int(secs) / 1000)} s)" if name == "test" and isinstance(secs, int) else ""
         parts.append(f"{_STEP_LABEL[name]} {mark}{took}")
-    failed = [s for s in ver["steps"] if s.get("status") == "fail"]
+    failed = [s for s in ver["steps"] if s.get("name") in _STEP_LABEL and s.get("status") == "fail"]
     lead = "✖ **Verifier failed**" if failed else "**Verifier**"
     return f"- {lead} ({where}): " + " · ".join(parts)
 
 
 def test_results(
-    comp_root: Path, ut_rel: str | None, checks_sha256: str | None = None
+    comp_root: Path,
+    ut_rel: str | None,
+    checks_sha256: str | None = None,
+    repo: str | None = None,
 ) -> list[str]:
     """The PR body's Tests section from the final unit-test attempt; [] when the run has none.
     `checks_sha256` is the signed record's: verifier results are shown only from a checks.json
-    that still matches it."""
+    that still matches it. `repo` is the PR's product repo: files are that repo's, and the
+    verifier line is shown only when the result is that repo's."""
     if not ut_rel:
         return []
     try:
-        return _test_results(comp_root, ut_rel, checks_sha256)
+        return _test_results(comp_root, ut_rel, checks_sha256, repo)
     except Exception as exc:  # the PR must open even when these files are unreadable
         return [f"- Test results not available ({type(exc).__name__}); see {ut_rel}"]
 
 
-def _test_results(comp_root: Path, ut_rel: str, checks_sha256: str | None) -> list[str]:
+def _test_results(
+    comp_root: Path, ut_rel: str, checks_sha256: str | None, repo: str | None
+) -> list[str]:
     import json
 
     from tsl.core.hashing import sha256_file
@@ -339,27 +387,48 @@ def _test_results(comp_root: Path, ut_rel: str, checks_sha256: str | None) -> li
     body = split(art.read_text(encoding="utf-8")).body
     lines: list[str] = []
     cp = comp_root / sibling(ut_rel, ".checks.json")
+    checks_rel = sibling(ut_rel, ".checks.json")
     checks = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else {}
-    if checks and checks_sha256 and sha256_file(cp) != checks_sha256:
+    if checks_sha256 and (not cp.is_file() or sha256_file(cp) != checks_sha256):
         lines.append(
             "- ✖ **Verifier results do not match the signed record** "
-            f"({sibling(ut_rel, '.checks.json')} changed after the step was decided)"
+            f"({checks_rel} changed or was removed after the step was decided)"
         )
         checks = {}
-    elif checks:
-        lines.append(_verifier_line(checks))
-    else:
+    changes = [pc for pc in checks.get("product_changes") or [] if isinstance(pc, dict)]
+    repos = {str(pc.get("repo")) for pc in changes if pc.get("repo")}
+    if checks:
+        if repo and repos and repo not in repos:
+            lines.append("- **Verifier:** the unit-test step changed nothing in this repo")
+        elif repo and len(repos) > 1:
+            # checks.json keeps one verifier result, the last repo's: not shown as this repo's.
+            h3: dict[str, Any] = next(
+                (
+                    g
+                    for g in checks.get("gates") or []
+                    if isinstance(g, dict) and g.get("id") == "H3"
+                ),
+                {},
+            )
+            mark = _STATUS_MARK.get(str(h3.get("status")), "not run")
+            lines.append(
+                f"- **Verifier:** {mark} over the run's {len(repos)} repos (H3); results per repo "
+                f"are not kept, see {checks_rel}"
+            )
+        else:
+            lines.append(_verifier_line(checks))
+    elif not checks_sha256:
         lines.append("- **Verifier:** no result recorded")
     files = [
         str(f)
-        for pc in checks.get("product_changes") or []
-        if isinstance(pc, dict)
+        for pc in changes
+        if not repo or not pc.get("repo") or pc.get("repo") == repo
         for f in pc.get("files") or []
     ]
     if files:
         shown = ", ".join(f"`{f.replace('`', '')[:120]}`" for f in files[:MAX_BULLETS])
         more = f" and {len(files) - MAX_BULLETS} more" if len(files) > MAX_BULLETS else ""
-        lines.append(f"- **Test files in this change:** {shown}{more}")
+        lines.append(f"- **Files changed by the unit-test step:** {shown}{more}")
 
     tests = _bullets(body, "Tests")
     unknown = _bullets(body, "Unknown")
@@ -376,8 +445,9 @@ def _test_results(comp_root: Path, ut_rel: str, checks_sha256: str | None) -> li
                 )
     if covered or untested:
         n_cov, n_un = len(covered), len(untested)
+        whole = " (whole run, all repos)" if len(repos) > 1 else ""
         lines.append(
-            f"- **Acceptance criteria:** {n_cov} covered by a test"
+            f"- **Acceptance criteria{whole}:** {n_cov} covered by a test"
             + (f", ⚠ {n_un} not unit-tested (reason below)" if n_un else "")
         )
         lines += ["", "| AC | Covered by |", "|---|---|"]
@@ -417,7 +487,7 @@ def _test_results(comp_root: Path, ut_rel: str, checks_sha256: str | None) -> li
             lines.append("- **Acceptance criteria:** no AC or REQ ids named on the test lines")
     if tests:
         lines += ["", f"<details><summary>All {len(tests)} test lines</summary>", ""]
-        lines += [f"- {_file_label(f)}: {md(t, 300)}" for f, t in tests[:60]]
+        lines += [f"- {md(_file_label(f), 60)}: {md(t, 300)}" for f, t in tests[:60]]
         if len(tests) > 60:
             lines.append(f"- … and {len(tests) - 60} more in {ut_rel}")
         lines += ["", "</details>"]

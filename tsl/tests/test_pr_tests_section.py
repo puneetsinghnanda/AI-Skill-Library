@@ -113,7 +113,7 @@ def test_each_ac_lists_the_tests_that_cover_it(tmp_path: Path) -> None:
         "- **Verifier** (`node-22@1`, in Docker): "
         "build ✔ · tests ✔ (28 s) · lint ✔ · SAST ✔ · secrets ✔"
     )
-    assert "- **Test files in this change:** `api/test/fee.test.ts`" in out
+    assert "- **Files changed by the unit-test step:** `api/test/fee.test.ts`" in out
     assert (
         "- **Acceptance criteria:** 3 covered by a test, ⚠ 1 not unit-tested (reason below)" in out
     )
@@ -219,7 +219,7 @@ def test_verifier_results_must_match_the_signed_record(tmp_path: Path) -> None:
     out = pr_body.test_results(tmp_path, rel, "0" * 64)
     assert out[0].startswith("- ✖ **Verifier results do not match the signed record**")
     assert not any("✔" in x for x in out)
-    assert not any(x.startswith("- **Test files") for x in out)
+    assert not any(x.startswith("- **Files changed") for x in out)
     assert "| S-1 AC3 |" in "\n".join(out)
 
 
@@ -242,3 +242,107 @@ Tests in the API suite:
     rel = _write(tmp_path, ut, _checks(PASSING))
     t = _table(pr_body.test_results(tmp_path, rel))
     assert t["S-1 AC4"] == "Test: fee shows ₹500.00. |"
+
+
+# --- review of #93 (Gaurav) ---------------------------------------------------------------------
+
+
+def _multi(files: dict[str, list[str]]) -> str:
+    d = json.loads(_checks(PASSING))
+    d["product_changes"] = [{"repo": r, "files": fs} for r, fs in files.items()]
+    return json.dumps(d)
+
+
+def test_each_repo_gets_its_own_files_and_no_other_repos_verifier(tmp_path: Path) -> None:
+    rel = _write(
+        tmp_path, UT_STORIES, _multi({"api": ["api/test/a.test.ts"], "web": ["w.test.ts"]})
+    )
+    out = pr_body.test_results(tmp_path, rel, None, "api")
+    assert out[0].startswith("- **Verifier:** ✔ over the run's 2 repos (H3)")
+    assert not any("✔ ·" in x for x in out)  # no per-step line from another repo's result
+    assert "- **Files changed by the unit-test step:** `api/test/a.test.ts`" in out
+    assert any(x.startswith("- **Acceptance criteria (whole run, all repos):**") for x in out)
+    one = _write(tmp_path, UT_STORIES, _multi({"api": ["api/test/a.test.ts"]}))
+    assert pr_body.test_results(tmp_path, one, None, "web")[0] == (
+        "- **Verifier:** the unit-test step changed nothing in this repo"
+    )
+    assert pr_body.test_results(tmp_path, one, None, "api")[0].startswith("- **Verifier** (")
+
+
+def test_a_file_name_cannot_mention_anyone(tmp_path: Path) -> None:
+    ut = "---\nschema: ut.v1\n---\n## Tests\n`@octocat.ts` (new):\n- does x. Covers S-1 AC1.\n"
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    text = "\n".join(pr_body.test_results(tmp_path, rel))
+    assert "@octocat" not in text and "@​octocat" in text
+
+
+def test_a_failed_unlabelled_step_is_shown(tmp_path: Path) -> None:
+    steps = [*PASSING, {"name": "coverage", "status": "fail"}]
+    rel = _write(tmp_path, UT_STORIES, _checks(steps))
+    first = pr_body.test_results(tmp_path, rel)[0]
+    assert first.startswith("- ✖ **Verifier failed**") and "coverage ✖" in first
+    other = [*PASSING, {"name": "prepare", "status": "fail"}]  # never shown: not a failure here
+    rel = _write(tmp_path, UT_STORIES, _checks(other))
+    assert pr_body.test_results(tmp_path, rel)[0].startswith("- **Verifier** (")
+
+
+def test_sub_bullets_of_a_test_stay_with_it(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+`api/test/fee.test.ts`:
+- returns each fee. Covers S-1 AC1.
+  - two doctors with different values
+- unknown id is 404. Covers S-1 AC2.
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    t = _table(pr_body.test_results(tmp_path, rel))
+    assert list(t) == ["S-1 AC1", "S-1 AC2"]
+    assert t["S-1 AC1"].startswith("API: returns each fee.")
+    assert t["S-1 AC2"].startswith("API: unknown id is 404")
+
+
+def test_shorthand_ac_lists(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+`api/test/a.test.ts`:
+- a. Covers S-1 AC1, AC2.
+- b. Covers S-2 AC1/AC3 and AC4, S-3 AC1.
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    t = _table(pr_body.test_results(tmp_path, rel))
+    assert list(t) == ["S-1 AC1", "S-1 AC2", "S-2 AC1", "S-2 AC3", "S-2 AC4", "S-3 AC1"]
+
+
+def test_an_unindented_wrapped_line_is_kept(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+`api/test/a.test.ts`:
+- returns each doctor's own fee. Two doctors with
+different values. Covers S-1 AC1.
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    assert "S-1 AC1" in _table(pr_body.test_results(tmp_path, rel))
+
+
+def test_a_removed_checks_file_is_flagged(tmp_path: Path) -> None:
+    rel = _write(tmp_path, UT_STORIES, None)
+    out = pr_body.test_results(tmp_path, rel, "0" * 64)
+    assert out[0].startswith("- ✖ **Verifier results do not match the signed record**")
+
+
+def test_a_bullet_under_a_path_is_not_a_file(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+`api/test/a.test.ts`:
+- fee.total: sums line items. Covers S-1 AC1.
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    assert _table(pr_body.test_results(tmp_path, rel))["S-1 AC1"].startswith("API: fee.total: sums")
