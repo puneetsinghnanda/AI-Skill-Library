@@ -3,6 +3,7 @@ update the run (SDD-03 §11-§12, SDD-02 §8-§9, SDD-04 §6.10)."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from tsl.approvals import approvals_md, questions_md
@@ -172,7 +173,9 @@ def decide(
             generated=generated,
         )
         d = evaluate(inp)
-        record = _record(rt, ctx, rel, attempt, checks, review, d, thresholds, signer, sk.ref)
+        record = _record(
+            rt, ctx, rel, attempt, checks, review, d, thresholds, signer, sk.ref, resolver.shas
+        )
         write_json(comp.path(vrel), record)
         vsha = sha256_file(comp.path(vrel))
         data = _apply(rt, ctx, rel, step, attempt, d, vrel, vsha, record, warnings)
@@ -190,6 +193,22 @@ def decide(
     return data, d, warnings
 
 
+GIT_SHA = re.compile(r"^[0-9a-f]{40}$")
+REPO_NAME = re.compile(r"^[a-z0-9-]{1,40}$")
+
+
+def recordable_shas(shas: dict[str, str] | None) -> dict[str, str]:
+    """The resolver's per-repo commits that verification.v1 `cite_shas` can hold. The resolver
+    also takes the artifact's own `pack_sha`, which the model writes and only H1 checks: a short
+    or malformed value there must not fail the signed record's schema and stop tsl decide
+    (E-INT-01) where H1 already sends the step back (RETRY)."""
+    return {
+        str(k): str(v)
+        for k, v in sorted((shas or {}).items())
+        if REPO_NAME.match(str(k)) and GIT_SHA.match(str(v))
+    }
+
+
 def _record(
     rt: Runtime,
     ctx: RunCtx,
@@ -201,6 +220,7 @@ def _record(
     thresholds: dict[str, Any],
     signer: Signer,
     skill_ref: str,
+    cite_shas: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     comp = ctx.comp
     prev_sha = None
@@ -254,6 +274,9 @@ def _record(
             "manifest_sha256": pack.get("manifest_sha256"),
         },
         "prev_attempt_sha256": prev_sha,
+        # The code product citations were resolved against, so tsl ci-verify re-checks them
+        # at the same commit (H-03, H-13); the run branch head moves on after this step.
+        **({"cite_shas": recorded} if (recorded := recordable_shas(cite_shas)) else {}),
         "decided_by": f"tsl@{rt.tsl_version}",
         "decided_at": iso(rt.clock()),
     }
