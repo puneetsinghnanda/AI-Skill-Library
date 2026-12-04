@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from tsl.harness import injection
 from tsl.harness.commands import STEP_BASH
 from tsl.harness.gates import ABORT_CODES, CheckInput, CheckRun, GateResult, run_all
 from tsl.harness.verifier import (
+    SarifResult,
     StepResult,
     VerifierUnavailable,
     error_lines,
@@ -169,7 +171,7 @@ def run_h3(
                     out.setdefault("_h4_extra", []).append(s.detail)
                 else:
                     report = (prof["steps"].get(s.name) or {}).get("report")
-                    touched = next((c["files"] for c in changes or [] if c["repo"] == repo), None)
+                    touched = mine["files"] if mine else None
                     g.fail(s.code, _with_log(s, outdir, rel_dir, report, touched))
     return g, verifier
 
@@ -259,27 +261,64 @@ def _fit(head: str, lines: list[str], total: int | None) -> str:
     return f"{head}: {' | '.join(out)}"[:LINT_DETAIL_MAX]
 
 
-HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+HUNK = re.compile(rb"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
+DRIVE = re.compile(r"^[A-Za-z]:/")
 
 
-def changed_lines(clone: Path, base: str, tree: str) -> dict[str, set[int]]:
-    """Lines of each file that `tree` adds or changes against `base` (new-side numbers), from
-    `git diff -U0`. A file that is only deleted from has no lines. Raises GitError."""
-    text = Git(clone).out("diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, tree)
-    out: dict[str, set[int]] = {}
-    path: str | None = None
-    for line in text.splitlines():
-        if line.startswith("+++ "):
-            name = line[4:].strip()
-            path = None if name == "/dev/null" else name.removeprefix("b/")
-            if path is not None:
-                out.setdefault(path, set())
+def changed_files(clone: Path, base: str, tree: str) -> dict[str, str] | None:
+    """Files that `tree` adds or changes against `base`, each with its path at `base`: the old
+    name of a renamed file, "" for a new file, else its own path. None when git can't tell.
+    Read as bytes with -z, so names git would quote and the locale's encoding don't matter."""
+    raw = Git(clone).raw(
+        "diff", "--name-status", "-z", "-M", "--no-color", "--no-ext-diff", base, tree
+    )
+    if raw is None:
+        return None
+    parts = raw.decode("utf-8", "surrogateescape").split("\0")
+    out: dict[str, str] = {}
+    i = 0
+    while i + 1 < len(parts) and parts[i]:
+        status = parts[i][:1]
+        if status in ("R", "C") and i + 2 < len(parts):
+            out[parts[i + 2]] = parts[i + 1]
+            i += 3
             continue
-        m = HUNK.match(line)
-        if m and path is not None:
-            start, count = int(m.group(1)), int(m.group(2) or 1)
-            out[path].update(range(start, start + count))
+        if status != "D":
+            out[parts[i + 1]] = "" if status == "A" else parts[i + 1]
+        i += 2
     return out
+
+
+def changed_lines(clone: Path, base: str, tree: str, path: str, old: str = "") -> set[int] | None:
+    """Lines of `path` that `tree` adds or changes against `base` (new-side numbers, from
+    `git diff -U0`), `old` being its path at `base` when it was renamed: a moved file's
+    unchanged lines are not counted. None when git fails. Only hunk headers are read, from the
+    raw bytes, so no file content is decoded."""
+    spec = [f":(literal){path}"]
+    if old and old != path:
+        spec.append(f":(literal){old}")
+    raw = Git(clone).raw(
+        "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, tree, "--", *spec
+    )
+    if raw is None:
+        return None
+    lines: set[int] = set()
+    for m in HUNK.finditer(raw):
+        start, count = int(m.group(1)), int(m.group(2) or 1)
+        lines.update(range(start, start + count))
+    return lines
+
+
+def _repo_path(path: str, files: Collection[str]) -> str | None:
+    """The changed file a SARIF path names: itself, or for an absolute path the root did not
+    strip (another name of the scanned folder, such as a short Windows name), the longest
+    changed file it ends with. A repo-relative path never matches another file."""
+    if path in files:
+        return path
+    if not (path.startswith("/") or DRIVE.match(path)):
+        return None
+    ends = [f for f in files if path.endswith("/" + f)]
+    return max(ends, key=len) if ends else None
 
 
 def _sast_in_change(
@@ -292,11 +331,15 @@ def _sast_in_change(
     scanned: str = "",
 ) -> None:
     """Fail a SAST step that passed on its exit code when its SARIF report has a level `error`
-    (high) result on a line the step added or changed (SDD-03 §4.5: "SARIF results at severity
-    >= high = 0 in changed lines", E-H3-04). Semgrep exits 0 whatever it finds, so the exit
-    code alone never failed the step. Findings in lines the step did not touch stay with the
-    base: they are not this step's to fix. Without a known change nothing is failed.
-    `scanned` is the folder the scanner ran on: a scanner run outside a container (#66) reports
+    (high) result whose region touches a line the step added or changed (SDD-03 §4.5: "SARIF
+    results at severity >= high = 0 in changed lines", E-H3-04). Semgrep exits 0 whatever it
+    finds, so the exit code alone never failed the step (harness validation H-01). Findings in
+    lines the step did not touch stay with the base, and a renamed file's moved lines are not
+    the step's. A result suppressed in the source still counts here: on a changed line the step
+    wrote or touched the suppression, and a step may not waive its own finding. A result
+    without a line counts when its file has a changed line. When git can't give the diff,
+    every finding in a file the step changed counts. Without a known change nothing is failed.
+    `scanned` is the folder the scanner ran on: a scanner run outside a container reports
     absolute paths under it, which are made repo-relative like the container's /src/."""
     spec = (prof.get("steps") or {}).get("sast") or {}
     report = spec.get("report")
@@ -307,33 +350,32 @@ def _sast_in_change(
         return
     try:
         text = (outdir / str(report)).read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return
-    found = sarif_error_results(text, root=scanned, default_rule="sast")
+    found = sarif_error_results(text, root=scanned, default_rule="sast", keep_suppressed=True)
     if not found:
         return
-    try:
-        lines: dict[str, set[int]] | None = changed_lines(
-            clone, str(change["base_sha"]), str(change["tree_sha"])
-        )
-    except GitError:
-        lines = None  # without the diff, every file the step changed counts as changed
-    files = set(lines) if lines is not None else set(change.get("files") or [])
-
-    def repo_path(path: str) -> str | None:
-        # Repo-relative already, or an absolute path the root did not strip (a short or long
-        # Windows name of the same folder): match on a changed file's path at the end.
-        if path in files:
-            return path
-        return next((f for f in files if path.endswith("/" + f)), None)
-
-    hits = []
+    base, tree = str(change["base_sha"]), str(change["tree_sha"])
+    renamed = changed_files(clone, base, tree)
+    files = set(renamed) if renamed is not None else {str(f) for f in change.get("files") or []}
+    by_file: dict[str, list[SarifResult]] = {}
     for r in found:
-        rel = repo_path(r.path)
-        if rel is None:
-            continue
-        if lines is None or (r.line is not None and r.line in lines[rel]):
-            hits.append(r)
+        rel = _repo_path(r.path, files)
+        if rel is not None:
+            by_file.setdefault(rel, []).append(r)
+    hits: list[SarifResult] = []
+    for rel, results in sorted(by_file.items()):
+        lines = None if renamed is None else changed_lines(clone, base, tree, rel, renamed[rel])
+        for r in results:
+            if lines is None:
+                hits.append(r)
+            elif r.line is None:
+                if lines:
+                    hits.append(r)
+            else:
+                last = r.end_line if r.end_line is not None and r.end_line >= r.line else r.line
+                if any(r.line <= n <= last for n in lines):
+                    hits.append(r)
     if not hits:
         return
     s.status, s.code = "fail", "E-H3-04"
