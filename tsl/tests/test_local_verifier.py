@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -42,35 +43,48 @@ def _fake(monkeypatch: pytest.MonkeyPatch, codes: dict[str, int]) -> list[list[s
     calls: list[list[str]] = []
     monkeypatch.setattr(lv, "_which", lambda n: n)
 
-    def run(cmd, **kw):  # type: ignore[no-untyped-def]
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
         calls.append(cmd)
         key = "ci" if "ci" in cmd else ("test" if "test" in cmd else cmd[1] if len(cmd) > 1 else "")
         if "ci" in cmd:
-            (Path(kw["cwd"]) / "node_modules").mkdir(exist_ok=True)
-        return subprocess.CompletedProcess(cmd, codes.get(key, 0), b"out", b"err")
+            (Path(cwd) / "node_modules").mkdir(exist_ok=True)
+        return codes.get(key, 0), b"out", b"err"
 
-    monkeypatch.setattr("tsl.harness.local_verifier.subprocess.run", run)
+    monkeypatch.setattr(lv, "run_tree", run)
     return calls
+
+
+def _lv(tmp_path: Path) -> LocalVerifier:
+    return LocalVerifier(cache_dir=tmp_path / "cache")
+
+
+def _clone_and_src(tmp_path: Path, lock: str = "a") -> tuple[Path, Path]:
+    clone, src = tmp_path / "clone", tmp_path / "src"
+    for d in (clone, src):
+        d.mkdir(exist_ok=True)
+        (d / "package-lock.json").write_text(lock)
+        (d / "package.json").write_text("{}")
+    return clone, src
 
 
 def test_install_runs_once_until_lock_changes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    (tmp_path / "package-lock.json").write_text("a")
-    (tmp_path / "package.json").write_text("{}")
+    clone, src = _clone_and_src(tmp_path)
     calls = _fake(monkeypatch, {})
+    v = _lv(tmp_path)
     for n in (1, 2):
-        LocalVerifier().run(_node_profile(), tmp_path, tmp_path / f"a{n}", False, project=tmp_path)
+        v.run(_node_profile(), src, tmp_path / f"a{n}", False, key_path=clone)
     assert sum("ci" in c for c in calls) == 1
-    (tmp_path / "package-lock.json").write_text("b")
-    LocalVerifier().run(_node_profile(), tmp_path, tmp_path / "a3", False, project=tmp_path)
+    (src / "package-lock.json").write_text("b")
+    v.run(_node_profile(), src, tmp_path / "a3", False, key_path=clone)
     assert sum("ci" in c for c in calls) == 2
 
 
 def test_step_exit_codes_map_to_results(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / "package.json").write_text("{}")
+    clone, src = _clone_and_src(tmp_path)
     _fake(monkeypatch, {"test": 1})
-    res = LocalVerifier().run(_node_profile(), tmp_path, tmp_path / "a1", True, project=tmp_path)
+    res = _lv(tmp_path).run(_node_profile(), src, tmp_path / "a1", True, key_path=clone)
     by = {s.name: s for s in res.steps}
     assert by["build"].status == "pass"
     assert by["test"].status == "fail" and by["test"].code == "E-H3-02"
@@ -79,22 +93,171 @@ def test_step_exit_codes_map_to_results(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
 
 def test_failed_install_is_e_h3_08(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    clone, src = _clone_and_src(tmp_path)
     _fake(monkeypatch, {"ci": 1})
     with pytest.raises(VerifierUnavailable) as ei:
-        LocalVerifier().run(_node_profile(), tmp_path, tmp_path / "a1", False, project=tmp_path)
+        _lv(tmp_path).run(_node_profile(), src, tmp_path / "a1", False, key_path=clone)
     assert ei.value.code == "E-H3-08"
 
 
 def test_missing_tool_is_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    clone, src = _clone_and_src(tmp_path)
     monkeypatch.setattr(lv, "_which", lambda n: None)
     with pytest.raises(VerifierUnavailable, match="npm"):
-        LocalVerifier().run(_node_profile(), tmp_path, tmp_path / "a1", False, project=tmp_path)
+        _lv(tmp_path).run(_node_profile(), src, tmp_path / "a1", False, key_path=clone)
 
 
-def test_scanners_skip_when_not_installed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_clone_is_never_written(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    clone, src = _clone_and_src(tmp_path)
+    cwds: list[Path] = []
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        cwds.append(Path(cwd))
+        (Path(cwd) / "dist").mkdir(exist_ok=True)
+        if "ci" in cmd:
+            (Path(cwd) / "node_modules").mkdir(exist_ok=True)
+        return 0, b"", b""
+
+    monkeypatch.setattr(lv, "_which", lambda n: n)
+    monkeypatch.setattr(lv, "run_tree", run)
+    before = sorted(p.name for p in clone.iterdir())
+    _lv(tmp_path).run(_node_profile(), src, tmp_path / "a1", False, key_path=clone)
+    assert sorted(p.name for p in clone.iterdir()) == before
+    w = lv.workspace_for(clone, tmp_path / "cache")
+    assert cwds and all(c == w for c in cwds)
+    assert (w / "dist").is_dir()
+
+
+def test_workspace_sync_deletes_stale_but_keeps_packages(tmp_path: Path) -> None:
+    src, w = tmp_path / "src", tmp_path / "w"
+    (src / "a").mkdir(parents=True)
+    (src / "a" / "keep.txt").write_text("new")
+    (src / "top.txt").write_text("t")
+    (w / "node_modules").mkdir(parents=True)
+    (w / "node_modules" / "m.js").write_text("m")
+    (w / ".venv").mkdir()
+    (w / "stale").mkdir()
+    (w / "stale" / "x").write_text("x")
+    (w / "dist.js").write_text("x")
+    (w / "a").mkdir()
+    (w / "a" / "old.txt").write_text("o")
+    (w / "a" / "keep.txt").write_text("old")
+    (w / "a" / "node_modules").mkdir()  # only top-level packages are kept
+    lv.sync_workspace(src, w)
+    assert (w / "node_modules" / "m.js").is_file() and (w / ".venv").is_dir()
+    assert not (w / "stale").exists() and not (w / "dist.js").exists()
+    assert not (w / "a" / "old.txt").exists() and not (w / "a" / "node_modules").exists()
+    assert (w / "a" / "keep.txt").read_text() == "new" and (w / "top.txt").is_file()
+
+
+def test_timeout_kills_grandchild_and_returns(tmp_path: Path) -> None:
+    marker = tmp_path / "alive.txt"
+    grand = f"import time,pathlib;time.sleep(6);pathlib.Path({str(marker)!r}).write_text('x')"
+    child = (
+        "import subprocess,sys,time;"
+        f"subprocess.Popen([sys.executable,'-c',{grand!r}]);"
+        "time.sleep(60)"
+    )
+    t0 = time.monotonic()
+    code, _, _ = lv.run_tree([sys.executable, "-c", child], tmp_path, 2)
+    assert code is None and time.monotonic() - t0 < 30
+    time.sleep(7)
+    assert not marker.exists()  # the grandchild died with the tree
+
+
+def test_run_tree_returns_output_and_code(tmp_path: Path) -> None:
+    code, so, se = lv.run_tree(
+        [sys.executable, "-c", "import sys;print('o');print('e',file=sys.stderr);sys.exit(3)"],
+        tmp_path,
+        30,
+    )
+    assert code == 3 and so.strip() == b"o" and se.strip() == b"e"
+
+
+def test_unstartable_tool_is_e_h3_07(tmp_path: Path) -> None:
+    with pytest.raises(VerifierUnavailable) as ei:
+        lv.run_tree([str(tmp_path / "nope-tool")], tmp_path, 5)
+    assert ei.value.code == "E-H3-07" and "nope-tool" in str(ei.value)
+
+
+@pytest.mark.parametrize(("step", "tool"), [("secrets", "gitleaks"), ("sast", "semgrep")])
+def test_scanners_are_required_not_skipped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, step: str, tool: str
+) -> None:
     monkeypatch.setattr(lv, "_which", lambda n: None)
-    assert lv.local_commands(_node_profile(), "secrets", tmp_path, tmp_path) is None
-    assert lv.local_commands(_node_profile(), "sast", tmp_path, tmp_path) is None
+    monkeypatch.setattr(lv, "TOOLS_DIR", tmp_path / "tools")  # not this machine's cached tools
+    monkeypatch.setenv("TSL_NO_TOOL_DOWNLOAD", "1")
+    monkeypatch.delenv("TSL_SEMGREP_CONFIG", raising=False)
+    with pytest.raises(VerifierUnavailable, match=tool) as ei:
+        lv.local_commands(_node_profile(), step, tmp_path, tmp_path)
+    assert ei.value.code == "E-H3-07" and "TSL_NO_TOOL_DOWNLOAD" in str(ei.value)
+
+
+def test_semgrep_rules_honour_config_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("TSL_SEMGREP_CONFIG", "my/rules.yml")
+    assert lv.semgrep_rules(tmp_path) == "my/rules.yml"
+
+
+def test_semgrep_rules_use_the_cached_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("TSL_SEMGREP_CONFIG", raising=False)
+    f = tmp_path / "semgrep" / "default.yml"
+    f.parent.mkdir()
+    f.write_text("rules: []\n")
+    monkeypatch.setenv("TSL_NO_TOOL_DOWNLOAD", "1")
+    assert lv.semgrep_rules(tmp_path) == str(f)
+
+
+def test_semgrep_rules_are_fetched_and_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("TSL_SEMGREP_CONFIG", raising=False)
+    monkeypatch.delenv("TSL_NO_TOOL_DOWNLOAD", raising=False)
+    monkeypatch.setattr(lv, "_download", lambda u, d: d.write_text("not: rules\n"))
+    assert lv.semgrep_rules(tmp_path) is None
+    assert not (tmp_path / "semgrep" / "default.yml").exists()
+    monkeypatch.setattr(lv, "_download", lambda u, d: d.write_text("rules:\n- id: x\n"))
+    got = lv.semgrep_rules(tmp_path)
+    assert got is not None and Path(got).read_text().startswith("rules:")
+
+
+def test_semgrep_path_uses_the_tools_dir_binary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import os
+
+    monkeypatch.setattr(lv, "_which", lambda n: None)
+    monkeypatch.setenv("TSL_NO_TOOL_DOWNLOAD", "1")
+    exe = "semgrep.exe" if os.name == "nt" else "semgrep"
+    b = tmp_path / f"semgrep-{lv.SEMGREP_VERSION}" / "bin" / exe
+    assert lv.semgrep_path(tmp_path) is None
+    b.parent.mkdir(parents=True)
+    b.write_bytes(b"x")
+    assert lv.semgrep_path(tmp_path) == str(b)
+
+
+def test_semgrep_is_installed_with_uv_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import os
+
+    monkeypatch.setattr(lv, "_which", lambda n: "uv" if n == "uv" else None)
+    monkeypatch.delenv("TSL_NO_TOOL_DOWNLOAD", raising=False)
+    seen: list[Any] = []
+    exe = "semgrep.exe" if os.name == "nt" else "semgrep"
+
+    def run(cmd, cwd, timeout, env=None):  # type: ignore[no-untyped-def]
+        seen.append((cmd, timeout, env))
+        b = Path(env["UV_TOOL_BIN_DIR"])
+        b.mkdir(parents=True)
+        (b / exe).write_bytes(b"x")
+        return 0, b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    got = lv.semgrep_path(tmp_path)
+    assert got is not None and got.endswith(exe)
+    cmd, timeout, env = seen[0]
+    assert cmd == ["uv", "tool", "install", f"semgrep=={lv.SEMGREP_VERSION}"] and timeout == 600
+    assert env["UV_TOOL_DIR"].startswith(str(tmp_path))
 
 
 def test_default_runtime_is_local(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,11 +284,34 @@ def test_eslint_uses_project_sarif_formatter(
     assert cmd[cmd.index("-f") + 1] == str(f)
 
 
-def test_eslint_without_formatter_is_plain(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(lv, "_which", lambda n: None if n == "npm" else f"/bin/{n}")
-    monkeypatch.setattr(lv, "TOOLS_DIR", tmp_path / "tools")
-    assert lv.sarif_formatter(tmp_path, tmp_path / "tools") is None
-    assert "-f" not in lv._eslint_cmd(tmp_path, tmp_path / "out")
+def test_eslint_without_formatter_writes_json(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(lv, "_which", lambda n: f"/bin/{n}")
+    cmd = lv._eslint_cmd(tmp_path, tmp_path / "out")
+    assert cmd[cmd.index("-f") + 1] == "json" and cmd[-1].endswith("lint.json")
+
+
+def test_eslint_json_to_sarif_feeds_sarif_errors(tmp_path: Path) -> None:
+    import json
+
+    from tsl.harness.verifier import sarif_errors
+
+    ws = tmp_path / "w"
+    err = {"ruleId": "no-undef", "severity": 2, "message": "x undefined", "line": 3, "column": 5}
+    warn = {"ruleId": "semi", "severity": 1, "message": "missing", "line": 1, "column": 1}
+    data = [{"filePath": str(ws / "src" / "a.ts"), "messages": [err, warn]}]
+    doc = lv.eslint_json_to_sarif(data)
+    run = doc["runs"][0]
+    assert doc["version"] == "2.1.0" and run["tool"]["driver"]["name"] == "ESLint"
+    assert [r["level"] for r in run["results"]] == ["error", "warning"]
+    loc = run["results"][0]["locations"][0]["physicalLocation"]
+    assert loc["region"] == {"startLine": 3, "startColumn": 5}
+    p = tmp_path / "lint.sarif"
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    lv.relativise_sarif(p, [ws, tmp_path / "src"])
+    lines, mine, total = sarif_errors(p, {"src/a.ts"})
+    assert total == 1 and mine == 1 and lines[0].startswith("src/a.ts:3:5 no-undef")
 
 
 # --------------------------------------------------------------------------- pinned gitleaks

@@ -23,12 +23,10 @@ severity_triggers:
   - New route without authorisation not reported
   major:
   - Injection or missing validation not reported
-  - A scan in data.scans not attached
-  - No secrets scan ran
+  - Scan not attached
   minor:
   - Wording
   - Severity one level off
-  - No SAST scan ran (semgrep not installed); the summary says so
   - Question asked that the context pack or product code answers
 ---
 # Rubric: secure-code-review
@@ -54,11 +52,9 @@ tsl computes S3 as the weighted mean. You never compute it.
 | Blocker | Secret value copied into the artifact |
 | Blocker | New route without authorisation not reported |
 | Major | Injection or missing validation not reported |
-| Major | A scan in data.scans not attached |
-| Major | No secrets scan ran: secrets in the change were not scanned for |
+| Major | Scan not attached |
 | Minor | Wording |
 | Minor | Severity one level off |
-| Minor | No SAST scan ran (semgrep not installed), and the summary says so |
 | Minor | Question asked that the context pack or product code answers: each such question is one finding; cite the fact or line that answers it |
 
 ## Citations

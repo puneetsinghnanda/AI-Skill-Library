@@ -38,7 +38,7 @@
           }
         }
       },
-      "minItems": 0
+      "minItems": 1
     },
     "findings": {
       "type": "array",

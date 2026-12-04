@@ -21,6 +21,43 @@ def _chk(cid: str, status: str, detail: str = "", fix: str = "") -> dict[str, st
     return {"id": cid, "status": status, "detail": detail, "fix": fix}
 
 
+def _scanner_check() -> dict[str, str]:
+    """Local verifier scanners: gitleaks, semgrep and its rule set (all required)."""
+    import os
+
+    from tsl.harness import local_verifier as lv
+
+    off = bool(os.environ.get("TSL_NO_TOOL_DOWNLOAD"))
+    td = lv.TOOLS_DIR
+    gl = "exe" if sys.platform == "win32" else ""
+    sg = "semgrep.exe" if sys.platform == "win32" else "semgrep"
+    have = {
+        "gitleaks": bool(
+            shutil.which("gitleaks")
+            or (
+                td / f"gitleaks-{lv.GITLEAKS_VERSION}" / ("gitleaks." + gl if gl else "gitleaks")
+            ).is_file()
+        ),
+        "semgrep": bool(
+            shutil.which("semgrep") or (td / f"semgrep-{lv.SEMGREP_VERSION}" / "bin" / sg).is_file()
+        ),
+        "semgrep rules": bool(
+            os.environ.get("TSL_SEMGREP_CONFIG") or (td / "semgrep" / "default.yml").is_file()
+        ),
+    }
+    state = {
+        k: "present" if v else ("blocked by TSL_NO_TOOL_DOWNLOAD" if off else "will be fetched")
+        for k, v in have.items()
+    }
+    blocked = any(not v for v in have.values()) and off
+    return _chk(
+        "verifier-scanners",
+        "warn" if blocked else "pass",
+        ", ".join(f"{k}: {v}" for k, v in state.items()),
+        "Unset TSL_NO_TOOL_DOWNLOAD, or install gitleaks and semgrep (both scans are required)",
+    )
+
+
 def _recovery_checks(rt: Runtime, comp: Any, git: Any) -> list[dict[str, str]]:
     """D2: a companion sync a killed command left half-finished, and this user's stuck runs."""
     from tsl.gitops.git import STALE_GIT_LOCK_S, GitError
@@ -172,6 +209,7 @@ def _run_checks(rt: Runtime, cwd: Path) -> list[dict[str, str]]:
                 "Install node + npm (Node projects) or uv (Python projects)",
             )
         )
+        checks.append(_scanner_check())
     else:
         checks.append(
             _chk(

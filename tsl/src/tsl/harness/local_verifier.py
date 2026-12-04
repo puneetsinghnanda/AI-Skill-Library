@@ -1,11 +1,16 @@
 """H3 verifier on the engineer's own machine (issue #66). The default; Docker is an opt-in fallback.
 
-Same steps, exit-code handling and report files as DockerVerifier. Build, lint and tests run in
-the engineer's clone (not a copy), so installed packages stay between runs: `prepare` reinstalls
-only when the lock file changed since the last install, tracked by a hash stored next to the
-packages (node_modules/.tsl-lock-hash or .venv/.tsl-lock-hash). The secrets and SAST scanners run
-on the clean source export. gitleaks is fetched once (pinned, sha256-checked) into ~/.truminds/tools
-when it is not on PATH; semgrep is optional. A scanner that can't be had is skipped (not failed).
+Same steps, exit-code handling and report files as DockerVerifier. Like Docker's /cache/w, the
+steps run in a private, persistent workspace (~/.truminds/cache/verify/<hash of the clone
+path>/w), never in the engineer's clone: each run syncs the clean source export into it (stale
+files are deleted), keeping node_modules and .venv so `prepare` reinstalls only when the lock
+file changed (hash in node_modules/.tsl-lock-hash or .venv/.tsl-lock-hash). Generated files
+(dist/, coverage/, snapshots) stay in the workspace. The secrets and SAST scanners run on the
+source export. Both scanners are required. gitleaks is fetched once (pinned, sha256-checked) into
+~/.truminds/tools when it is not on PATH; semgrep (pinned, via `uv tool install`) and its default
+rule set (semgrep.dev/c/p/default) are fetched the same way. A scanner that still can't be had
+pauses the run as an environment problem (E-H3-07); it is never skipped.
+Project tools run with a timeout that kills the whole process tree.
 This runs the model's code with the engineer's own access; the PR review is the control.
 """
 
@@ -15,14 +20,18 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
+import signal
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
 from tsl.core.hashing import sha256_file
 from tsl.harness.verifier import (
+    LOG_MAX_BYTES,
     SKIP_EXIT,
     STEP_CODE,
     STEP_ORDER,
@@ -30,6 +39,7 @@ from tsl.harness.verifier import (
     VerifierResult,
     VerifierUnavailable,
     _attempt_of,
+    _sarif_path,
     _write_log,
     compact_sarif,
 )
@@ -82,37 +92,108 @@ def _tool(name: str) -> str:
 
 SARIF_FORMATTER = "@microsoft/eslint-formatter-sarif"
 TOOLS_DIR = Path.home() / ".truminds" / "tools"
+CACHE_DIR = Path.home() / ".truminds" / "cache" / "verify"
+KEEP_IN_WORKSPACE = ("node_modules", ".venv")
 
 
-def sarif_formatter(project: Path, tools_dir: Path | None = None) -> str | None:
-    """Path to the eslint SARIF formatter: the project's own, else a one-time install in
-    ~/.truminds/tools (the Docker image had it globally). None when it can't be had."""
-    tools_dir = tools_dir or TOOLS_DIR
-    for base in (project, tools_dir):
-        f = base / "node_modules" / SARIF_FORMATTER / "sarif.js"
-        if f.is_file():
-            return str(f)
-    npm = _which("npm")
-    if not npm:
-        return None
-    tools_dir.mkdir(parents=True, exist_ok=True)
-    with contextlib.suppress(OSError, subprocess.SubprocessError):
-        subprocess.run(
-            [
-                npm,
-                "install",
-                "--prefix",
-                str(tools_dir),
-                "--no-audit",
-                "--no-fund",
-                SARIF_FORMATTER,
-            ],
-            capture_output=True,
-            timeout=300,
-            check=False,
-        )
-    f = tools_dir / "node_modules" / SARIF_FORMATTER / "sarif.js"
-    return str(f) if f.is_file() else None
+def workspace_for(key_path: Path, cache_dir: Path | None = None) -> Path:
+    """The persistent workspace of one repo, keyed by its clone path (hashed, never written to)."""
+    key = hashlib.sha256(str(key_path.resolve()).encode("utf-8")).hexdigest()[:16]
+    return (cache_dir or CACHE_DIR) / key / "w"
+
+
+def _same_file(s: Path, d: Path) -> bool:
+    try:
+        a, b = s.stat(), d.stat()
+    except OSError:
+        return False
+    return d.is_file() and a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+
+
+def sync_workspace(src: Path, w: Path) -> None:
+    """Make `w` match the source export: copy all files, delete the rest, keep the packages."""
+    w.mkdir(parents=True, exist_ok=True)
+    for root, dirs, files in os.walk(src):
+        rel = Path(root).relative_to(src)
+        dest = w / rel
+        dest.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            s, d = Path(root) / f, dest / f
+            if _same_file(s, d):
+                continue  # export_source keeps mtimes, so an unchanged file is not copied again
+            shutil.copy2(s, d)
+        want = set(dirs) | set(files)
+        top = rel == Path()
+        for child in list(dest.iterdir()):
+            if child.name in want or (top and child.name in KEEP_IN_WORKSPACE):
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    child.unlink()
+        for d in dirs:  # a file in w where the source has a directory
+            if (dest / d).exists() and not (dest / d).is_dir():
+                (dest / d).unlink()
+                (dest / d).mkdir()
+        for f in files:  # a directory in w where the source has a file
+            if (dest / f).is_dir():
+                shutil.rmtree(dest / f, ignore_errors=True)
+                shutil.copy2(Path(root) / f, dest / f)
+
+
+def eslint_json_to_sarif(data: Any) -> dict[str, Any]:
+    """Minimal SARIF 2.1.0 from `eslint -f json` output (a list of file results)."""
+    results: list[dict[str, Any]] = []
+    for f in data if isinstance(data, list) else []:
+        uri = Path(str(f.get("filePath", ""))).as_posix()
+        for m in f.get("messages") or []:
+            res: dict[str, Any] = {
+                "ruleId": m.get("ruleId") or "eslint",
+                "level": "error" if m.get("severity") == 2 else "warning",
+                "message": {"text": str(m.get("message", ""))},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": uri},
+                            "region": {
+                                "startLine": m.get("line") or 1,
+                                "startColumn": m.get("column") or 1,
+                            },
+                        }
+                    }
+                ],
+            }
+            results.append(res)
+    return {
+        "version": "2.1.0",
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "runs": [{"tool": {"driver": {"name": "ESLint"}}, "results": results}],
+    }
+
+
+def relativise_sarif(path: Path, roots: list[Path]) -> None:
+    """Rewrite absolute file URIs under any of `roots` to repo-relative paths. Never raises."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        for run in doc.get("runs") or []:
+            bases = run.get("originalUriBaseIds") or {}
+            for r in run.get("results") or []:
+                for loc in r.get("locations") or []:
+                    art = (loc.get("physicalLocation") or {}).get("artifactLocation")
+                    if not isinstance(art, dict) or not art.get("uri"):
+                        continue
+                    loc_one = {"physicalLocation": {"artifactLocation": art}}
+                    new = str(art["uri"])
+                    for root in roots:
+                        new = _sarif_path(loc_one, bases, str(root))
+                        if not (new.startswith("/") or re.match(r"^[A-Za-z]:/", new)):
+                            break
+                    art["uri"] = new
+                    art.pop("uriBaseId", None)
+        path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return
 
 
 # gitleaks pinned as in ci-security.yml; sha256 from the release's checksums file. Windows on Arm
@@ -149,8 +230,8 @@ def _download(url: str, dest: Path) -> None:
 
 def gitleaks_path(tools_dir: Path | None = None) -> str | None:
     """gitleaks on PATH, else the pinned release in ~/.truminds/tools, fetched once and checked
-    against its sha256 (the Docker image had it). None when it can't be had: the secrets step is
-    then skipped, and secure-code-review reports that no secrets scan ran."""
+    against its sha256 (the Docker image had it). None when it can't be had: local_commands then
+    raises E-H3-07 (the run pauses)."""
     found = _which("gitleaks")
     if found:
         return found
@@ -199,23 +280,97 @@ def gitleaks_path(tools_dir: Path | None = None) -> str | None:
     return str(target)
 
 
-def _eslint_cmd(src: Path, out: Path) -> list[str]:
-    """eslint with a SARIF report when the formatter is available; plain eslint otherwise, so a
-    missing formatter never shows up as a lint failure (the exit code still decides)."""
+SEMGREP_VERSION = "1.188.0"
+SEMGREP_RULES_URL = "https://semgrep.dev/c/p/default"
+
+
+def _downloads_off() -> bool:
+    return bool(os.environ.get("TSL_NO_TOOL_DOWNLOAD"))
+
+
+def semgrep_path(tools_dir: Path | None = None) -> str | None:
+    """semgrep on PATH, else the pinned release installed once with `uv tool install` under
+    ~/.truminds/tools/semgrep-<ver>. None when it can't be had."""
+    found = _which("semgrep")
+    if found:
+        return found
+    base = (tools_dir or TOOLS_DIR) / f"semgrep-{SEMGREP_VERSION}"
+    target = base / "bin" / ("semgrep.exe" if os.name == "nt" else "semgrep")
+    if target.is_file():
+        return str(target)
+    uv = _which("uv")
+    if _downloads_off() or not uv:
+        return None
+    env = {**os.environ, "UV_TOOL_DIR": str(base / "tools"), "UV_TOOL_BIN_DIR": str(base / "bin")}
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        code, _, _ = run_tree(
+            [uv, "tool", "install", f"semgrep=={SEMGREP_VERSION}"], base, 600, env=env
+        )
+    except (VerifierUnavailable, OSError):
+        return None
+    return str(target) if code == 0 and target.is_file() else None
+
+
+def semgrep_rules(tools_dir: Path | None = None) -> str | None:
+    """The semgrep rule set: TSL_SEMGREP_CONFIG, else the cached default rules, else fetched once
+    from the same source the Docker image uses. None when it can't be had."""
+    cfg = os.environ.get("TSL_SEMGREP_CONFIG")
+    if cfg:
+        return cfg
+    target = (tools_dir or TOOLS_DIR) / "semgrep" / "default.yml"
+    with contextlib.suppress(OSError):
+        if target.is_file() and target.stat().st_size > 0:
+            return str(target)
+    if _downloads_off():
+        return None
+    part = target.with_name(target.name + ".part")
+    try:
+        import yaml
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _download(SEMGREP_RULES_URL, part)
+        doc = yaml.safe_load(part.read_text(encoding="utf-8"))
+        if not (isinstance(doc, dict) and isinstance(doc.get("rules"), list) and doc["rules"]):
+            return None
+        os.replace(part, target)
+    except (OSError, ValueError, yaml.YAMLError):  # network, bad file
+        return None
+    finally:
+        with contextlib.suppress(OSError):
+            part.unlink()
+    return str(target)
+
+
+def _need(tool: str, found: str | None, version: str, why: str = "") -> str:
+    if found:
+        return found
+    reason = "downloads are off (TSL_NO_TOOL_DOWNLOAD)" if _downloads_off() else "not found"
+    raise VerifierUnavailable(
+        f"{tool} is not available: {why or reason}. Install it ({tool.split()[0]} {version}) "
+        "or allow the one-time download (unset TSL_NO_TOOL_DOWNLOAD)",
+        "E-H3-07",
+    )
+
+
+def _eslint_cmd(w: Path, out: Path) -> list[str]:
+    """eslint with the project's SARIF formatter when it has one; otherwise JSON output, which
+    LocalVerifier converts to SARIF after the step (the exit code still decides)."""
     base = [_tool("npx"), "--no-install", "eslint", "."]
-    fmt = sarif_formatter(src)
-    return [*base, "-f", fmt, "-o", str(out / "lint.sarif")] if fmt else base
+    fmt = w / "node_modules" / SARIF_FORMATTER / "sarif.js"
+    if fmt.is_file():
+        return [*base, "-f", str(fmt), "-o", str(out / "lint.sarif")]
+    return [*base, "-f", "json", "-o", str(out / "lint.json")]
 
 
 def local_commands(profile: dict[str, Any], step: str, src: Path, out: Path) -> list[str] | None:
-    """argv for one step, or None when the step is not runnable here (the caller skips it).
+    """argv for one step (None only for a step with no command, e.g. one the profile lacks).
 
-    Raises VerifierUnavailable when a required tool is missing. Mirrors the profile commands."""
+    Raises VerifierUnavailable (E-H3-07) when a required tool, including gitleaks, semgrep or its
+    rules, is missing. Mirrors the profile commands."""
     kind = _kind(profile)
     if step == "secrets":
-        g = gitleaks_path()
-        if not g:
-            return None
+        g = _need("gitleaks", gitleaks_path(), GITLEAKS_VERSION)
         return [
             g,
             "detect",
@@ -232,9 +387,8 @@ def local_commands(profile: dict[str, Any], step: str, src: Path, out: Path) -> 
             "1",
         ]
     if step == "sast":
-        s, cfg = _which("semgrep"), os.environ.get("TSL_SEMGREP_CONFIG")
-        if not (s and cfg):
-            return None
+        s = _need("semgrep", semgrep_path(), SEMGREP_VERSION)
+        cfg = _need("semgrep rules", semgrep_rules(), SEMGREP_VERSION)
         return [
             s,
             "scan",
@@ -276,47 +430,89 @@ def local_commands(profile: dict[str, Any], step: str, src: Path, out: Path) -> 
     return py_cmds.get(step)
 
 
+def _tail(f: Any) -> bytes:
+    f.flush()
+    size = f.seek(0, os.SEEK_END)
+    f.seek(max(0, size - LOG_MAX_BYTES))
+    return bytes(f.read())
+
+
+def _kill_tree(p: subprocess.Popen[bytes]) -> None:
+    if os.name == "nt":
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(p.pid)],
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+    else:
+        with contextlib.suppress(OSError):
+            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        p.kill()
+
+
+def run_tree(
+    cmd: list[str], cwd: Path, timeout: int, env: dict[str, str] | None = None
+) -> tuple[int | None, bytes, bytes]:
+    """Run `cmd`; on timeout kill the whole process tree. Output goes through temp files (a
+    grandchild holding a pipe would block the read). Returns (code or None on timeout, out, err),
+    each the last LOG_MAX_BYTES. Raises VerifierUnavailable (E-H3-07) when it cannot start."""
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
+        try:
+            p = subprocess.Popen(
+                cmd,
+                cwd=cwd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=fo,
+                stderr=fe,
+                start_new_session=os.name != "nt",
+            )
+        except OSError as exc:
+            raise VerifierUnavailable(
+                f"could not start {Path(cmd[0]).name}: {exc}", "E-H3-07"
+            ) from exc
+        code: int | None
+        try:
+            code = p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(p)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(timeout=15)
+            code = None
+        return code, _tail(fo), _tail(fe)
+
+
 class LocalVerifier:
-    """Runs the profile steps with the engineer's own node/npm or uv."""
+    """Runs the profile steps with the engineer's own node/npm or uv, in a private workspace."""
 
     kind = "local"
-    runs_in_place = True  # verify.py hands over the clone as `project`
 
-    def __init__(self) -> None:
+    def __init__(self, cache_dir: Path | None = None) -> None:
         self.warnings: list[str] = []
+        self.cache_dir = cache_dir
 
     def available(self) -> bool:
         return True  # per-step tools are checked when they are needed (E-H3-07 names the tool)
 
     def _run(self, cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, bytes, bytes]:
-        try:
-            p = subprocess.run(
-                cmd,
-                cwd=cwd,
-                capture_output=True,
-                timeout=timeout,
-                check=False,
-                stdin=subprocess.DEVNULL,
-            )
-            return p.returncode, p.stdout, p.stderr
-        except subprocess.TimeoutExpired as exc:
-            return None, exc.stdout or b"", exc.stderr or b""
-        except OSError as exc:
-            return 127, b"", str(exc).encode()
+        return run_tree(cmd, cwd, timeout)
 
-    def prepare(self, profile: dict[str, Any], project: Path, out_dir: Path, timeout: int) -> None:
+    def prepare(self, profile: dict[str, Any], w: Path, out_dir: Path, timeout: int) -> None:
         kind = _kind(profile)
         lock, pkg = (
             ("package-lock.json", "node_modules") if kind == "node" else ("uv.lock", ".venv")
         )
-        if not needs_install(project, lock, pkg):
+        if not needs_install(w, lock, pkg):
             return
         cmd = (
             [_tool("npm"), "ci", "--ignore-scripts"]
             if kind == "node"
             else [_tool("uv"), "sync", "--frozen"]
         )
-        code, so, se = self._run(cmd, project, timeout)
+        code, so, se = self._run(cmd, w, timeout)
         log = _write_log(out_dir, "prepare", so, se, attempt=_attempt_of(out_dir))
         if code != 0:
             why = f"timed out after {timeout} s" if code is None else f"exit {code}"
@@ -327,7 +523,7 @@ class LocalVerifier:
                 timed_out=code is None,
                 exit_code=code,
             )
-        record_install(project, lock, pkg)
+        record_install(w, lock, pkg)
 
     def run(
         self,
@@ -335,16 +531,19 @@ class LocalVerifier:
         worktree: Path,
         out_dir: Path,
         with_coverage: bool,
-        project: Path | None = None,
+        key_path: Path | None = None,
     ) -> VerifierResult:
-        project = project or worktree
+        """`worktree` is the source export. `key_path` (the clone) only names the workspace via
+        its hash; it is never used as a cwd or written."""
+        w = workspace_for(key_path or worktree, self.cache_dir)
         pid = str(profile["id"])
         res = VerifierResult(pid, "sha256:" + hashlib.sha256(f"local:{pid}".encode()).hexdigest())
         steps: dict[str, Any] = profile["steps"]
         out_dir.mkdir(parents=True, exist_ok=True)
         kind = _kind(profile)
+        sync_workspace(worktree, w)
         if "prepare" in steps:
-            self.prepare(profile, project, out_dir, int(steps["prepare"]["timeout_s"]))
+            self.prepare(profile, w, out_dir, int(steps["prepare"]["timeout_s"]))
         for name in [s for s in STEP_ORDER if s in steps]:
             if name == "coverage" and not with_coverage:
                 continue
@@ -353,26 +552,29 @@ class LocalVerifier:
             if report:
                 with contextlib.suppress(OSError):
                     (out_dir / report).unlink(missing_ok=True)
-            if name == "coverage" and kind == "node" and not _has_script(project, "coverage"):
+            if name == "coverage" and kind == "node" and not _has_script(w, "coverage"):
                 res.steps.append(
                     StepResult(
                         name, "skip", SKIP_EXIT, 0, None, None, "project has no coverage script"
                     )
                 )
                 continue
-            cmd = local_commands(profile, name, worktree, out_dir)
-            if cmd is None:
+            scan = name in ("sast", "secrets")
+            cmd = local_commands(profile, name, worktree if scan else w, out_dir)
+            if cmd is None:  # a step with no local command; sast/secrets raise instead
                 res.steps.append(
                     StepResult(
                         name, "skip", None, 0, None, None, f"{name} tool not installed locally"
                     )
                 )
                 continue
-            cwd = worktree if name in ("sast", "secrets") else project
+            cwd = worktree if name in ("sast", "secrets") else w
             t0 = time.monotonic()
             code, so, se = self._run(cmd, cwd, int(spec["timeout_s"]))
             if name == "coverage" and code == 0:
-                code = self._finish_coverage(kind, project, out_dir, cmd, int(spec["timeout_s"]))
+                code = self._finish_coverage(kind, w, out_dir, cmd, int(spec["timeout_s"]))
+            if name == "lint":
+                self._finish_lint(out_dir, [w, worktree])
             ms = int((time.monotonic() - t0) * 1000)
             log = _write_log(out_dir, name, so, se, attempt=_attempt_of(out_dir))
             rep = out_dir / report if report else None
@@ -392,19 +594,36 @@ class LocalVerifier:
                 )
         return res
 
+    def _finish_lint(self, out_dir: Path, roots: list[Path]) -> None:
+        """eslint JSON -> SARIF (no formatter), then absolute paths -> repo-relative."""
+        j = out_dir / "lint.json"
+        if j.is_file():
+            try:
+                data = json.loads(j.read_text(encoding="utf-8"))
+                (out_dir / "lint.sarif").write_text(
+                    json.dumps(eslint_json_to_sarif(data)), encoding="utf-8"
+                )
+            except (OSError, ValueError):
+                pass
+            with contextlib.suppress(OSError):
+                j.unlink()
+        sarif = out_dir / "lint.sarif"
+        if sarif.is_file():
+            relativise_sarif(sarif, roots)
+
     def _finish_coverage(
-        self, kind: str, project: Path, out_dir: Path, cmd: list[str], timeout: int
+        self, kind: str, w: Path, out_dir: Path, cmd: list[str], timeout: int
     ) -> int | None:
         """Second half of the coverage step: put the summary where the profile's report is."""
         if kind == "node":
-            src = project / "coverage" / "coverage-summary.json"
+            src = w / "coverage" / "coverage-summary.json"
             if not src.is_file():
                 return 1
             shutil.copyfile(src, out_dir / "coverage-summary.json")
             return 0
         uv = cmd[: cmd.index("coverage")]
         code, _, _ = self._run(
-            [*uv, "coverage", "json", "-o", str(out_dir / "coverage.json")], project, timeout
+            [*uv, "coverage", "json", "-o", str(out_dir / "coverage.json")], w, timeout
         )
         return code
 

@@ -56,7 +56,7 @@ Developers use `uv tool install --editable ./tsl`.
   `test_commands.py`).
 - Hook contracts are golden files: `tests/hooks/fixtures/<event>/<case>.stdin.json` and
   `<case>.expect.json` (exit code, exact stdout, `hook.log` line, `hook.decision` event).
-- The verifier runs locally by default; `TSL_VERIFIER=docker` selects Docker.
+- The verifier runs locally by default; `TSL_VERIFIER=docker` selects Docker. The local verifier needs gitleaks and semgrep (plus its rules): it fetches them once into `~/.truminds/tools` unless `TSL_NO_TOOL_DOWNLOAD` is set, and pauses (E-H3-07) rather than skip a scan.
 - Docker-dependent tests (`tests/test_docker.py`, marker `docker`) skip when no Docker
   daemon is running.
 
