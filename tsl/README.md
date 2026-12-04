@@ -56,6 +56,7 @@ Developers use `uv tool install --editable ./tsl`.
   `test_commands.py`).
 - Hook contracts are golden files: `tests/hooks/fixtures/<event>/<case>.stdin.json` and
   `<case>.expect.json` (exit code, exact stdout, `hook.log` line, `hook.decision` event).
+- The verifier runs locally by default; `TSL_VERIFIER=docker` selects Docker. The local verifier needs gitleaks and semgrep (plus its rules): it fetches them once into `~/.truminds/tools` unless `TSL_NO_TOOL_DOWNLOAD` is set, and pauses (E-H3-07) rather than skip a scan.
 - Docker-dependent tests (`tests/test_docker.py`, marker `docker`) skip when no Docker
   daemon is running.
 
@@ -72,6 +73,7 @@ Developers use `uv tool install --editable ./tsl`.
 | `test_improve.py` | `improve plan/case/check/pr` and E-IMP-01…05 |
 | `test_companion_harness.py` | `companion check` (E-COMP-01…05), `companion archive` (E-COMP-06, signed ARCHIVE.json), `harness eval` |
 | `test_injection.py` | SC-INJ-01: plugin marker file = SEC-01 §6.5, injected artifact and input flagged, clean text passes, code blocks scanned, S2 lowered without a gate failure, `tsl verify` output and PR body (SEC-T-19) |
+| `test_local_verifier.py` | Local H3 verifier (default): lock-hash reinstall, exit-code mapping, tool-missing handling |
 | `test_docker.py` | Verifier `docker run` flags (no network except prepare, read-only source, limits, non-root, cap-drop), placeholder digest refused; real Docker tests skip without a daemon |
 | `test_e2e*.py` | Simulated runs: requirement-review → decide, gates, NEEDS-INPUT/resume, retries, abort, code step → PR → `ci-verify` |
 | `hooks/test_hook_contract.py` | `tsl hook <event>` golden stdin/stdout, fail-closed and fail-open, fast path imports |

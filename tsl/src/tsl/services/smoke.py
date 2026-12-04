@@ -186,7 +186,9 @@ def smoke(
 
     # The smoke run stops before code steps, so it needs no Docker (doctor --run still checks it).
     blocking = [
-        c for c in _run_checks(rt, root) if c["status"] == "fail" and c["id"] != "docker-running"
+        c
+        for c in _run_checks(rt, root)
+        if c["status"] == "fail" and c["id"] not in ("docker-running", "verifier-local")
     ]
     if blocking:
         c = blocking[0]

@@ -21,6 +21,43 @@ def _chk(cid: str, status: str, detail: str = "", fix: str = "") -> dict[str, st
     return {"id": cid, "status": status, "detail": detail, "fix": fix}
 
 
+def _scanner_check() -> dict[str, str]:
+    """Local verifier scanners: gitleaks, semgrep and its rule set (all required)."""
+    import os
+
+    from tsl.harness import local_verifier as lv
+
+    off = bool(os.environ.get("TSL_NO_TOOL_DOWNLOAD"))
+    td = lv.TOOLS_DIR
+    gl = "exe" if sys.platform == "win32" else ""
+    sg = "semgrep.exe" if sys.platform == "win32" else "semgrep"
+    have = {
+        "gitleaks": bool(
+            shutil.which("gitleaks")
+            or (
+                td / f"gitleaks-{lv.GITLEAKS_VERSION}" / ("gitleaks." + gl if gl else "gitleaks")
+            ).is_file()
+        ),
+        "semgrep": bool(
+            shutil.which("semgrep") or (td / f"semgrep-{lv.SEMGREP_VERSION}" / "bin" / sg).is_file()
+        ),
+        "semgrep rules": bool(
+            os.environ.get("TSL_SEMGREP_CONFIG") or (td / "semgrep" / "default.yml").is_file()
+        ),
+    }
+    state = {
+        k: "present" if v else ("blocked by TSL_NO_TOOL_DOWNLOAD" if off else "will be fetched")
+        for k, v in have.items()
+    }
+    blocked = any(not v for v in have.values()) and off
+    return _chk(
+        "verifier-scanners",
+        "warn" if blocked else "pass",
+        ", ".join(f"{k}: {v}" for k, v in state.items()),
+        "Unset TSL_NO_TOOL_DOWNLOAD, or install gitleaks and semgrep (both scans are required)",
+    )
+
+
 def _recovery_checks(rt: Runtime, comp: Any, git: Any) -> list[dict[str, str]]:
     """D2: a companion sync a killed command left half-finished, and this user's stuck runs."""
     from tsl.gitops.git import STALE_GIT_LOCK_S, GitError
@@ -162,14 +199,26 @@ def _run_checks(rt: Runtime, cwd: Path) -> list[dict[str, str]]:
             )
         except Exception as exc:
             checks.append(_chk("key-registered", "fail", type(exc).__name__, "tsl login"))
-    checks.append(
-        _chk(
-            "docker-running",
-            "pass" if rt.verifier.available() else "fail",
-            "",
-            "Start Docker Desktop and wait for 'Engine running' (code steps need it)",
+    if getattr(rt.verifier, "kind", "") == "local":
+        missing = [t for t in ("git", "node", "npm", "uv") if shutil.which(t) is None]
+        checks.append(
+            _chk(
+                "verifier-local",
+                "pass" if "git" not in missing and len(missing) < 3 else "warn",
+                "missing: " + ", ".join(missing) if missing else "",
+                "Install node + npm (Node projects) or uv (Python projects)",
+            )
         )
-    )
+        checks.append(_scanner_check())
+    else:
+        checks.append(
+            _chk(
+                "docker-running",
+                "pass" if rt.verifier.available() else "fail",
+                "",
+                "Start Docker Desktop and wait for 'Engine running' (code steps need it)",
+            )
+        )
     root = find_root(cwd)
     if root is None:
         checks.append(
@@ -297,14 +346,15 @@ def doctor(
         gv = out.strip()
         git_ok = m is not None and (int(m.group(1)), int(m.group(2))) >= (2, 40)
     checks.append(_chk("git", "pass" if git_ok else "fail", gv, "Install git 2.40 or later"))
-    checks.append(
-        _chk(
-            "docker",
-            "pass" if rt.verifier.available() else "warn",
-            "",
-            "Start Docker (needed for H3 verifier containers)",
+    if getattr(rt.verifier, "kind", "") != "local":
+        checks.append(
+            _chk(
+                "docker",
+                "pass" if rt.verifier.available() else "warn",
+                "",
+                "Start Docker (needed for H3 verifier containers)",
+            )
         )
-    )
     want = plugin_version
     if want is None:
         try:

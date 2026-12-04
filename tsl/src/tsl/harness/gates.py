@@ -392,6 +392,43 @@ def _code_matches(ci: CheckInput, g: GateResult) -> None:
             )
 
 
+def upstream_scans(root: Path, inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """SAST and secrets reports from the H3 record of each change.v1 input."""
+    from tsl.core.jsonio import read_json
+    from tsl.core.paths import sibling
+
+    out: list[dict[str, Any]] = []
+    for i in inputs:
+        if i.get("schema") != "change.v1":
+            continue
+        p = root / sibling(str(i["path"]), ".checks.json")
+        if not p.is_file():
+            continue
+        for s in (read_json(p).get("verifier") or {}).get("steps", []):
+            if s.get("name") in ("sast", "secrets") and s.get("report_sha256"):
+                out.append({"kind": s["name"], "report_sha256": s["report_sha256"]})
+    return out
+
+
+def _scans_match(ci: CheckInput, g: GateResult) -> None:
+    """A secure review attaches every H3 scan, unchanged (E-SEC-03)."""
+    if ci.art.schema != "secure-review.v1":
+        return
+    want = upstream_scans(ci.root, ci.expected_inputs)
+    have = {
+        (str(s.get("kind")), str(s.get("report_sha256")))
+        for s in ci.art.front.get("scans", []) or []
+        if isinstance(s, dict)
+    }
+    for s in want:
+        if (s["kind"], s["report_sha256"]) not in have:
+            g.fail(
+                "E-SEC-03",
+                f"{s['kind']} scan {str(s['report_sha256'])[:12]} is not in scans[] unchanged",
+                "GEN-SCAN-01",
+            )
+
+
 def h5(ci: CheckInput, skill_checks: list[CheckOutcome]) -> GateResult:
     from tsl.harness.jsonpath import select
     from tsl.schemas.registry import body_hints, index
@@ -430,6 +467,7 @@ def h5(ci: CheckInput, skill_checks: list[CheckOutcome]) -> GateResult:
             ):
                 g.fail("E-POL-01", f"{ch['repo']}:{f} matches a write deny rule", "GEN-SCOPE-01")
     _code_matches(ci, g)
+    _scans_match(ci, g)
     if ci.policy and ci.tool_log and ci.tool_log.is_file() and ci.attempt is not None:
         for e in _log_entries(ci.tool_log):
             if not _in_attempt(e, ci):

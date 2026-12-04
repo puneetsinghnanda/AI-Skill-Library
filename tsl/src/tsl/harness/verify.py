@@ -133,8 +133,14 @@ def run_h3(
         outdir = ctx.comp.path(rel_dir)
         src = export_source(clone)
         try:
+            # The local verifier names its private workspace by the clone path (hash only).
+            extra_kw = {"key_path": clone} if getattr(rt.verifier, "kind", "") == "local" else {}
             res = rt.verifier.run(
-                prof, src, outdir, with_coverage=ctx.skill_for(out["step"]).id == "unit-test"
+                prof,
+                src,
+                outdir,
+                with_coverage=ctx.skill_for(out["step"]).id == "unit-test",
+                **extra_kw,
             )
         finally:
             shutil.rmtree(src, ignore_errors=True)
@@ -349,7 +355,7 @@ def compute(
             try:
                 h3, verifier = run_h3(rt, ctx, extra, changes)
             except VerifierUnavailable as exc:
-                lead = "docker unavailable" if exc.code == "E-H3-07" else "verifier stopped"
+                lead = "verifier unavailable" if exc.code == "E-H3-07" else "verifier stopped"
                 h3 = GateResult("H3", "pending", details=[f"{lead}: {exc}"])
                 extra["_unavailable"] = True
                 extra["_unavailable_code"] = exc.code
@@ -899,14 +905,6 @@ def prior_answers(
 
 def _upstream_scans(comp: Companion, inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """SAST and secrets reports from the H3 record of a change.v1 input (secure-code-review)."""
-    out: list[dict[str, Any]] = []
-    for i in inputs:
-        if i.get("schema") != "change.v1":
-            continue
-        p = comp.path(sibling(str(i["path"]), ".checks.json"))
-        if not p.is_file():
-            continue
-        for s in (read_json(p).get("verifier") or {}).get("steps", []):
-            if s.get("name") in ("sast", "secrets") and s.get("report_sha256"):
-                out.append({"kind": s["name"], "report_sha256": s["report_sha256"]})
-    return out
+    from tsl.harness.gates import upstream_scans
+
+    return upstream_scans(comp.root, inputs)
