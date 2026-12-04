@@ -781,17 +781,16 @@ def verify_inputs(
     if attempt is None:
         raise TslError("E-RUN-09", step=step, run_id=run_id)
     # The skill calls this first, so it marks the launch. H5 and H7 read the tool log from here,
-    # which leaves out calls a session made at this step before the skill ran. A relaunch in the
-    # main session moves it. A forked attempt (attempt.runner, set by the first tsl step brief)
-    # keeps its first mark: a later tsl verify --inputs or brief from the step runner must not
-    # move the window past calls the subagent already made (B1).
+    # which leaves out calls a session made at this step before the skill ran (setup). The mark
+    # is set once per attempt: a later tsl verify --inputs, which a skill runs again after
+    # editing, must not move the window past calls the attempt already made (SDD-03 §4.9).
     launched, n = iso(rt.clock()), attempt["n"]
 
     def mark(st: dict[str, Any]) -> None:
         a = latest(find_step(st, step))
         if a is None or a["n"] != n:
             return
-        if a.get("runner") and a.get("skill_started_at"):
+        if a.get("skill_started_at"):
             return
         a["skill_started_at"] = launched
 

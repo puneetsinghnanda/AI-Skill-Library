@@ -318,7 +318,7 @@ for the same build, test and lint in Docker.
 **Algorithm:**
 
 1. The log must exist, parse, and its lines up to the previous attempt must hash to the recorded `tool_log_sha256` (append-only check) → else E-POL-05.
-2. Select lines for this `step` and `attempt`.
+2. Select lines for this `step` and `attempt`, from the attempt's `skill_started_at` on. The first `tsl verify --inputs` of the attempt sets it (the first `tsl step brief` for a forked attempt), and it is set **once**: a later `tsl verify --inputs`, which a skill runs again after editing, does not move it. Calls a session made at this step before the skill launched (setup) are left out; every call after it is checked. A relaunch of the skill in the same attempt (after a resume or an interruption) keeps the window, so lines logged before the relaunch, including refused calls, stay part of the attempt's record; the next attempt starts a new window.
 3. Any line with `decision: deny` → fail with that line's code (E-POL-01, E-POL-02 or E-POL-03). These already stopped the call; H7 makes them part of the record.
 4. Any allowed line whose `tool` is not in `allowed_tools ∪ {Bash(tsl *)}` → E-POL-04. A `tsl` command may carry a safe environment prefix (`PYTHONIOENCODING`, `PYTHONUTF8`, `NO_COLOR`, `FORCE_COLOR`, `LANG`, `LC_ALL`, `TERM`). A Bash line the pre-tool hook marked `read_only` (a pipeline of known read-only programs, no redirection, chaining or substitution) → E-POL-06 instead, which is not an abort code: the step retries with the feedback to use Read, Grep or Glob.
 
