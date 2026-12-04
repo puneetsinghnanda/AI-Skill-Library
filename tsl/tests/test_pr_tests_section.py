@@ -209,3 +209,36 @@ def test_body_shows_tests_before_the_checklist(tmp_path: Path) -> None:
     # A run without a unit-test step has no Tests section.
     out = pr.body(_ctx(tmp_path), [_row("impl", "implement@1")], "High", "shop")
     assert "### Tests" not in out
+
+
+def test_verifier_results_must_match_the_signed_record(tmp_path: Path) -> None:
+    rel = _write(tmp_path, UT_STORIES, _checks(PASSING))
+    good = hashlib.sha256((tmp_path / ART / "ut.checks.json").read_bytes()).hexdigest()
+    assert pr_body.test_results(tmp_path, rel, good)[0].startswith("- **Verifier** (")
+    # Edited after the decision: no marks from it, a warning instead; the AC table still shows.
+    out = pr_body.test_results(tmp_path, rel, "0" * 64)
+    assert out[0].startswith("- ✖ **Verifier results do not match the signed record**")
+    assert not any("✔" in x for x in out)
+    assert not any(x.startswith("- **Test files") for x in out)
+    assert "| S-1 AC3 |" in "\n".join(out)
+
+
+def test_a_skipped_step_reads_skipped(tmp_path: Path) -> None:
+    steps = [dict(s) for s in PASSING]
+    steps[3]["status"] = "skip"
+    rel = _write(tmp_path, UT_STORIES, _checks(steps))
+    first = pr_body.test_results(tmp_path, rel)[0]
+    assert "SAST skipped" in first and "failed" not in first
+
+
+def test_covers_clause_and_file_labels(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+Tests in the API suite:
+- fee shows ₹500.00. Covers S-1 AC4 (₹5.00 edge).
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    t = _table(pr_body.test_results(tmp_path, rel))
+    assert t["S-1 AC4"] == "Test: fee shows ₹500.00. |"

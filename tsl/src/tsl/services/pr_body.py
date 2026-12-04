@@ -191,7 +191,7 @@ _STEP_LABEL = {
     "sast": "SAST",
     "secrets": "secrets",
 }
-_STATUS_MARK = {"pass": "✔", "fail": "✖", "error": "✖", "skipped": "skipped", "pending": "not run"}
+_STATUS_MARK = {"pass": "✔", "fail": "✖", "skip": "skipped", "pending": "not run"}  # checks.v1
 MAX_AC_ROWS = 30
 MAX_TESTS_PER_AC = 3
 TEST_CHARS = 140
@@ -260,13 +260,20 @@ def _ac_key(aid: str) -> tuple[int, int]:
 
 def _short(text: str) -> str:
     """A test line without its ids ("HMS-31 REQ-1/REQ-2:", "Covers S-1 AC1.") for the AC table."""
-    t = re.sub(r"\bCovers?\b[^.]*\.?\s*$", "", text, flags=re.IGNORECASE)
+    t = re.sub(
+        r"\s*\bCovers?\s+(?:S-\d+\s*/?\s*AC\d+|AC-\d+)(?:[^.]|\.(?!\s|$))*\.?\s*$",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
     t = re.sub(r"^(?:[A-Z]+-\d+\s+)?(?:REQ-\d+[/,\s]*)+(?:\w+\s*)?:\s*", "", t)
     return t.strip() or text
 
 
 def _file_label(path: str) -> str:
     p = path.replace("\\", "/")
+    if not _PATHISH.match(p):  # no file above the test, or a topic heading
+        return "Test"
     if "/web/" in f"/{p}" or "__tests__" in p:
         return "Web"
     if "/api/" in f"/{p}":
@@ -301,24 +308,29 @@ def _verifier_line(checks: dict[str, Any]) -> str:
         secs = s.get("duration_ms")
         took = f" ({round(int(secs) / 1000)} s)" if name == "test" and isinstance(secs, int) else ""
         parts.append(f"{_STEP_LABEL[name]} {mark}{took}")
-    failed = [s for s in ver["steps"] if s.get("status") in ("fail", "error")]
+    failed = [s for s in ver["steps"] if s.get("status") == "fail"]
     lead = "✖ **Verifier failed**" if failed else "**Verifier**"
     return f"- {lead} ({where}): " + " · ".join(parts)
 
 
-def test_results(comp_root: Path, ut_rel: str | None) -> list[str]:
-    """The PR body's Tests section from the final unit-test attempt; [] when the run has none."""
+def test_results(
+    comp_root: Path, ut_rel: str | None, checks_sha256: str | None = None
+) -> list[str]:
+    """The PR body's Tests section from the final unit-test attempt; [] when the run has none.
+    `checks_sha256` is the signed record's: verifier results are shown only from a checks.json
+    that still matches it."""
     if not ut_rel:
         return []
     try:
-        return _test_results(comp_root, ut_rel)
+        return _test_results(comp_root, ut_rel, checks_sha256)
     except Exception as exc:  # the PR must open even when these files are unreadable
         return [f"- Test results not available ({type(exc).__name__}); see {ut_rel}"]
 
 
-def _test_results(comp_root: Path, ut_rel: str) -> list[str]:
+def _test_results(comp_root: Path, ut_rel: str, checks_sha256: str | None) -> list[str]:
     import json
 
+    from tsl.core.hashing import sha256_file
     from tsl.core.paths import sibling
 
     art = comp_root / ut_rel
@@ -328,7 +340,16 @@ def _test_results(comp_root: Path, ut_rel: str) -> list[str]:
     lines: list[str] = []
     cp = comp_root / sibling(ut_rel, ".checks.json")
     checks = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else {}
-    lines.append(_verifier_line(checks) if checks else "- **Verifier:** no result recorded")
+    if checks and checks_sha256 and sha256_file(cp) != checks_sha256:
+        lines.append(
+            "- ✖ **Verifier results do not match the signed record** "
+            f"({sibling(ut_rel, '.checks.json')} changed after the step was decided)"
+        )
+        checks = {}
+    elif checks:
+        lines.append(_verifier_line(checks))
+    else:
+        lines.append("- **Verifier:** no result recorded")
     files = [
         str(f)
         for pc in checks.get("product_changes") or []

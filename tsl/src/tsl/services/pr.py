@@ -77,6 +77,7 @@ def _check_records(rt: Runtime, ctx: RunCtx) -> list[dict[str, Any]]:
                 "record": str(a["record"]),
                 "kept": _with_text(ctx, str(a["artifact"]), rec.get("findings_kept", [])),
                 "artifact": str(a["artifact"]),
+                "checks_sha256": rec.get("checks_sha256"),
                 "injection": _injection_flagged(ctx, str(a["artifact"])),
             }
         )
@@ -155,8 +156,8 @@ def body(
     ]
     lines += kept or ["- none"]
     # UX 04 §4.1: which test covers which AC and what the verifier ran, before the checklist.
-    ut_rel = next((r["artifact"] for r in rows if str(r["skill"]).startswith("unit-test@")), None)
-    tested = pb.test_results(ctx.comp.root, ut_rel)
+    ut = next((r for r in rows if str(r["skill"]).startswith("unit-test@")), None)
+    tested = pb.test_results(ctx.comp.root, ut["artifact"], ut.get("checks_sha256")) if ut else []
     if tested:
         lines += ["", "### Tests", *tested]
     lines += [
