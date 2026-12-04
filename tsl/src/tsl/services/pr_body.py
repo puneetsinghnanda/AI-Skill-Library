@@ -212,6 +212,15 @@ def _is_test_file(path: str) -> bool:
     return "/" in path or bool(re.search(r"[._](?:test|spec)\.|^test_", base))
 
 
+def _own_text(txt: str) -> str | None:
+    """The test text after a path on the same bullet ("path — text", "path (new): text")."""
+    dash = re.match(r"^`?[\w./@-]+`?\s+(?:—|-)\s+(.*)$", txt)
+    if dash:
+        return dash.group(1)
+    inline = _INLINE.match(txt)
+    return inline.group(2) if inline else None
+
+
 def _bullets(body: str, title: str) -> list[tuple[str, str]]:
     """(file, text) for each test line of a section. Layouts the unit-test step has used: a
     `path` line followed by bullets; a path bullet with nested test bullets; one bullet per file
@@ -259,17 +268,15 @@ def _bullets(body: str, title: str) -> list[tuple[str, str]]:
             continue
         if ind == 0 and kids and pm and _is_test_file(pm.group(1)):
             cur_file = pm.group(1)  # a path bullet: its sub-bullets are its tests
-            own = _INLINE.match(txt)  # "- path (new): a test of its own", then its sub-bullets
+            own = _own_text(txt)  # "- path — text" or "- path (new): text", then sub-bullets
             # Kept when it names an AC or a REQ; a plain file note ("(Vitest, own database)") not.
-            if own and (_ac_ids(own.group(2)) or re.search(r"\bREQ-\d+", own.group(2))):
-                out.append((cur_file, own.group(2)))
+            if own and (_ac_ids(own) or re.search(r"\bREQ-\d+", own)):
+                out.append((cur_file, own))
             out += [(cur_file, k) for k in kids]
             i = j
             continue
         if ind == 0 and not path_line and pm and _is_test_file(pm.group(1)):
-            dash = re.match(r"^`?[\w./@-]+`?\s+(?:—|-)\s+(.*)$", txt)
-            inline = _INLINE.match(txt)
-            rest = dash.group(1) if dash else (inline.group(2) if inline else None)
+            rest = _own_text(txt)
             if rest is not None:  # "- path — text" or "- path (new): text"
                 out.append((pm.group(1), rest))
                 i += 1

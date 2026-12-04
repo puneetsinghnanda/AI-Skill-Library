@@ -417,3 +417,15 @@ schema: ut.v1
         "REQ-3",
     ]
     assert "<details><summary>All 3 test lines</summary>" in out  # the file note is not a test
+
+
+def test_a_dash_path_bullet_with_its_own_test_and_sub_bullets(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+- api/test/x.test.ts — 404 for an unknown id. Covers S-1 AC2.
+  - returns the fee. Covers S-1 AC1.
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    assert list(_table(pr_body.test_results(tmp_path, rel))) == ["S-1 AC1", "S-1 AC2"]
