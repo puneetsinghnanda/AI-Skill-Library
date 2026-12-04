@@ -318,7 +318,7 @@ for the same build, test and lint in Docker.
 **Algorithm:**
 
 1. The log must exist, parse, and its lines up to the previous attempt must hash to the recorded `tool_log_sha256` (append-only check) → else E-POL-05.
-2. Select lines for this `step` and `attempt`.
+2. Select lines for this `step` and `attempt`, from the attempt's `skill_started_at` on. The first `tsl verify --inputs` of the attempt sets it (the first `tsl step brief` for a forked attempt), and it is set **once**: a later `tsl verify --inputs`, which a skill runs again after editing, does not move it. Calls a session made at this step before the skill launched (setup) are left out; every call after it is checked. A relaunch of the skill in the same attempt (after a resume or an interruption) keeps the window, so lines logged before the relaunch, including refused calls, stay part of the attempt's record; the next attempt starts a new window.
 3. Any line with `decision: deny` → fail with that line's code (E-POL-01, E-POL-02 or E-POL-03). These already stopped the call; H7 makes them part of the record.
 4. Any allowed line whose `tool` is not in `allowed_tools ∪ {Bash(tsl *)}` → E-POL-04. A `tsl` command may carry a safe environment prefix (`PYTHONIOENCODING`, `PYTHONUTF8`, `NO_COLOR`, `FORCE_COLOR`, `LANG`, `LC_ALL`, `TERM`). A Bash line the pre-tool hook marked `read_only` (a pipeline of known read-only programs, no redirection, chaining or substitution) → E-POL-06 instead, which is not an abort code: the step retries with the feedback to use Read, Grep or Glob.
 
@@ -801,7 +801,7 @@ Evaluate top to bottom; the first matching row wins. This expands the Doc 3 §5.
 | --- | --- | --- | --- | --- |
 | 1 | Any gate code in {E-SEC-01, E-SEC-02, E-POL-01, E-POL-02, E-POL-03, E-POL-04, E-POL-05} | ABORT | 5 | Run → COMPLETED (reason `aborted`), lock released, `security.abort` event |
 | 2 | H3 failed and `attempts.fix ≥ 3` (R-02), or another gate failed and `attempts.check ≥ 2` (R-01) | ESCALATE | 4 | `approvals.md` gate entry, run → PAUSED_APPROVAL |
-| 3 | H6 failed | RETRY (upstream) | 2 | `next.rerun_step` = stale step (SDD-02) |
+| 3 | H6 failed | RETRY (upstream) | 2 | `next.rerun_step` = stale step (SDD-02). H6 alone with a stale step uses no budget and does not count in row 2. With no stale step to re-run (an upstream record missing, unsigned or not passed), `attempts.check += 1`; another gate failing with it is charged as usual (H3 `attempts.fix`, others `attempts.check`), so row 2 escalates once the budget is used |
 | 4 | H3 failed | RETRY (fix loop) | 2 | `attempts.fix += 1`; failures returned as input |
 | 5 | Any other gate failed | RETRY | 2 | `attempts.check += 1` |
 | 6 | S4 > 0 | NEEDS-INPUT | 4 | `open-questions.md` from blocker findings and blocking questions; run → PAUSED_INPUT |
