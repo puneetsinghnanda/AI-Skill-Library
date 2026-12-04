@@ -365,3 +365,18 @@ def test_the_section_stays_under_the_size_cap(tmp_path: Path) -> None:
     # A normal section is unchanged.
     small = _write(tmp_path, UT_STORIES, _checks(PASSING))
     assert "</details>" in pr_body.test_results(tmp_path, small)
+
+
+def test_capped_pointers_keep_the_full_counts(tmp_path: Path) -> None:
+    long = "&" * 300
+    # 100 tests over 60 stories: 180 ACs, of which the table shows 30 before the cap.
+    tests = "\n".join(
+        f"- test {n} {long}. Covers S-{n % 60 + 1} AC1, AC2, AC3." for n in range(1, 101)
+    )
+    ut = f"---\nschema: ut.v1\n---\n## Tests\n`api/test/big.test.ts`:\n{tests}\n"
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    out = pr_body.test_results(tmp_path, rel)
+    assert f"- All 100 test lines: see {rel}" in out
+    shown = sum(1 for x in out if x.startswith("| S-"))
+    more = next(x for x in out if x.startswith("| … | and "))
+    assert more == f"| … | and {180 - shown} more rows in {rel} |"

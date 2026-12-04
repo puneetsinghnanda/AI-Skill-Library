@@ -387,7 +387,8 @@ def _cap(lines: list[str], ut_rel: str) -> list[str]:
     if "</details>" in lines:
         start = next(i for i, x in enumerate(lines) if x.startswith("<details>"))
         end = lines.index("</details>")
-        n = len([x for x in lines[start:end] if x.startswith("- ")])
+        total = re.search(r"All (\d+) test lines", lines[start])
+        n = total.group(1) if total else "the"
         lines = [*lines[:start], f"- All {n} test lines: see {ut_rel}", *lines[end + 1 :]]
     heads = ("| AC | Covered by |", "| Requirement | Covered by |")
     rows = [
@@ -400,6 +401,9 @@ def _cap(lines: list[str], ut_rel: str) -> list[str]:
         lines.pop(rows.pop())
         dropped += 1
     if dropped:
+        for x in lines:  # rows the table had already left out ("| … | and 150 more ACs …")
+            if earlier := re.match(r"^\| … \| and (\d+) more", x):
+                dropped += int(earlier.group(1))
         lines = [x for x in lines if not x.startswith("| … |")]
         at = max(i for i, x in enumerate(lines) if x.startswith("| "))
         lines.insert(at + 1, f"| … | and {dropped} more rows in {ut_rel} |")
