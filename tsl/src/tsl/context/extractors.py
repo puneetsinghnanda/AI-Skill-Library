@@ -100,6 +100,7 @@ class RepoTree:
                     "source": _src(view, src),
                 }
             )
+        view.prefetch([f for f in files if f.endswith(JS_EXT)])
         for f in files:
             if not f.endswith(JS_EXT):
                 continue
@@ -161,6 +162,10 @@ class NpmManifests:
     def extract(self, view: RepoView) -> ExtractResult:
         res = ExtractResult()
         files = view.list_files()
+        manifests = ("package.json", "package-lock.json")
+        view.prefetch(
+            [f for f in files if f.endswith(JS_EXT) or posixpath.basename(f) in manifests]
+        )
         locked: dict[str, str] = {}
         for f in files:
             if posixpath.basename(f) == "package-lock.json":
@@ -246,6 +251,7 @@ class JsRoutes:
     def extract(self, view: RepoView) -> ExtractResult:
         res = ExtractResult()
         files = [f for f in view.list_files() if f.endswith(JS_EXT)]
+        view.prefetch(files)
         texts = {f: t for f in files if (t := view.read_text(f)) is not None}
         prefix: dict[str, str] = {}
         for f, text in texts.items():
@@ -450,6 +456,7 @@ class SqlMigrations:
         cols: dict[str, dict[str, Any]] = {}
         indexes: dict[str, dict[str, Any]] = {}
         dml_files = 0
+        view.prefetch(self._files(view))
         for f in self._files(view):
             text = view.read_text(f)
             if text is None:
@@ -608,6 +615,9 @@ class JsTestLayout:
         res = ExtractResult()
         mods = modules_of(view)
         fw_by_mod: dict[str, str] = {}
+        manifests = ["package.json" if m == "." else f"{m}/package.json" for m in mods]
+        files = set(view.list_files())
+        view.prefetch([f for f in [*manifests, *self._tests(view)] if f in files])
         for m in mods:
             pj = view.read_text("package.json" if m == "." else f"{m}/package.json")
             try:
