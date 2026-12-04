@@ -169,6 +169,59 @@ def test_ac_values_must_be_in_the_added_test_lines_hms30(tmp_path: Path) -> None
     assert _outcome(env, "unit-test", "unit-test.ac-values-in-tests")[0] == "skip"
 
 
+# ---------------------------------------------------------------- unit-test: change plan
+def _plan_env(tmp_path: Path, tests: str, trace: list[str], added: str = "make(21)") -> CheckEnv:
+    plan = {
+        "schema": "change-plan.v1",
+        "requirements": [
+            {"id": "REQ-1", "status": "known"},
+            {"id": "REQ-2", "status": "assumed"},
+            {"id": "REQ-3", "status": "unknown"},
+        ],
+        "acceptance_criteria": [
+            {"id": "AC-1", "text": "Given 21 rows, when page 2 opens, then the 21st shows"},
+            {"id": "AC-10", "text": "Given no rows, when the list opens, then it says so"},
+        ],
+    }
+    _write_front(tmp_path, "in/plan.md", plan)
+    return CheckEnv(
+        {"schema": "ut-result.v1", "trace": trace},
+        f"# Unit tests\n## Tests\n- {tests}\n## Unknown\nNone\n",
+        tmp_path,
+        ["in/plan.md"],
+        {},
+        {"plan": "in/plan.md"},
+        code_added=lambda: {"api/test/list.test.ts": added},
+    )
+
+
+def test_every_plan_ac_is_named(tmp_path: Path) -> None:
+    env = _plan_env(tmp_path, "REQ-1: page 2 (AC-10)", ["REQ-1", "REQ-2"])
+    status, _, detail = _outcome(env, "unit-test", "unit-test.plan-acs-named")
+    assert status == "fail" and detail == "AC-1 not named in Tests or Unknown"  # AC-10 is not AC-1
+    under_unknown = env.body.replace("None", "- U-1: AC-1 needs a browser.")
+    env = CheckEnv(env.front, under_unknown, tmp_path, [], {}, env.named_inputs)
+    assert _outcome(env, "unit-test", "unit-test.plan-acs-named")[0] == "pass"
+
+
+def test_every_covered_plan_req_is_traced(tmp_path: Path) -> None:
+    env = _plan_env(tmp_path, "AC-1, AC-10", ["REQ-1"])
+    status, _, detail = _outcome(env, "unit-test", "unit-test.plan-reqs-traced")
+    assert status == "fail" and "REQ-2" in detail and "REQ-3" not in detail  # unknown: exempt
+    env = _plan_env(tmp_path, "AC-1, AC-10", ["REQ-1", "REQ-2"])
+    assert _outcome(env, "unit-test", "unit-test.plan-reqs-traced")[0] == "pass"
+
+
+def test_plan_ac_values_must_be_in_the_added_test_lines(tmp_path: Path) -> None:
+    cid = "unit-test.plan-ac-values-in-tests"
+    env = _plan_env(tmp_path, "page 2 (AC-1)", ["REQ-1"], "make(5)")
+    assert _outcome(env, "unit-test", cid) == (
+        "fail", "hint", "no added test line holds a value of AC-1 (21)",
+    )  # fmt: skip
+    assert _outcome(_plan_env(tmp_path, "page 2 (AC-1)", ["REQ-1"]), "unit-test", cid)[0] == "pass"
+    assert _outcome(_ut_env(tmp_path, [S4], added={}), "unit-test", cid)[0] == "skip"
+
+
 def test_values_of_and_value_forms() -> None:
     assert values_of("Given 21 matching (S-2 AC1) at 09:30, then the 21st shows") == ["09:30", "21"]
     assert values_of("Given one appointment, when REQ-4 applies, then it shows") == []

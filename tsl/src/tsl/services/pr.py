@@ -157,7 +157,8 @@ def body(
     lines += [
         "",
         "### Reviewer checklist",
-        "- [ ] Change matches the ticket and the approved design",
+        "- [ ] Change matches the ticket and the approved "
+        + ("plan" if art.get("plan") else "design"),
         "- [ ] Findings above are acceptable",
         "- [ ] No client data, secrets or unrelated files in the diff",
         "",

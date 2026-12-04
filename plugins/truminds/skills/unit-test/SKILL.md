@@ -154,10 +154,11 @@ Make the product-repo edits and run the local checks first (Method 4), then writ
 to data.artifact_path. Then run `tsl verify <data.artifact_path> --self-check --json` once. If
 data.fix lists items, fix only what each item names, with targeted edits, and leave everything else
 unchanged; do not rewrite the whole artifact or redo the step. A failing
-unit-test.acs-named or unit-test.reqs-traced check names an AC or a REQ of the stories that no
+unit-test.acs-named or unit-test.reqs-traced check (stories), or unit-test.plan-acs-named or
+unit-test.plan-reqs-traced (change plan), names an AC or a REQ that no
 Tests line covers: add the test, or list it under Unknown with the reason. data.hints lists
 checks that match text and can be wrong; they do not lower S2. For the hint
-unit-test.ac-values-in-tests, change a test only when its data really cannot reach the AC's case
+unit-test.ac-values-in-tests or unit-test.plan-ac-values-in-tests, change a test only when its data really cannot reach the AC's case
 (21 rows for the 21st). If a fix changed product
 code, run the Method 4 command once more, then copy code[] again from a fresh `--inputs` run.
 Make every edit, then hand over without running the self-check again. Do not run builds or tests

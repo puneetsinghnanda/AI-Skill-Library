@@ -66,3 +66,13 @@ checks:
   items: $.acceptance_criteria[*]
   named_in: [Tests]
   files: '(^|/)(test|tests|__tests__)/|\.(test|spec)\.[a-z]+$'
+# The same hint for a small change, over the plan's criteria (AC-n).
+- id: unit-test.plan-ac-values-in-tests
+  kind: values-in-code
+  gate: hint
+  each_input: plan
+  optional_input: true
+  each: $
+  items: $.acceptance_criteria[*]
+  named_in: [Tests]
+  files: '(^|/)(test|tests|__tests__)/|\.(test|spec)\.[a-z]+$'

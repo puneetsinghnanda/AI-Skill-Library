@@ -364,7 +364,7 @@
               "items": {
                 "type": "string",
                 "pattern": "^\\$",
-                "description": "values-in-code: path, inside each `each` object, of the items (with id and text) whose values the code must hold."
+                "description": "values-in-code: path, inside each `each` object, of the items (with id and text) whose values the code must hold. An `each` object without an id (`$`, a change plan) has its items named by their own id."
               },
               "named_in": {
                 "type": "array",

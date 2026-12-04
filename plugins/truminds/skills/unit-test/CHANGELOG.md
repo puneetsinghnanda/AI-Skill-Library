@@ -4,7 +4,9 @@
 - brownfield-small now plans in one step (change-plan). New optional input `plan`
   (change-plan.v1): its acceptance criteria (AC-n) are covered and named on Tests lines in place
   of the stories' S-n ACm. Checks unit-test.plan-acs-named and unit-test.plan-reqs-traced mirror
-  the stories checks and skip when the step has no plan. stories stay accepted, so the other
+  the stories checks, and the hint
+  unit-test.plan-ac-values-in-tests mirrors ac-values-in-tests; all skip when the step has no plan.
+  Hand-over names the plan checks. New eval case EC-14 (plan input). stories stay accepted, so the other
   workflows are unchanged.
 - MINOR: new optional input, same tools and output schema. Needs a signed eval result for this
   version before any status change (SKL-V13).
