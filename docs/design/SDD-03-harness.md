@@ -801,7 +801,7 @@ Evaluate top to bottom; the first matching row wins. This expands the Doc 3 §5.
 | --- | --- | --- | --- | --- |
 | 1 | Any gate code in {E-SEC-01, E-SEC-02, E-POL-01, E-POL-02, E-POL-03, E-POL-04, E-POL-05} | ABORT | 5 | Run → COMPLETED (reason `aborted`), lock released, `security.abort` event |
 | 2 | H3 failed and `attempts.fix ≥ 3` (R-02), or another gate failed and `attempts.check ≥ 2` (R-01) | ESCALATE | 4 | `approvals.md` gate entry, run → PAUSED_APPROVAL |
-| 3 | H6 failed | RETRY (upstream) | 2 | `next.rerun_step` = stale step (SDD-02) |
+| 3 | H6 failed | RETRY (upstream) | 2 | `next.rerun_step` = stale step (SDD-02). H6 alone with a stale step uses no budget and does not count in row 2. With no stale step to re-run (an upstream record missing, unsigned or not passed), `attempts.check += 1`; another gate failing with it is charged as usual (H3 `attempts.fix`, others `attempts.check`), so row 2 escalates once the budget is used |
 | 4 | H3 failed | RETRY (fix loop) | 2 | `attempts.fix += 1`; failures returned as input |
 | 5 | Any other gate failed | RETRY | 2 | `attempts.check += 1` |
 | 6 | S4 > 0 | NEEDS-INPUT | 4 | `open-questions.md` from blocker findings and blocking questions; run → PAUSED_INPUT |
