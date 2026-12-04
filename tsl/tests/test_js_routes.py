@@ -18,6 +18,9 @@ class FakeView:
     def list_files(self, pattern: str = "**") -> list[str]:
         return list(self.files)
 
+    def prefetch(self, paths: list[str]) -> None:
+        pass
+
     def read_text(self, path: str, max_bytes: int = 0) -> str | None:
         return self.files.get(path)
 

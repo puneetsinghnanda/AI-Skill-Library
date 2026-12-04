@@ -49,6 +49,7 @@ class RepoView:
     extra_exclude: list[str] = field(default_factory=list)
     excluded_count: int = 0
     _files: list[str] | None = None
+    _blobs: dict[str, bytes] = field(default_factory=dict)
 
     def list_files(self, pattern: str = "**") -> list[str]:
         if self._files is None:
@@ -60,10 +61,18 @@ class RepoView:
             return list(self._files)
         return [f for f in self._files if match(f, pattern)]
 
+    def prefetch(self, paths: list[str]) -> None:
+        """Read the files an extractor is about to read with one git process (a process per
+        file is slow, most of all on Windows). Excluded paths are never asked for."""
+        new = [p for p in paths if p not in self._blobs and not excluded(p, self.extra_exclude)]
+        self._blobs.update(Git(self.clone).show_many(self.commit, new))
+
     def read_text(self, path: str, max_bytes: int = MAX_READ) -> str | None:
         if excluded(path, self.extra_exclude):
             return None
-        data = Git(self.clone).show(self.commit, path)
+        data = self._blobs.get(path)
+        if data is None:
+            data = Git(self.clone).show(self.commit, path)
         if data is None or len(data) > max_bytes or b"\0" in data[:8000]:
             return None
         return data.decode("utf-8", errors="replace")
