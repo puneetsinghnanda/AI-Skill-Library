@@ -362,8 +362,12 @@ class _Loop:
                 raise TslError(
                     exc.code,
                     f"Paused at {step}: the code checks could not run ({exc.message})",
-                    next=f"Start Docker Desktop, then run tsl next {self.run_id} "
-                    "(or tell the session to continue)",
+                    next=(
+                        "Install the missing tool (see the message), then"
+                        if getattr(getattr(self.rt, "verifier", None), "kind", "") == "local"
+                        else "Start Docker Desktop, then"
+                    )
+                    + f" run tsl next {self.run_id} (or tell the session to continue)",
                     data=exc.data,
                 ) from None
             if any(g.get("status") == "fail" for g in (exc.data or {}).get("gates", [])):

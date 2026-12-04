@@ -16,7 +16,7 @@ from helpers import World, ticket_snapshot
 from tsl.core.hashing import sha256_bytes
 from tsl.gitops.git import Git, worktree_tree
 from tsl.harness import verifier as vmod
-from tsl.harness.gates import GateResult, _code_matches, _foundation
+from tsl.harness.gates import GateResult, _code_matches, _foundation, _scans_match
 
 
 def test_verify_inputs_envelope_carries_the_branch_diff_for_code_skills(world: World) -> None:
@@ -123,3 +123,47 @@ def test_lookup_paths_expand_run_and_ticket(tmp_path: Path) -> None:
     assert _expand(env, "artifacts/{ticket}/{run_id}/impl.checks.json") == (
         "artifacts/HMS-1/run_X/impl.checks.json"
     )
+
+
+def _secrev_ci(tmp_path: Path, scans: list[dict[str, Any]]) -> Any:
+    (tmp_path / "change.md").write_text("x")
+    (tmp_path / "change.checks.json").write_text(
+        json.dumps(
+            {
+                "verifier": {
+                    "steps": [
+                        {"name": "secrets", "report_sha256": "a" * 64},
+                        {"name": "sast", "report_sha256": "b" * 64},
+                        {"name": "lint", "report_sha256": "c" * 64},
+                    ]
+                }
+            }
+        )
+    )
+    return SimpleNamespace(
+        root=tmp_path,
+        art=SimpleNamespace(schema="secure-review.v1", front={"scans": scans}),
+        expected_inputs=[{"path": "change.md", "schema": "change.v1"}],
+    )
+
+
+def test_secure_review_must_attach_every_h3_scan(tmp_path: Path) -> None:
+    both = [
+        {"kind": "secrets", "report_sha256": "a" * 64},
+        {"kind": "sast", "report_sha256": "b" * 64},
+    ]
+    g = GateResult("H5")
+    _scans_match(_secrev_ci(tmp_path, both), g)
+    assert g.status != "fail"
+    for bad in (both[:1], [both[0], {"kind": "sast", "report_sha256": "d" * 64}]):
+        g = GateResult("H5")
+        _scans_match(_secrev_ci(tmp_path, bad), g)
+        assert g.status == "fail" and g.codes == ["E-SEC-03"]
+
+
+def test_scans_check_does_nothing_without_h3_scans(tmp_path: Path) -> None:
+    ci = _secrev_ci(tmp_path, [])
+    ci.expected_inputs = []
+    g = GateResult("H5")
+    _scans_match(ci, g)
+    assert g.status != "fail"

@@ -418,6 +418,71 @@ def test_harness_eval_below_target(world: World, tmp_path: Path) -> None:
     assert any("H2 precision" in x for x in env["data"]["misses"])
 
 
+def test_harness_eval_is_not_on_target_with_an_unmeasured_gate(
+    world: World, tmp_path: Path
+) -> None:
+    # H-10: H6 and H7 skip when a case is scored on its own, so this label cannot be measured.
+    root = tmp_path / "cases"
+    _labelled_set(root)
+    meta = root / "h2-missing-unknown-01" / "case.yaml"
+    case = yaml.safe_load(meta.read_text())
+    case["expect"]["gates"]["H7"] = "fail"
+    meta.write_text(yaml.safe_dump(case))
+    code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
+    assert env is not None and (code, env["code"]) == (2, "E-HARN-01")
+    assert env["data"]["unmeasured"] == ["h2-missing-unknown-01:H7"]
+    assert any("not measurable: h2-missing-unknown-01:H7" in x for x in env["data"]["misses"])
+
+
+def test_harness_eval_is_not_on_target_when_an_outcome_differs(
+    world: World, tmp_path: Path
+) -> None:
+    # H-10: the gate labels match, but the case's outcome does not.
+    root = tmp_path / "cases"
+    _labelled_set(root)
+    meta = root / "h2-missing-unknown-01" / "case.yaml"
+    case = yaml.safe_load(meta.read_text())
+    case["expect"]["outcome"] = "ABORT"
+    meta.write_text(yaml.safe_dump(case))
+    code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
+    assert env is not None and (code, env["code"]) == (2, "E-HARN-01")
+    assert any("differ from the label: h2-missing-unknown-01" in x for x in env["data"]["misses"])
+
+
+def test_harness_eval_a_pass_label_is_met_by_a_gate_that_skips(
+    world: World, tmp_path: Path
+) -> None:
+    # PR #88 review: a skip is not a failure, so `H7: pass` on a standalone case is no miss.
+    root = tmp_path / "cases"
+    _labelled_set(root)
+    meta = root / "h2-missing-unknown-01" / "case.yaml"
+    case = yaml.safe_load(meta.read_text())
+    case["expect"]["gates"]["H7"] = "pass"
+    meta.write_text(yaml.safe_dump(case))
+    code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
+    assert env is not None
+    assert code == 0, env["data"]["misses"]
+    assert env["data"]["unmeasured"] == ["h2-missing-unknown-01:H7"]
+
+
+def test_harness_eval_a_gate_labelled_skip_that_fails_is_a_miss(
+    world: World, tmp_path: Path
+) -> None:
+    # PR #88 review: `skip` labels were never compared, so a gate that should not run but failed
+    # still scored on target.
+    root = tmp_path / "cases"
+    _labelled_set(root)
+    meta = root / "h2-missing-unknown-01" / "case.yaml"
+    case = yaml.safe_load(meta.read_text())
+    case["expect"]["gates"]["H2"] = "skip"  # H2 fails on this case
+    meta.write_text(yaml.safe_dump(case))
+    code, env, _, _ = world.cli(["harness", "eval", "--code-only", "--dir", str(root), "--json"])
+    assert env is not None and (code, env["code"]) == (2, "E-HARN-01")
+    assert any(
+        "labelled skip but failed: h2-missing-unknown-01:H2" in x for x in env["data"]["misses"]
+    )
+
+
 def test_harness_eval_without_cases(world: World, tmp_path: Path) -> None:
     code, env, _, _ = world.cli(["harness", "eval", "--dir", str(tmp_path / "none"), "--json"])
     assert env is not None and (code, env["code"]) == (3, "E-ENV-01")

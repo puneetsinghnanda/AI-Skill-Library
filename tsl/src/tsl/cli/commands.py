@@ -1038,6 +1038,12 @@ def improve_pr(
     return emit_ok(f"Pull request #{data['pr']['number']} opened", data)
 
 
+def _cut(text: str, limit: int) -> str:
+    """`text` within `limit` characters; a cut one ends with "... (all in data.misses)"."""
+    tail = " ... (all in data.misses)"
+    return text if len(text) <= limit else text[: limit - len(tail)] + tail
+
+
 @harness_app.command("eval")
 @command
 def harness_eval(
@@ -1052,7 +1058,7 @@ def harness_eval(
         return emit_ok(f"Harness accuracy on target ({data['cases']} cases)", data)
     return emit_err(
         "E-HARN-01",
-        render(CATALOGUE["E-HARN-01"].message, detail="; ".join(misses)[:200]),
+        render(CATALOGUE["E-HARN-01"].message, detail=_cut("; ".join(misses), 200)),
         CATALOGUE["E-HARN-01"].next,
         data,
     )

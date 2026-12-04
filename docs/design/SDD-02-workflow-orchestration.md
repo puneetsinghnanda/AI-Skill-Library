@@ -572,7 +572,7 @@ Never decide pass or fail yourself. Never edit state.json, records or approvals.
 
 **Budget exhausted.** When a retry would exceed the budget for its kind (Doc 5 R-01, R-02), `tsl decide` returns ESCALATE instead (Doc 3 §5.4 `gate_outcome`). The approvals entry gives the reason `retry budget exhausted (<kind>)`.
 
-**Which budget a RETRY uses.** H3 failures use `verifier`. Other hard-gate failures (H1, H2, H4 invented values, H5 trace) use `checks`. Major findings use `review`. A post-write hook block inside an open attempt also counts: each blocked write adds 1 to `checks` (or `verifier` for H3), as Doc 5 §4.2 says. When the budget is used up, `tsl verify` tells Claude to run `tsl decide` now. Decide then escalates.
+**Which budget a RETRY uses.** H3 failures use `verifier`. Other hard-gate failures (H1, H2, H4 invented values, H5 trace) use `checks`. An H6 failure alone that re-runs a stale upstream step uses no budget; one with no stale step to re-run (an upstream record missing, unsigned or not passed) uses `checks`, and another gate failing with it is charged as usual (H3 to `verifier`, others to `checks`), so it cannot retry for ever. Major findings use `review`. A post-write hook block inside an open attempt also counts: each blocked write adds 1 to `checks` (or `verifier` for H3), as Doc 5 §4.2 says. When the budget is used up, `tsl verify` tells Claude to run `tsl decide` now. Decide then escalates.
 
 ### 8.2 Feedback on retry (`feedback.v1`)
 
