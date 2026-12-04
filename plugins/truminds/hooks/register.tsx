@@ -380,10 +380,12 @@ async function readSessionId($: any): Promise<void> {
   sessionId = String((await $.session.id()) ?? '') || undefined
 }
 
-async function maybeDrive($: any): Promise<void> {
-  const out = await tslRun($, ['state', 'show', '--progress', '--json'])
-  const p = out ? parseProgress(out) : undefined
-  if (!p || p === NO_REPO || p.driver !== 'mod' || p.status !== 'RUNNING' || isDriving(p.run_id)) return
+// Works from the panel's own refresh, so a turn costs no second tsl call (and none while idle).
+async function maybeDrive($: any, refreshed: Promise<void>): Promise<void> {
+  await refreshed
+  const d: Panel = await read($, panel)
+  const p = d.progress
+  if (d.stale || !p || p.driver !== 'mod' || p.status !== 'RUNNING' || isDriving(p.run_id)) return
   const deps: Deps = {
     tsl: async (args) => {
       const o = await tslRun($, args)
@@ -456,10 +458,11 @@ export const register: Register = (on) => {
       } else finished.set(id, text)
     }
     const r = await next(e)
-    if (!idle) void refresh($).catch(() => undefined)
+    const refreshed = idle ? undefined : refresh($)
     // The main session's turn ended (not a subagent's): a run it started with the mod driver is
     // driven by code from here. Otherwise nothing happens and the run skill's loop stays.
-    if (!(e as any).agentId) void maybeDrive($).catch(() => undefined)
+    if (refreshed && !id) void maybeDrive($, refreshed).catch(() => undefined)
+    else void refreshed?.catch(() => undefined)
     return r
   })
 
