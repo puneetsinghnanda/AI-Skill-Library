@@ -397,3 +397,23 @@ schema: ut.v1
     assert list(t) == ["S-1 AC1", "S-1 AC2", "S-1 AC3"]
     assert t["S-1 AC2"].startswith("API: unknown id is 404")
     assert t["S-1 AC3"].startswith("Web: shows the fee")
+
+
+def test_a_path_bullets_own_req_only_test_is_kept(tmp_path: Path) -> None:
+    ut = """---
+schema: ut.v1
+---
+## Tests
+- api/test/x.test.ts (new): 404 for an unknown id (REQ-3).
+  - returns the fee (REQ-1).
+- api/test/y.test.ts (Vitest, own database):
+  - lists them (REQ-2).
+"""
+    rel = _write(tmp_path, ut, _checks(PASSING))
+    out = pr_body.test_results(tmp_path, rel)
+    assert [x.split(" |")[0][2:] for x in out if x.startswith("| REQ-")] == [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+    ]
+    assert "<details><summary>All 3 test lines</summary>" in out  # the file note is not a test

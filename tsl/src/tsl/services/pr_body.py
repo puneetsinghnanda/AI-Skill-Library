@@ -260,7 +260,8 @@ def _bullets(body: str, title: str) -> list[tuple[str, str]]:
         if ind == 0 and kids and pm and _is_test_file(pm.group(1)):
             cur_file = pm.group(1)  # a path bullet: its sub-bullets are its tests
             own = _INLINE.match(txt)  # "- path (new): a test of its own", then its sub-bullets
-            if own and _ac_ids(own.group(2)):
+            # Kept when it names an AC or a REQ; a plain file note ("(Vitest, own database)") not.
+            if own and (_ac_ids(own.group(2)) or re.search(r"\bREQ-\d+", own.group(2))):
                 out.append((cur_file, own.group(2)))
             out += [(cur_file, k) for k in kids]
             i = j
