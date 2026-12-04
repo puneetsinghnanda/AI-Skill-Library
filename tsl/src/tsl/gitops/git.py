@@ -22,6 +22,8 @@ REPAIR_HINT = (
     "repairs it; tsl doctor --run shows what is left"
 )
 _LEFTOVER = ("index.lock", "rebase-merge", "rebase-apply", "rebase in progress", "middle of")
+# Commands that take .git/index.lock: run again when another git process holds it right now.
+_INDEX_WRITERS = ("add", "rm", "mv", "commit", "reset", "checkout")
 
 
 def _hint(text: str) -> str | None:
@@ -79,12 +81,23 @@ class Git:
     def run(
         self, *args: str, check: bool = True, input_: str | None = None, timeout: float = 60
     ) -> subprocess.CompletedProcess[str]:
-        try:
-            p = proc.run(
-                ["git", *args], cwd=self.cwd, input_=input_, env=self._env(), timeout=timeout
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise GitError(args[0], type(exc).__name__) from exc
+        for wait in (0.2, 0.5, 1.0, 2.0, None):
+            try:
+                p = proc.run(
+                    ["git", *args], cwd=self.cwd, input_=input_, env=self._env(), timeout=timeout
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise GitError(args[0], type(exc).__name__) from exc
+            # Another git process (a second tsl command, an IDE) holds the index right now:
+            # the command did nothing, so wait and run it again.
+            if (
+                wait is None
+                or p.returncode == 0
+                or args[0] not in _INDEX_WRITERS
+                or "index.lock" not in (p.stderr or "")
+            ):
+                break
+            time.sleep(wait)
         if check and p.returncode != 0:
             text = (p.stderr or p.stdout).strip()
             lines = text.splitlines()

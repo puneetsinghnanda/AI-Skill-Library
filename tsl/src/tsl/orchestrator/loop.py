@@ -26,9 +26,15 @@ from tsl.core.repo import Companion
 from tsl.core.runtime import Runtime
 from tsl.harness import plain
 from tsl.orchestrator.extensions import ask_raised, phase
-from tsl.orchestrator.next import _action_for_attempt, next_action, pinned_and_heartbeat
+from tsl.orchestrator.next import (
+    _action_for_attempt,
+    _forked,
+    next_action,
+    open_ready_forked,
+    pinned_and_heartbeat,
+)
 from tsl.orchestrator.run import RunCtx
-from tsl.state.store import latest
+from tsl.state.store import latest, open_steps
 
 SCHEMA = "next-action.v2"
 FIX_ROUNDS = 2  # self-check rounds per attempt before the full checks run anyway
@@ -54,6 +60,7 @@ class _Loop:
         self.rt, self.comp, self.run_id = rt, comp, run_id
         self.warnings: list[dict[str, str]] = []
         self.notes: list[str] = []  # outcomes reached during this call, shown before the action
+        self.mod = False  # this call is the mod driver's (tsl next --all)
 
     # ----------------------------------------------------------------- helpers
     def _sha(self, rel: str) -> str | None:
@@ -153,6 +160,10 @@ class _Loop:
         out.update(extra)
         return out
 
+    def _wait(self, say: str) -> dict[str, Any]:
+        """Not the caller's to act on: the other driver has it. Changes nothing."""
+        return {"schema": SCHEMA, "action": "wait", "run_id": self.run_id, "say": self._say(say)}
+
     def _current_action(self, ctx: RunCtx, action: str, step: str, n: int) -> None:
         """D2: what was handed out, by which session, since when (same action keeps its time)."""
         cur = ctx.state.get("current_action") or {}
@@ -185,7 +196,11 @@ class _Loop:
                     ctx.assert_lock_held()
                     ctx.assert_session()
                     pinned_and_heartbeat(self.rt, self.comp, ctx)
-                out = self._in_step(ctx, str(cur["step"]), a)
+                step = str(cur["step"])
+                if not self.mod and st.get("driver") == "mod" and _forked(ctx, step):
+                    # one driver per step: no checks, review or decision from here
+                    return self._wait(f"{step} is running in the background")
+                out = self._in_step(ctx, step, a)
                 if out is not None:
                     return out
                 continue  # a decision was made: ask next_action what follows
@@ -219,6 +234,58 @@ class _Loop:
                 continue
             return self._run_level(act, "Run complete" if act == "done" else "Run stopped")
         raise RuntimeError(f"next: no stable action after {MAX_HOPS} hops")
+
+    def run_all(self) -> dict[str, Any]:
+        """tsl next --all: the instructions of every open step at once (action "batch").
+
+        Ready forked steps open side by side (open_ready_forked); each open step gets its own
+        instruction, and a decision on one step leaves the others open. With no step open, or
+        a run that is not RUNNING, it is the single form's one action, in a batch of one."""
+        self.mod = True
+        for _ in range(MAX_HOPS):
+            st = RunCtx(self.rt, self.comp, self.run_id).state
+            if st["status"] == "RUNNING":
+                if st.get("driver") != "mod":  # taken over: the mod stands down
+                    return self._wait("This run continues in the session")
+                open_ready_forked(self.rt, self.comp, self.run_id)
+            ctx = RunCtx(self.rt, self.comp, self.run_id)
+            cursors = open_steps(ctx.state)
+            if ctx.state["status"] != "RUNNING" or not cursors:
+                return self._batch([self.run()])
+            with ctx.store.local_lock():  # the same checks next_action makes (E-RUN-10/11)
+                ctx.assert_lock_held()
+                ctx.assert_session()
+                pinned_and_heartbeat(self.rt, self.comp, ctx)
+            actions: list[dict[str, Any]] = []
+            decided = False
+            for c in cursors:
+                step = str(c["step"])
+                a = latest(ctx.step(step))
+                if a is None or a.get("outcome") is not None:
+                    continue
+                out = self._in_step(ctx, step, a)
+                if out is None:  # a decision was made: open what follows, then hand out again
+                    decided = True
+                    break
+                actions.append(out)
+            if decided:
+                continue
+            if not actions:
+                return self._batch([self.run()])
+            return self._batch(actions)
+        raise RuntimeError(f"next --all: no stable action after {MAX_HOPS} hops")
+
+    def _batch(self, actions: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "schema": SCHEMA,
+            "action": "batch",
+            "run_id": self.run_id,
+            # every say starts with the same outcome notes: each part once
+            "say": " · ".join(
+                dict.fromkeys(p for a in actions for p in str(a["say"]).split(" · "))
+            ),
+            "actions": actions,
+        }
 
     def _in_step(self, ctx: RunCtx, step: str, a: dict[str, Any]) -> dict[str, Any] | None:
         n = int(a["n"])
@@ -273,7 +340,8 @@ class _Loop:
 
     def _fix(self, ctx: RunCtx, step: str, fix: list[dict[str, str]]) -> dict[str, Any]:
         a = latest(ctx.step(step))
-        if (ctx.state.get("current_action") or {}).get("action") != "fix" and a is not None:
+        cur = ctx.state.get("current_action") or {}
+        if (cur.get("action"), cur.get("step")) != ("fix", step) and a is not None:
             phase(self.rt, self.comp, ctx.state, step, int(a["n"]), "fix")
         return self._instruction(
             ctx, step, "fix", f"{step}: self-check found {len(fix)} item(s) to fix", fix=fix
@@ -422,15 +490,20 @@ class _Loop:
 
 
 def code_next(
-    rt: Runtime, comp: Companion, run_id: str, *, take_over: bool = False
+    rt: Runtime, comp: Companion, run_id: str, *, take_over: bool = False, all_: bool = False
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """The next-action.v2 instruction for a run in code mode, and warnings.
 
     --take-over: another session holds the run (D2). Take it over first, as
-    `tsl state resume --take-over` does, then carry on from the files on disk."""
+    `tsl state resume --take-over` does, then carry on from the files on disk.
+    --take-over also takes it from the mod driver: the run is the session's from then on.
+    --all: every open step's instruction in one "batch" (parallel forked steps)."""
     if take_over:
         from tsl.state.service import resume
+        from tsl.state.store import RunStore
 
         resume(rt, comp, run_id, take_over=True)
+        if not all_:
+            RunStore(rt, comp, run_id).update(lambda st: st.update(driver="skill"))
     loop = _Loop(rt, comp, run_id)
-    return loop.run(), loop.warnings
+    return (loop.run_all() if all_ else loop.run()), loop.warnings

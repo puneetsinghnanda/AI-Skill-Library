@@ -96,6 +96,26 @@ def test_start_loop_code_stores_run_loop_and_driver(world: World) -> None:
     assert st["run_loop"] == "code" and st["driver"] == "skill"
 
 
+def test_start_driver_mod_forks_every_step_without_questions(world: World) -> None:
+    code, env, _, err = world.cli(
+        ["state", "start", "brownfield-change", "ABC-142", "--driver", "mod", "--json"],
+        session=SESSION,
+    )
+    assert code == 0 and env is not None, (env, err)
+    st = _state(world, str(env["data"]["run_id"]))
+    assert st["driver"] == "mod" and env["data"]["driver"] == "mod"
+    assert st["step_runners"]
+    assert all(r == {"mode": "fork", "context": "artifacts"} for r in st["step_runners"].values())
+
+
+def test_start_driver_rejects_unknown(world: World) -> None:
+    code, _, _, _ = world.cli(
+        ["state", "start", "brownfield-change", "ABC-142", "--driver", "x", "--json"],
+        session=SESSION,
+    )
+    assert code != 0
+
+
 def test_start_loop_model_and_default_from_user_config(world: World) -> None:
     assert _state(world, _start(world, "model"))["run_loop"] == "model"
     run_id = start_run(world, ticket="ABC-143")  # no --loop: the test user config says model

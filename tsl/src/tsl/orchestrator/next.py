@@ -17,7 +17,7 @@ from tsl.orchestrator.run import RunCtx
 from tsl.orchestrator.workflow import downstream, step_id, step_kind
 from tsl.state import lock as lockmod
 from tsl.state.session import unbind_run
-from tsl.state.store import final_ok_attempt, latest
+from tsl.state.store import add_open, close_all, final_ok_attempt, latest, open_steps
 
 DONE_LIKE = ("DONE", "ACCEPTED", "APPROVED")
 STOPPED = ("aborted", "rejected", "cancelled", "lock_released", "archived")
@@ -185,7 +185,7 @@ def _open_attempt(ctx: RunCtx, sid: str, cause: str) -> None:
             }
         )
         step["status"] = "IN_PROGRESS"
-        st["cursor"] = {"step": sid, "attempt": n}
+        add_open(st, sid, n)
         for repo, b in branches.items():
             st.setdefault("branch", {})[repo] = b
 
@@ -442,7 +442,8 @@ def next_action(rt: Runtime, comp: Companion, run_id: str) -> tuple[dict[str, An
         prev = st["status"]
 
         def done(s: dict[str, Any]) -> None:
-            s["status"], s["end_reason"], s["cursor"] = "COMPLETED", reason, None
+            s["status"], s["end_reason"] = "COMPLETED", reason
+            close_all(s)
 
         ctx.state = ctx.store.update(done)
         ctx.emit("run.status_changed", {"from": prev, "to": "COMPLETED", "reason_code": reason})
@@ -450,3 +451,50 @@ def next_action(rt: Runtime, comp: Companion, run_id: str) -> tuple[dict[str, An
         lockmod.release(rt, comp, ctx.state, "complete")
         unbind_run(rt, run_id)
         return {"schema": "next-action.v1", "action": "done", "run_id": run_id}, "done"
+
+
+def _forked(ctx: RunCtx, sid: str) -> bool:
+    from tsl.harness.brief import runner_for
+
+    return runner_for(ctx.state, sid) is not None  # pinned at tsl state start
+
+
+def open_ready_forked(rt: Runtime, comp: Companion, run_id: str) -> list[str]:
+    """tsl next --all: open every ready step that runs in a forked subagent, side by side.
+
+    Only while every open step is forked too: a step in the main session runs alone, since the
+    pre-tool hook there knows one current step. Steps open in workflow order up to the first
+    ready one that is not a forked skill step (a gate, the PR, a main-session step): that one
+    waits for the single-step path. At most one code step is open at a time, so a code step's
+    product diff (H5, the loop's progress key) is its own. Returns the steps it opened."""
+    ctx = RunCtx(rt, comp, run_id)
+    opened: list[str] = []
+    with ctx.store.local_lock():
+        ctx.assert_lock_held()
+        ctx.assert_session()
+        if ctx.state["status"] != "RUNNING":
+            return opened
+        is_open = {str(c["step"]) for c in open_steps(ctx.state)}
+        if any(not _forked(ctx, s) for s in is_open):
+            return opened
+        pinned_and_heartbeat(rt, comp, ctx)
+        mark_stale(ctx)
+        code_open = any(ctx.skill_for(s).is_code for s in is_open)
+        for sdef in ctx.snapshot["steps"]:
+            sid = step_id(sdef)
+            if sid in is_open:
+                continue
+            status = ctx.step(sid)["status"]
+            if status not in ("READY", "STALE", "PENDING", "IN_PROGRESS") or not _deps_done(
+                ctx, sdef
+            ):
+                continue
+            if step_kind(sdef) != "skill" or not _forked(ctx, sid):
+                break
+            if ctx.skill_for(sid).is_code:
+                if code_open:
+                    continue
+                code_open = True
+            _open_attempt(ctx, sid, pending_cause(ctx, sid))
+            opened.append(sid)
+    return opened

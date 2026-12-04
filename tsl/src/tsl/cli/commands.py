@@ -549,11 +549,16 @@ def state_start(
     loop: Annotated[
         str | None, typer.Option("--loop", help="code|model: who runs the loop for this run")
     ] = None,
+    driver: Annotated[
+        str | None, typer.Option("--driver", help="skill|mod: what calls tsl next (default skill)")
+    ] = None,
 ) -> int:
     """Start a run: take the lock, write state.json, the workflow snapshot and ticket.md."""
     from tsl.state.service import start
 
-    data, warnings = start(rt(), comp(), workflow, ticket, system, pod, ticket_file or None, loop)
+    data, warnings = start(
+        rt(), comp(), workflow, ticket, system, pod, ticket_file or None, loop, driver
+    )
     return emit_ok(f"Run {data['run_id']} started", data, warnings, f"tsl next {data['run_id']}")
 
 
@@ -668,13 +673,21 @@ def state_repin(run_id: str) -> int:
 def next_(
     run_id: str,
     take_over: Annotated[
-        bool, typer.Option("--take-over", help="code mode: take the run over from another session")
+        bool, typer.Option("--take-over", help="code mode: take over from another session or mod")
+    ] = False,
+    all_: Annotated[
+        bool,
+        typer.Option(
+            "--all",
+            help="code mode: open every ready forked step and return all open steps' "
+            "instructions (action batch)",
+        ),
     ] = False,
 ) -> int:
     """Name the single next action of a run.
 
     In code mode (the run's loop setting) it also runs the checks, records the review and
-    decides, and returns one next-action.v2 instruction."""
+    decides, and returns one next-action.v2 instruction; with --all, a batch of them."""
     from tsl.orchestrator.next import next_action
     from tsl.state.store import RunStore
 
@@ -682,9 +695,11 @@ def next_(
     if RunStore(rt(), c, run_id).load().get("run_loop") == "code":
         from tsl.orchestrator.loop import code_next
 
-        v2, warns = code_next(rt(), c, run_id, take_over=take_over)
+        v2, warns = code_next(rt(), c, run_id, take_over=take_over, all_=all_)
         # JSON only: the caller shows "say"; the same text again on stderr doubles the output.
         return emit_ok(v2["say"], v2, [*c.warnings, *warns], human_text=False)
+    if all_:
+        raise TslError("E-USE-01", detail="--all needs a run in code mode", cmd="next")
     data, instruction = next_action(rt(), c, run_id)
     msg = {
         "run_skill": f"Step {data.get('step')} ({data.get('progress', {}).get('index')}/"

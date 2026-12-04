@@ -33,6 +33,8 @@ Run `tsl next <run_id> --json` and show "data.say" to the user unchanged. Then b
   subagent and answers with the path.
 - run_reviewer: invoke the `review` skill on "data.artifact_path".
 - ask: ask "data.ask.questions" with AskUserQuestion (the hook records the answers).
+- wait: the background has this step. Do nothing for it; stop. Only if the user says the
+  background is not running, run `tsl next <run_id> --take-over --json` and continue.
 - pause_approval, done, stopped: stop.
 After run_step, fix, run_reviewer or ask, run `tsl next <run_id> --json` again.
 If "ok" is false, show "message" and "next" and stop.

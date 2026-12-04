@@ -11,7 +11,16 @@ Run state from tsl (do not edit):
 If "ok" is false, show "message" and "next" to the user and stop.
 If "data.ticket_snapshot" is null, tell the user the run has no ticket text (they can pass a
 Markdown file as the third argument next time), then carry on.
-If "data.driver" is "mod", the Truminds mod runs this run: tell the user it started and stop.
+If "data.driver" is "mod" (opt-in, TSL_DRIVER=mod), the Truminds mod runs the steps listed in
+"data.step_runners" in the background, side by side where they may run at the same time. The
+other steps (the plan step, which asks the user) run here: tell the user it started, then run the
+code loop below. It answers "wait" once a background step is next: tell the user the rest runs in
+the background, and stop. If the mod hands the run back with a prompt to continue run <run_id>,
+continue with the loop below from `tsl next <run_id> --json`. If its prompt says to take over run
+<run_id>, run `tsl next <run_id> --take-over --json` once: the run is the session's from then on,
+and the loop below runs every step that is left, one at a time. Otherwise use --take-over only
+when the user asks (the mod is not loaded, or stopped without a prompt). The mod refuses further
+tool calls from any subagent it still has running. Never pass --all: it is the mod's.
 If "data.step_runners" is not empty, tell the user which steps this run hands to a forked
 subagent, and with which context. They are fixed for the whole run.
 
@@ -26,6 +35,9 @@ Run `tsl next <run_id> --json` and show "data.say" to the user unchanged. Then b
   subagent and answers with the path.
 - run_reviewer: invoke the `review` skill on "data.artifact_path".
 - ask: ask "data.ask.questions" with AskUserQuestion (the hook records the answers).
+- wait: the background has this step. Do nothing for it; stop.
+  Never say a subagent is still running, or wait for one, unless `tsl next` answers "wait":
+  background steps are the mod's subagents, not yours, and you are not told when they end.
 - pause_approval, done, stopped: stop.
 After run_step, fix, run_reviewer or ask, run `tsl next <run_id> --json` again.
 If "ok" is false, show "message" and "next" and stop.

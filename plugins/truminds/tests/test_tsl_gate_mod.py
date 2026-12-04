@@ -67,6 +67,9 @@ def _run(tmp: Path, harness: str) -> subprocess.CompletedProcess[str]:
     for fn in EXPORTS:
         assert f"\nfunction {fn}(" in src, fn
         src = src.replace(f"\nfunction {fn}(", f"\nexport function {fn}(")
+    # Node resolves a relative import only with its extension.
+    src = src.replace("from './driver'", "from './driver.ts'")
+    shutil.copy(PLUGIN / "hooks" / "driver.ts", tmp / "driver.ts")
     (tmp / "reg.ts").write_text(src, encoding="utf-8")
     shutil.copy(HERE / harness, tmp / "t.ts")
     cmd = [NODE or "node", *FLAGS, "t.ts"]

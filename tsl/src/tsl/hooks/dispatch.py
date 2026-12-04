@@ -232,6 +232,64 @@ def policy_for(ctx: Ctx, idx: dict[str, Any]) -> dict[str, Any]:
     return compile_policy(ctx.rt, comp, idx["run_id"], idx["_state"]["pinned"]["tsl"])
 
 
+def call_step(idx: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    """{step, attempt} of the open step this tool call belongs to, or {} when unknown.
+
+    One open step: that one, as always. Several (parallel forked steps, tsl next --all): the
+    step whose artifact or review input the call names (file path, Bash command, Grep path);
+    a subagent that named one is remembered by its agent_id for its later calls, in
+    sessions/<session>.agents.json (machine-local). Unknown: {} (the call counts for no step)."""
+    from tsl.state.store import latest, open_steps
+
+    st = idx["_state"]
+    cs = open_steps(st)
+    if len(cs) <= 1:
+        return cs[0] if cs else {}
+    ti = ctx.data.get("tool_input") or {}
+    text = " ".join(
+        str(ti.get(k) or "") for k in ("file_path", "notebook_path", "command", "path")
+    ).replace("\\", "/")
+    agent = str(ctx.data.get("agent_id") or "")
+    for c in cs:
+        s = next((x for x in st.get("steps", []) if x.get("id") == c.get("step")), None)
+        a = latest(s) if s else None
+        names = [f"review-input/{c['step']}.review.json"]
+        if a and a.get("artifact"):
+            names.append(str(a["artifact"]))
+        if any(n in text for n in names):
+            if agent:
+                _remember_agent(ctx, agent, c)
+            return c
+    if agent:
+        known = _agents(ctx).get(agent)
+        if known and any(known == c for c in cs):
+            return dict(known)
+    return {}
+
+
+def _agents_file(ctx: Ctx) -> Path:
+    return ctx.session_file().with_name(ctx.session_file().name[:-5] + ".agents.json")
+
+
+def _agents(ctx: Ctx) -> dict[str, Any]:
+    try:
+        return dict(json.loads(_agents_file(ctx).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember_agent(ctx: Ctx, agent: str, cur: dict[str, Any]) -> None:
+    import contextlib
+
+    with contextlib.suppress(OSError):
+        m = _agents(ctx)
+        if m.get(agent) != cur:
+            m[agent] = {"step": cur["step"], "attempt": cur["attempt"]}
+            p = _agents_file(ctx)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(m, sort_keys=True), encoding="utf-8")
+
+
 def log_tool(
     idx: dict[str, Any],
     ctx: Ctx,
@@ -245,8 +303,7 @@ def log_tool(
     decision "deny" with code E-POL-06 means "refused before it ran": H7 skips those lines.
     Only pre_tool._refuse writes that pair; a call that ran must never be logged with it.
     """
-    st = idx["_state"]
-    cur = st.get("cursor") or {}
+    cur = call_step(idx, ctx)
     line = {
         "ts": _now(),
         "session_id": ctx.session_id[:128] or "unknown",

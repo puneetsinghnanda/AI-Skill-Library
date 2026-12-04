@@ -88,11 +88,13 @@ def last_activity(root: Path, run_id: str, state: dict[str, Any]) -> dt.datetime
 def phase(state: dict[str, Any]) -> str:
     """What is open: run_step, fix or run_reviewer (A2's current_action when it is for the
     step at the cursor), run_step for an open attempt without it, else between."""
-    cur = state.get("cursor") or {}
+    from tsl.state.store import open_steps
+
+    steps = {c.get("step") for c in open_steps(state)}  # parallel forked steps: several
     act = state.get("current_action") or {}
-    if cur.get("step") and act.get("step") == cur.get("step") and act.get("action"):
+    if act.get("step") in steps and act.get("action"):
         return str(act["action"])
-    if cur.get("step"):
+    if steps:
         return "run_step"
     return "between"
 
