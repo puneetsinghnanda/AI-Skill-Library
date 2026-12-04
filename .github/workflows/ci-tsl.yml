@@ -56,4 +56,4 @@ jobs:
       - name: Mypy (strict)
         run: uv run --locked mypy
       - name: Pytest (no network; Docker tests skip without a daemon)
-        run: uv run --locked pytest -q
+        run: uv run --locked pytest -q -n auto --durations=25
