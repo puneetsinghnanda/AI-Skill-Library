@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   useEngHealth,
@@ -11,6 +11,7 @@ import {
 import type { RunItem } from '../api/types';
 import { canOpenImprovement, useView } from '../app/ViewContext';
 import { BandBar, HBars, OutcomeBar } from '../components/Charts';
+import { SearchIcon } from '../components/Icons';
 import { StatTile } from '../components/StatTile';
 import { EmptyState, ErrorState, Section, Skeleton, SkeletonGrid } from '../components/States';
 import { RunStatusPill, StatusBadge } from '../components/StatusBadge';
@@ -31,6 +32,7 @@ import {
   shortRunId,
   usd,
 } from '../lib/format';
+import { matchesSkillSearch } from '../lib/skillSearch';
 import { bandStatus, packStatus } from '../lib/status';
 
 const PERIODS = [
@@ -201,13 +203,47 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
 }
 
 /* ------------------------------------------------------------------ Skill performance tab */
+/** URL key of the Skill performance search; kept across tabs like the other filters. */
+const SKILL_Q = 'skill_q';
+
 function SkillsTab({ filters }: { filters: EngParams }) {
   const { me } = useView();
   const skills = useEngSkills(filters);
+  const [params, setParams] = useSearchParams();
+  const urlQ = params.get(SKILL_Q) ?? '';
+  // The table filters on what is typed at once; the URL follows 250 ms later (replace, no history).
+  const [text, setText] = useState(urlQ);
+  // What this tab last wrote to the URL. Only a change from elsewhere (back/forward, a shared link)
+  // is copied into the box; our own late write must not wipe what was typed after it.
+  const written = useRef(urlQ);
+  useEffect(() => {
+    if (urlQ === written.current) return;
+    written.current = urlQ;
+    setText(urlQ);
+  }, [urlQ]);
+  useEffect(() => {
+    const h = window.setTimeout(() => {
+      if (text.trim() === urlQ) return;
+      const next = new URLSearchParams(params);
+      if (text.trim()) next.set(SKILL_Q, text.trim());
+      else next.delete(SKILL_Q);
+      written.current = text.trim();
+      setParams(next, { replace: true });
+    }, 250);
+    return () => window.clearTimeout(h);
+  }, [text, urlQ, params, setParams]);
+  const searching = text.trim() !== '';
+  const searchBox = useRef<HTMLInputElement>(null);
+  function clearSearch() {
+    setText('');
+    searchBox.current?.focus(); // the Clear button goes away; focus stays on the search
+  }
+
   return (
     <Section query={skills} skeleton={<Skeleton height={320} />}>
-      {(s) =>
-        s.data.items.length === 0 ? (
+      {(s) => {
+        const shown = s.data.items.filter((k) => matchesSkillSearch(k, text));
+        return s.data.items.length === 0 ? (
           <EmptyState title="No skill steps in this view">
             Try a longer period, or another project or system.
           </EmptyState>
@@ -239,6 +275,31 @@ function SkillsTab({ filters }: { filters: EngParams }) {
               </p>
             }
           >
+            <div className="table-card-search stack gap-8">
+              <form
+                role="search"
+                aria-label="Search skill performance"
+                onSubmit={(e) => e.preventDefault()}
+              >
+                <label className="search-large on-card">
+                  <SearchIcon size={18} />
+                  <span className="sr-only">Search by skill or version</span>
+                  <input
+                    ref={searchBox}
+                    type="search"
+                    value={text}
+                    maxLength={60}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder='Search by skill or version, e.g. "design" or "1.4"'
+                  />
+                </label>
+              </form>
+              <p className="xsmall text-2 m-0" role="status">
+                {searching
+                  ? `Showing ${count(shown.length)} of ${count(s.data.items.length)} skill versions`
+                  : ''}
+              </p>
+            </div>
             <TableRegion label="Skill performance" minWidth={1080}>
               <thead>
                 <tr>
@@ -254,7 +315,17 @@ function SkillsTab({ filters }: { filters: EngParams }) {
                 </tr>
               </thead>
               <tbody>
-                {s.data.items.map((k) => (
+                {shown.length === 0 ? (
+                  <tr>
+                    <td colSpan={9}>
+                      <span className="body">No skill or version matches “{text.trim()}”.</span>{' '}
+                      <button type="button" className="tm-link" onClick={clearSearch}>
+                        Clear search
+                      </button>
+                    </td>
+                  </tr>
+                ) : null}
+                {shown.map((k) => (
                   <tr key={`${k.skill_id}-${k.version}`}>
                     <td className="strong">
                       <Link className="tm-link" to={`/skills/${k.skill_id}`}>
@@ -304,8 +375,8 @@ function SkillsTab({ filters }: { filters: EngParams }) {
               </tbody>
             </TableRegion>
           </TableCard>
-        )
-      }
+        );
+      }}
     </Section>
   );
 }

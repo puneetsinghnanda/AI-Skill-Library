@@ -895,6 +895,42 @@ strong {
   border-top: 1px solid var(--tm-soft);
 }
 
+/* search between the card title and its table (Skill performance) */
+.table-card-search {
+  padding: 0 20px 14px;
+}
+
+.table-card-search .search-large {
+  min-height: 44px;
+  max-width: 440px;
+  color: var(--tm-text-2);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.table-card-search .search-large input {
+  min-height: 40px;
+}
+
+/* The whole box, icon included, carries the focus state rather than the bare input. */
+.table-card-search .search-large input:focus,
+.table-card-search .search-large input:focus-visible {
+  outline: none;
+}
+
+.table-card-search .search-large:focus-within {
+  border-color: var(--tm-accent-ink);
+  box-shadow: 0 0 0 3px var(--tm-accent-ring);
+  color: var(--tm-accent-ink);
+}
+
+@media (forced-colors: active) {
+  .table-card-search .search-large:focus-within {
+    outline: 2px solid Highlight;
+  }
+}
+
 .table-card .tm-scroll {
   border: 0;
   border-radius: 0;

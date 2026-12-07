@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { scenario } from '../mocks/handlers';
@@ -327,5 +327,85 @@ describe('Pods', () => {
       await screen.findByRole('table', { name: /Production skills by role/ }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/pilot/i)).toBeNull();
+  });
+});
+
+describe('Insights > Engineering > Skill performance: search on skill and version', () => {
+  const ALL = [
+    'requirement-review',
+    'design',
+    'implement',
+    'unit-test',
+    'threat-model',
+    'test-automation',
+  ];
+  const skillsShown = () =>
+    within(screen.getByRole('table'))
+      .queryAllByRole('link')
+      .map((a) => a.textContent)
+      .filter((t) => t && !/open/.test(t));
+  const searchBox = () => screen.findByRole('searchbox', { name: 'Search by skill or version' });
+
+  it('filters the table by skill and by version as you type, and keeps it in the URL', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/insights/engineering/skills', {
+      user: 'lead',
+      view: 'engineer',
+    });
+    const box = await searchBox();
+    await screen.findByRole('link', { name: 'design' });
+    expect(skillsShown()).toEqual(ALL);
+
+    await user.type(box, 'design');
+    expect(skillsShown()).toEqual(['design']);
+    expect(screen.getByText('Showing 1 of 6 skill versions')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe('?skill_q=design'));
+
+    await user.clear(box);
+    await user.type(box, '0.9');
+    expect(skillsShown()).toEqual(['test-automation']);
+
+    await user.clear(box);
+    await user.type(box, 'test');
+    expect(skillsShown()).toEqual(['unit-test', 'test-automation']);
+    await user.type(box, ' 1');
+    expect(skillsShown()).toEqual(['unit-test']);
+
+    await user.clear(box);
+    await user.type(box, 'review@^1.2');
+    expect(skillsShown()).toEqual(['requirement-review']);
+  });
+
+  it('follows the URL when it changes from elsewhere (back, forward, a link)', async () => {
+    const { router } = renderApp('/insights/engineering/skills', {
+      user: 'lead',
+      view: 'engineer',
+    });
+    const box = await searchBox();
+    await screen.findByRole('link', { name: 'design' });
+    await act(() => router.navigate('/insights/engineering/skills?skill_q=unit'));
+    await waitFor(() => expect(box).toHaveValue('unit'));
+    expect(skillsShown()).toEqual(['unit-test']);
+  });
+
+  it('opens with the search from the URL', async () => {
+    renderApp('/insights/engineering/skills?skill_q=1.0', { user: 'lead', view: 'engineer' });
+    expect(await searchBox()).toHaveValue('1.0');
+    await screen.findByRole('link', { name: 'threat-model' });
+    expect(skillsShown()).toEqual(['implement', 'unit-test', 'threat-model']);
+  });
+
+  it('says when nothing matches and Clear search brings every row back', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/insights/engineering/skills?skill_q=deploy', {
+      user: 'lead',
+      view: 'engineer',
+    });
+    expect(await screen.findByText(/No skill or version matches “deploy”/)).toBeInTheDocument();
+    expect(screen.getByText('Showing 0 of 6 skill versions')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(await searchBox()).toHaveFocus();
+    expect(skillsShown()).toEqual(ALL);
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 });
