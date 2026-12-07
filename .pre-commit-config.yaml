@@ -28,12 +28,6 @@ repos:
         language: system
         files: ^portal/
         pass_filenames: false
-      - id: sample-lint
-        name: eslint (sample system)
-        entry: bash -c 'cd examples/sample-system && npm run lint'
-        language: system
-        files: ^examples/sample-system/
-        pass_filenames: false
       - id: docs-check
         name: links and registry ids
         entry: bash -c 'python3 scripts/check_links.py && python3 scripts/check_registry.py'

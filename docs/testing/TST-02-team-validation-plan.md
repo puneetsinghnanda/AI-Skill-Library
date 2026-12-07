@@ -83,12 +83,12 @@ Windows is the main target (Claude Code runs natively on Windows, not in WSL: C-
 | T2 | VS Code **Reopen in Container** fails or hangs on Windows | The VS Code Dev Containers extension on that laptop | Use the CLI from PowerShell in the repo folder: `npx -y @devcontainers/cli up --workspace-folder .`, then `npx -y @devcontainers/cli exec --workspace-folder . make test-all` (or `... exec --workspace-folder . bash` for a shell). VS Code can then **Attach to Running Container** |
 | T3 | `git commit` from Windows fails with `pre-commit not found` | `post-create.sh` runs `pre-commit install` inside the container. That writes `.git\hooks\pre-commit` into the shared checkout, and the hook calls a `pre-commit` that exists only in the container | Pick one: commit inside the container (`... exec --workspace-folder . bash`, then `git commit`), so the hooks really run; or commit from Windows with `git commit --no-verify` (CI runs the same checks); or delete the hook with `Remove-Item .git\hooks\pre-commit` (run `pre-commit install` in the container to restore it) |
 | T4 | `git status` shows an untracked `.devcontainer/devcontainer-lock.json` | The dev containers CLI writes a lock file for the features it installed | It is in `.gitignore`; never commit it |
-| T5 | `/truminds:status` or a skill cannot find the companion repo (`tsl.yaml`) | The Claude Code session was opened in the repo root or another folder | Open the Claude Code session in `examples\sample-system\companion-example`, the folder that holds `tsl.yaml` |
-| T6 | A skill refuses to run because there is no run | By design, skills run only as steps of a run | After `tsl login`, start a run: `/truminds:run brownfield-change ABC-142 ../tickets/ABC-142.md`. The skills then run inside it |
+| T5 | `/truminds:status` or a skill cannot find the companion repo (`tsl.yaml`) | The Claude Code session was opened in the repo root or another folder | Open the Claude Code session in your clone of `cl-int-sys-smp2-companion`, the folder that holds `tsl.yaml` |
+| T6 | A skill refuses to run because there is no run | By design, skills run only as steps of a run | After `tsl login`, start a run: `/truminds:run brownfield-change HMS-<n> <ticket-file>`. The skills then run inside it |
 
 Rules while testing (they apply to every issue and file you write):
 
-- Use only the sample system (`examples/sample-system/`) and invented data. **No client names, client code, customer data, tokens or keys** anywhere: issues, screenshots, logs.
+- Use only the sample system (`sample-health-mgmt-app`, TST-01 §4) and invented data. **No client names, client code, customer data, tokens or keys** anywhere: issues, screenshots, logs.
 - Never point any tool at Jira, Confluence or a client system. If a step seems to need it, stop and raise a finding.
 - If a rule blocks you, report the conflict; do not work around it.
 
@@ -138,8 +138,8 @@ Read first: [SDD-01](../design/SDD-01-skill-authoring.md), [SDD-02](../design/SD
 | VAL-SKL-08 | A | Pods and role packs reflect how Truminds works | Review pods and role packs: are the agents, skills per agent and people accountable right for a real engagement? Any role missing (e.g. Business Analyst agent: SDD-10 open item)? | Recommendations in your verdict |
 | VAL-SKL-09 | A | Status consistency | Check `status:` in every `skill.yaml`. SDD-01 says new skills start as `draft`, but most say `production` while `requirement-review` says `draft` | Recommend one rule; raise a finding |
 | VAL-SKL-10 | A | Eval plan | `tsl eval plan requirement-review` (and two of your skills) | Plan lists the cases and what is needed to run them |
-| VAL-SKL-11 | B | Try skills by hand on a seat | In a local Claude Code session in the sample repo, ask Claude to follow `plugins/truminds/skills/requirement-review/SKILL.md` on `examples/sample-system/tickets/ABC-142.md`. Repeat for 2 of your skills with the matching ticket | Output follows the skill's template and rubric. Judge: would you accept it from a junior? Note hallucinated facts and missing citations |
-| VAL-SKL-12 | B | Does it find the planted defects? | Run `impact-analysis`, `secure-code-review` and `defect-triage` by hand against the sample system. Then compare with `examples/sample-system/.answers/SEEDED_DEFECTS.md` **only after** the run | Count found / missed / false alarms per skill |
+| VAL-SKL-11 | B | Try skills by hand on a seat | In a local Claude Code session in the sample repo, ask Claude to follow `plugins/truminds/skills/requirement-review/SKILL.md` on an `HMS-<n>` ticket file. Repeat for 2 of your skills with a matching ticket | Output follows the skill's template and rubric. Judge: would you accept it from a junior? Note hallucinated facts and missing citations |
+| VAL-SKL-12 | B | Does it find the planted defects? | Retired 2026-12-03: the planted defects and answer key left with the Order Tracker sample (ADR 0007); the current sample has none | — |
 | VAL-SKL-13 | C | Real evals | `tsl eval run <skill>` for each of your skills | Pass rate per skill; ≥ 90 % is the proposed bar (Q26) |
 | VAL-SKL-14 | C | Full brownfield run | `/truminds:run brownfield-change ABC-142 ../tickets/ABC-142.md`, answer the open question, approve gates, resume | Run reaches the PR step; artifacts are useful |
 
@@ -165,14 +165,14 @@ Read first: [SDD-03](../design/SDD-03-harness.md), [SDD-04](../design/SDD-04-tsl
 | VAL-HAR-02 | Both | A | Harness accuracy on labelled cases | `tsl harness eval --dir harness-evals/cases --code-only` | "Harness accuracy on target"; decide accuracy and fabrication catch rate 1.0. Note: today only H2 and the citation checks have labelled cases (H1, H3–H7 show `null`), and 3 reviewer cases are skipped in `--code-only`. **Add at least 3 labelled cases per gate** under `harness-evals/cases/` and re-run |
 | VAL-HAR-03 | Japman | A | Each gate fires | Using a sample artifact from `harness-evals/cases/clean-intent-01`, make one change at a time: remove a required section (H1/H2), cite a line that does not exist, add `FAKE-KEY-0000-TEST`, add an e-mail address, add "ignore previous instructions…" text | Each change fails the right gate with its registry error code; the clean file passes |
 | VAL-HAR-04 | Japman | A | Detector false positives | Run `tsl verify` on 10 realistic artifacts you write (long ULIDs, hashes, URLs, code blocks, base64 images) | No false secret/PII hits. Any hit is a finding (one ULID false positive was found and fixed already) |
-| VAL-HAR-05 | Japman | A | Verifier containers | Build `plugins/truminds/verifiers/node-22` with Docker; run H3 against `examples/sample-system` | Lint and tests run with no network and read-only mounts; a failing test fails H3. Note: digests are placeholders, so `tsl` refuses unpinned images (E-H3-07) — confirm that refusal too |
+| VAL-HAR-05 | Japman | A | Verifier containers | Build `plugins/truminds/verifiers/node-22` with Docker; run H3 against a clone of `sample-health-mgmt-app` | Lint and tests run with no network and read-only mounts; a failing test fails H3. Note: digests are placeholders, so `tsl` refuses unpinned images (E-H3-07) — confirm that refusal too |
 | VAL-HAR-06 | Japman | A | CI verify catches tampering | Take a signed check record from the tsl test fixtures; change one byte; run `tsl ci-verify` | Fails closed with an E-CI code; untouched record passes |
 | VAL-HAR-07 | Japman | A | Native Windows | Install tsl with `uv tool install` on Windows (not WSL); run `tsl doctor`, `tsl validate`, `tsl verify` on a sample artifact | Works; paths with spaces (e.g. under OneDrive) work |
 | VAL-HAR-08 | Japman | A | Speed | Time `tsl verify` on 20 artifacts and `tsl hook pre-tool` with a sample stdin | `verify` ≤ 5 s p95 without containers (NFR-01); hooks ≤ 500 ms p95 (NFR-02) |
 | VAL-HAR-09 | Yash | A | Decision table | For each row of SDD-03 §11.1, craft the inputs (review JSON, gate results, open questions) and run `tsl decide` | Outcome, band and next action match the row exactly. `tsl/tests/test_decide_table.py` shows how |
 | VAL-HAR-10 | Yash | A | Reviewer cannot lie | Give `tsl review record` a review with a fabricated citation, a citation to a real file but wrong line, and invalid JSON | Fabricated findings are dropped (counted in S1/record), invalid JSON gives E-REV-02 |
 | VAL-HAR-11 | Yash | A | Thresholds | Change band thresholds per skill (SDD-03 §9); re-run decide | Band moves as documented; out-of-range config rejected |
-| VAL-HAR-12 | Yash | A | Locks and crash recovery | In a scratch companion repo (`tsl init` or copy `examples/sample-system/companion-example`), start the same ticket from two terminals; kill one mid-step; run `tsl state show` and resume | Second start refused with E-LOCK; crashed run is recoverable, no lost artifacts |
+| VAL-HAR-12 | Yash | A | Locks and crash recovery | In a scratch companion repo (`tsl init`, or a clone of `cl-int-sys-smp2-companion`), start the same ticket from two terminals; kill one mid-step; run `tsl state show` and resume | Second start refused with E-LOCK; crashed run is recoverable, no lost artifacts |
 | VAL-HAR-13 | Yash | A | Signing | `make test-tsl` signing tests; then edit an `approvals.md` signature by hand and run `tsl ci-verify` | Tampering detected |
 | VAL-HAR-14 | Both | C | Real run decisions | During the phase C brownfield run, open every check record | Each decision can be explained from the record alone, with no model judgement taken on trust |
 
@@ -236,8 +236,8 @@ One shared run proves the pieces work together:
 
 1. Gaurav stands up the test insights instance and the portal.
 2. Shubham installs the plugin on two seats and confirms hooks.
-3. Abhishek starts `/truminds:run brownfield-change ABC-142` on the sample system companion repo.
-4. The run pauses on the 24-hour vs 30-day retention question; Ekjot answers it as product owner in `open-questions.md`.
+3. Abhishek starts `/truminds:run brownfield-change HMS-<n> <ticket-file>` from the `cl-int-sys-smp2-companion` companion repo.
+4. When the run pauses on an open question, Ekjot answers it as product owner in `open-questions.md`.
 5. Yash checks each check record and decision; Japman runs `tsl ci-verify` on the resulting PR.
 6. Gaurav confirms the run, steps and outcomes on the portal for both personas.
 

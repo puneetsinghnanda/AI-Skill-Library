@@ -65,7 +65,6 @@
 /portal/                                  @truminds/tsl-portal-ui @truminds/tsl-insights
 /ops/                                     @truminds/tsl-insights
 /deploy/                                  @truminds/tsl-ops @truminds/tsl-approver
-/examples/sample-system/                  @truminds/tsl-approver
 
 # Repository controls
 /scripts/                                 @truminds/tsl-approver

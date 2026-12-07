@@ -16,7 +16,7 @@ never starts a run and writes to no external system (SDD-09 §1.3).
 
 ## Stack
 
-Vite 5, React 18, TypeScript (`strict`), React Router 6 (data router), TanStack Query 5, MSAL React 2
+Vite 5, React 18, TypeScript (`strict`), React Router 7 (data router), TanStack Query 5, MSAL React 2
 with MSAL Browser 3 (auth code + PKCE against Microsoft Entra ID). API types are generated from the
 committed OpenAPI with `openapi-typescript` 7. Charts are own SVG/CSS components with a table view.
 Fonts are IBM Plex Sans and Mono from `@fontsource/*`, bundled and served from the same origin. No CSS

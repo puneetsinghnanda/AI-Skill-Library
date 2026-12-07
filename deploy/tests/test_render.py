@@ -198,8 +198,8 @@ def test_readme_covers_every_step() -> None:
         "/v1/webhooks/github",
         "Enable Device Flow",
         "GITHUB_WEBHOOK_HOOKS",
-        "/truminds:run brownfield-change ABC-142",
-        "companion-example",
+        "/truminds:run brownfield-change HMS-<n>",
+        "cl-int-sys-smp2-companion",
         "-pooler",
     ):
         assert must in text, must

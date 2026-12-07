@@ -12,4 +12,4 @@ Training material for the five paths in [SDD-13 §4](../design/SDD-13-onboarding
 | [admin.md](admin.md) | Admin roles in SDD-13 §5 | M1–M2 |
 | [hands-on-session.md](hands-on-session.md) | Facilitator of the 30-minute session | E3, §4.2–§4.3 |
 
-All exercises use the invented sample Order Tracker (`examples/sample-system/`, TST-01 §4). Never use client code, names or data in training.
+All exercises use the invented sample Hospital Management System (`sample-health-mgmt-app`, TST-01 §4). Never use client code, names or data in training.

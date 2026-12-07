@@ -35,8 +35,15 @@ def _github_only(request: Request) -> Settings:
 
 
 def safe_return(path: str | None) -> str:
-    """Only a same-origin portal path (no open redirect)."""
+    """Only a same-origin portal path (no open redirect).
+
+    Browsers read a backslash as "/" and drop tab, CR and LF, so "/<BACKSLASH>evil" and
+    "/<TAB>/evil" both become "//evil"; any backslash or ASCII control character is refused
+    (portal: returnPath.ts).
+    """
     if not path or not path.startswith("/") or path.startswith("//") or "\\" in path:
+        return "/"
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
         return "/"
     if path.startswith(("/auth/", "/v1/", "/otel/")):
         return "/"

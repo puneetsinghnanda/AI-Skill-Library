@@ -53,7 +53,6 @@ flowchart LR
     SC[schemas/]
     INS[services/insights/]
     POR[portal/]
-    EX[examples/sample-system/]
     SP[spikes/]
     DOC[docs/]
   end
@@ -92,7 +91,7 @@ Trunk-based development on `main`.
 | `plugins/truminds/hooks/**`, `plugins/truminds/bin/**`, `plugins/truminds/policy/**`, `plugins/truminds/skills/{run,resume,status,eval,improve}/**`, `plugins/truminds/.claude-plugin/**`, `.claude-plugin/**`, `managed-settings/**`, `spikes/**` | Skill execution, hook execution | Shubham Bansal |
 | `services/insights/**`, `portal/**` | Telemetry, events, portal statistics | Gaurav Saini (portal UI co-owner TBD by Puneet) |
 | `schemas/**` | Contracts | Owner of each schema's area (as above), plus one harness owner |
-| `examples/**`, `docs/**`, `.github/**` | Anything unassigned | TBD by Puneet |
+| `docs/**`, `.github/**` | Anything unassigned | TBD by Puneet |
 | `docs/adr/**` | Decisions | Puneet Singh Nanda |
 
 The file is [`.github/CODEOWNERS`](../../.github/CODEOWNERS). It uses the GOV-01 §5.1 team slugs (`@truminds/tsl-skills`, `@truminds/tsl-harness`, `@truminds/tsl-claude-code`, `@truminds/tsl-insights`, …) as placeholders; Puneet replaces them once OQ-10 names the GitHub org.
@@ -152,7 +151,7 @@ pre-commit install               # ruff, mypy, eslint, prettier, commit message,
 | Hooks | `plugins/truminds/hooks/`, `bin/` | Needs `tsl` installed with `uv tool install --editable` | Fired by Claude Code | `uv run --project tsl pytest tests/hooks` |
 | Insights service | `services/insights/` | `uv sync`; `docker compose -f compose.dev.yml up -d postgres`; `uv run alembic upgrade head`; `uv run python seed/generate.py` (invented seed data, SDD-08 §11.3) | `uv run uvicorn app.main:app --reload --port 8000` (service layout: SDD-08 §3.1) | `uv run pytest` (starts its own PostgreSQL testcontainer) |
 | Portal | `portal/` | `nvm use` (Node 20); `npm ci` | `npm run dev` (port 5173, proxies `/v1` to port 8000) | `npm test` (Vitest); `npx playwright install --with-deps chromium`; `npm run e2e` |
-| Sample system | `examples/sample-system/` | `nvm use` (Node 22); `npm ci` | `docker compose up` (db 5433, api 3000, web 5174 on loopback) | `npm test` (throwaway PostgreSQL 16, no Docker); `npm run lint`; `npm run typecheck`; `npm run canary` |
+| Sample system | Own repo, `sample-health-mgmt-app` (TST-01 §4) | See its README (Node 22) | See its README | See its README |
 | Plugin | `plugins/truminds/` | `tsl` installed (editable) | §5 | `uv run tsl validate plugins/truminds` |
 
 **`compose.dev.yml` for the insights service** (development only; production is OPS-01):
@@ -201,8 +200,8 @@ These are known dev container and laptop problems, found on Windows. The same ta
 | T2 | VS Code **Reopen in Container** fails or hangs on Windows | The VS Code Dev Containers extension on that laptop | Use the CLI from PowerShell in the repo folder: `npx -y @devcontainers/cli up --workspace-folder .`, then `npx -y @devcontainers/cli exec --workspace-folder . make test-all` (or `... exec --workspace-folder . bash` for a shell). VS Code can then **Attach to Running Container** |
 | T3 | `git commit` from Windows fails with `pre-commit not found` | `post-create.sh` runs `pre-commit install` inside the container. That writes `.git\hooks\pre-commit` into the shared checkout, and the hook calls a `pre-commit` that exists only in the container | Pick one: commit inside the container (`... exec --workspace-folder . bash`, then `git commit`), so the hooks really run; or commit from Windows with `git commit --no-verify` (CI runs the same checks); or delete the hook with `Remove-Item .git\hooks\pre-commit` (run `pre-commit install` in the container to restore it) |
 | T4 | `git status` shows an untracked `.devcontainer/devcontainer-lock.json` | The dev containers CLI writes a lock file for the features it installed | It is in `.gitignore`; never commit it |
-| T5 | `/truminds:status` or a skill cannot find the companion repo (`tsl.yaml`) | The Claude Code session was opened in the repo root or another folder | Open the Claude Code session in `examples\sample-system\companion-example`, the folder that holds `tsl.yaml` |
-| T6 | A skill refuses to run because there is no run | By design, skills run only as steps of a run | After `tsl login`, start a run: `/truminds:run brownfield-change ABC-142`. The skills then run inside it |
+| T5 | `/truminds:status` or a skill cannot find the companion repo (`tsl.yaml`) | The Claude Code session was opened in the repo root or another folder | Open the Claude Code session in your clone of `cl-int-sys-smp2-companion`, the folder that holds `tsl.yaml` |
+| T6 | A skill refuses to run because there is no run | By design, skills run only as steps of a run | After `tsl login`, start a run: `/truminds:run brownfield-change HMS-<n> <ticket-file>`. The skills then run inside it |
 
 ## 4. Coding standards
 
@@ -223,7 +222,7 @@ Further rules:
 - No network call from `tsl` except telemetry, key registration, `git` and GitHub for `tsl pr`.
 - Never log file contents, prompts or tokens.
 
-### 4.2 TypeScript and JavaScript (`portal/`, `examples/sample-system/`)
+### 4.2 TypeScript and JavaScript (`portal/`)
 
 | Tool | Config | Rule |
 | --- | --- | --- |
@@ -319,7 +318,7 @@ Steps:
 1. Create `plugins/truminds/workflows/<workflow-id>.yaml` as `workflow.v1` (Doc 5 §3.3; SDD-02 owns binding and parallel rules).
 2. Reference skills with version ranges (`design@^1.4`). Every input must be produced by an earlier step; `tsl validate` checks this and writes the lockfile of exact skill versions (FR-WFL-02).
 3. Put human gates where Doc 3 §5.5 requires a human (design approval, PR review).
-4. Add an end-to-end case on the sample system to TST-01 §5 (a `TC-E2E-*` row) and a ticket in `examples/sample-system/tickets/` if none fits.
+4. Add an end-to-end case on the sample system to TST-01 §5 (a `TC-E2E-*` row) and an `HMS-<n>` ticket file for the sample system if none fits.
 5. Run `uv run tsl validate plugins/truminds/workflows/<workflow-id>.yaml` and the E2E case on a seat.
 
 ## 7. Pull request checklist
@@ -366,5 +365,5 @@ Copy this into `.github/pull_request_template.md`.
 | new | Development seat profile without `strictKnownMarketplaces` / `disableSideloadFlags`, so developers can load a local marketplace | Claude admin, TBD by Puneet |
 | new | Development Entra ID app registrations for `tsl login` and the portal | Entra admin, TBD by Puneet |
 | SDD-05 §8.4 | Docker Desktop licensing for company laptops | TBD by Puneet |
-| new | Owner of `examples/**`, `docs/**` and `.github/**` | TBD by Puneet |
+| new | Owner of `docs/**` and `.github/**` | TBD by Puneet |
 | OQ-07 | Stage approvers who promote skills to production | TBD by Puneet |

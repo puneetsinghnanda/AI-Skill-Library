@@ -1,11 +1,4 @@
 {
   "_comment": "Temporary exceptions to node-audit (SEC-01 §8.3). package must be the package that has the advisory: an exception covers its ids only there. Each entry needs a reason and a review_by date; after that date the audit fails again until the entry is renewed or removed.",
-  "allow": [
-    {
-      "ids": ["GHSA-x8j4-g9rr-8j87"],
-      "package": "react-router",
-      "reason": "High: ReDoS in matchPath/matchRoutes. Fixed only in React Router v7 (breaking). portal and examples/sample-system use react-router-dom v6; migration to v7 is planned with the portal redesign.",
-      "review_by": "2026-12-18"
-    }
-  ]
+  "allow": []
 }

@@ -1,6 +1,6 @@
 # 0004 · Sample brownfield system is React + Node.js
 
-- **Status:** Proposed (tentative)
+- **Status:** Superseded by 0007
 - **Date:** 2026-10-12
 - **Deciders:** Puneet Singh Nanda
 - **Related:** TST-01, Q24

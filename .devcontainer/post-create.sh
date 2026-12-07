@@ -6,7 +6,7 @@ set -euo pipefail
 pipx install uv
 pipx install pre-commit
 
-# Node 20 for the portal (portal/.nvmrc); Node 22 stays the default (examples/sample-system/.nvmrc)
+# Node 20 for the portal (portal/.nvmrc); Node 22 stays the default (verifier node-22 profile, sample system)
 # shellcheck disable=SC1091
 . "${NVM_DIR:-/usr/local/share/nvm}/nvm.sh"
 nvm install 20

@@ -21,6 +21,7 @@ import { MsalAuthenticationTemplate, useMsal } from '@azure/msal-react';
 import type { ReactNode } from 'react';
 import type { Env } from '../config/env';
 import type { AuthPort } from './port';
+import { isSafeReturnPath } from './returnPath';
 
 export function msalConfig(env: Env): Configuration {
   return {
@@ -43,9 +44,7 @@ export function msalConfig(env: Env): Configuration {
 
 /** Only same-origin paths are restored after sign-in (no open redirect). */
 export function safeReturnPath(state: string | null | undefined): string | null {
-  if (!state || !state.startsWith('/') || state.startsWith('//') || state.startsWith('/auth/'))
-    return null;
-  return state;
+  return isSafeReturnPath(state) ? state : null;
 }
 
 function currentPath(): string {

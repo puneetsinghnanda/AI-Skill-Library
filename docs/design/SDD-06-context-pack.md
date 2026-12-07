@@ -622,7 +622,7 @@ Pattern scanning misses things, and personal data inside normal source files can
 
 ## 10. Worked example: the sample system
 
-The sample system is the Truminds-written order-tracking app in `examples/sample-system` (ADR 0004, tentative): a React front end in `web/`, a Node.js 22 (Express, TypeScript) API in `api/`, PostgreSQL 16 with SQL migrations in `db/migrations/`. All data is invented.
+This example uses the former Truminds-written order-tracking sample (ADR 0004, superseded by ADR 0007; the current sample and its pack are in TST-01 §4): a React front end in `web/`, a Node.js 22 (Express, TypeScript) API in `api/`, PostgreSQL 16 with SQL migrations in `db/migrations/`. All data is invented.
 
 ### 10.1 Setup
 
