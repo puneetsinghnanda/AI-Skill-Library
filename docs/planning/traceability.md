@@ -40,7 +40,7 @@ Nothing in the tracker is Missing. Items built during this audit are marked **(b
 
 | Q | Question | Delivered by (repo paths) | Status | What is still needed, from whom |
 | --- | --- | --- | --- | --- |
-| 1 | Can Claude Code build without assumptions? | All SDDs in `docs/design/`; `schemas/`; `docs/planning/backlog.csv` (built in this audit); `examples/sample-system/` | Delivered (draft for owner review) | Each SDD validator reviews their SDD (G0-3) |
+| 1 | Can Claude Code build without assumptions? | All SDDs in `docs/design/`; `schemas/`; `docs/planning/backlog.csv` (built in this audit) | Delivered (draft for owner review) | Each SDD validator reviews their SDD (G0-3) |
 | 2 | Is skill creation defined? | SDD-01; `plugins/truminds/skills/requirement-review/` (SKILL.md, `skill.yaml`, `rubric.md`, `checks.yaml`, 10 eval cases); `schemas/skill-metadata.v1.json`, `rubric.v1.json`, `eval-case.v1.json`; `plugins/truminds/tests/test_structure.py` | Delivered | — |
 | 3 | Is skill chaining defined? | SDD-02; `plugins/truminds/workflows/*.workflow.yaml`; `tsl/src/tsl/orchestrator/`; `tsl/tests/test_e2e.py`, `test_e2e_paths.py`, `test_state_lock.py` | Delivered | — |
 | 4 | Is the harness split (code vs AI) defined? | SDD-03; `tsl/src/tsl/harness/`; `plugins/truminds/agents/reviewer.md`; `schemas/review.v1.json`; `tsl/tests/test_decide_table.py`, `test_citations.py` | Delivered | Thresholds stay proposals until pilot data (OQ-09, OQ-12): Puneet |
@@ -53,7 +53,7 @@ Nothing in the tracker is Missing. Items built during this audit are marked **(b
 | 11 | UX design of the Web UI | Doc 4; `docs/ux/prototype/`; SDD-09 §3.6, §4.16, §8, §9; empty, loading and error states in `portal/src/components/States.tsx`, `portal/src/app/StatusBanner.tsx`; admin screens in `portal/src/screens/admin/` (SDD-09 §4.16, draft for owner review); brand tokens checked by `portal/scripts/check-tokens.mjs` | Needs Puneet / external | Puneet signs off the prototype and the brand; brand colours and logo (OQ-13) from Brand; Figma Dev or Full seat if Figma is wanted; admin screens are built (GAP-07): Puneet names their owner (OI-13-04, UI owner TBD by Puneet) |
 | 12 | Guardrails | SEC-01 §6, §7, §11 (guardrail catalogue with enforcement point and test); `plugins/truminds/policy/policy.yaml`; `managed-settings/managed-settings.template.json`; `tsl/src/tsl/harness/gates.py` (H4, H7), `detectors.py`, `rules/`; `plugins/truminds/tests/test_denylist.py` | Delivered (draft for owner review) | Security reviewer reviews SEC-01 (Q28). SC-INJ-01 built in `tsl/src/tsl/harness/injection.py` (GAP-01, §9) |
 | 13 | Restrictions and constraints document | Doc 6 (`docs/product/06-constraints.md`) | Needs Puneet / external | Legal reviews consent and data-processing wording (OQ-06); Claude admin and Puneet answer data residency (OQ-03); IT confirms A-02 (managed settings enforceable) and A-03 (client repos on GitHub); Puneet signs off Doc 6 |
-| 14 | Tech stack | Doc 3 §11; ADR 0001; versions pinned in `tsl/uv.lock`, `services/insights/uv.lock`, `portal/package-lock.json`, `examples/sample-system/package-lock.json`; images pinned by digest (`deploy/tests/test_deploy.py`); scanner choice SEC-01 §7.1 | Delivered (draft for owner review) | Hosting stays open; tracked under Q31 |
+| 14 | Tech stack | Doc 3 §11; ADR 0001; versions pinned in `tsl/uv.lock`, `services/insights/uv.lock`, `portal/package-lock.json`; images pinned by digest (`deploy/tests/test_deploy.py`); scanner choice SEC-01 §7.1 | Delivered (draft for owner review) | Hosting stays open; tracked under Q31 |
 | 15 | Works with other AI models or tools? | ADR 0005 (built in this audit) | Delivered (draft for owner review) | Puneet accepts or rejects ADR 0005 |
 | 16 | What is "done" for Release 1? | PLN-01 §3.3 (R1-1 to R1-11 proposal); `docs/planning/release-1-gate-checklist.md` (built in this audit) | Needs Puneet / external | Puneet picks the pilot system(s) (OQ-04) and accepts the success criteria (PLN-OI-06) |
 | 17 | First-build scope and priority | PLN-01 §2.3 (priority 1–17, Phase 1 = 10 skills) | Needs Puneet / external | Puneet confirms the priority order and Release-1 pods (PLN-OI-07, OQ-16) and the 10-vs-8 count (PLN-OI-03) |
@@ -63,8 +63,8 @@ Nothing in the tracker is Missing. Items built during this audit are marked **(b
 | 21 | Build order and dependencies | PLN-01 §4 (dependency graph, lanes), §7 epic graph | Delivered (draft for owner review) | — |
 | 22 | Repositories and branching | DEV-01 §2; GOV-01 §5; `.github/CODEOWNERS`; `.github/pull_request_template.md`; `.github/workflows/` | Needs Puneet / external | Puneet names the GitHub org (OQ-10) and the CODEOWNERS team handles; decides where the `tsl-ci-verify` action lives and trunk vs tagged `main` (DEV-01 §9) |
 | 23 | Developer setup | DEV-01 §3; `Makefile`; `.devcontainer/` and `services/insights/compose.dev.yml` (built in this audit) | Delivered (draft for owner review) | Development Entra app registrations: Entra admin (TBD by Puneet); dev container not yet built on a team laptop |
-| 24 | Sample brownfield system | ADR 0004; TST-01 §4; `examples/sample-system/` (React, Node.js, PostgreSQL, seeded tickets and defects, tests, canary) | Delivered | Second system in another language (TST-01 §11): Puneet picks the language |
-| 25 | Test strategy and test cases | TST-01 §2, §5 (test case catalogue); component suites under `tsl/tests/`, `schemas/tests/`, `plugins/truminds/tests/`, `services/insights/tests/`, `portal/src/**/*.test.ts(x)`, `portal/e2e/`, `examples/sample-system/**/test/`, `deploy/tests/`, `ops/monitoring/tests/` | Delivered | — |
+| 24 | Sample brownfield system | ADR 0007; TST-01 §4; `sample-health-mgmt-app` (own repo: React, Node.js, PostgreSQL, tests) | Delivered | Second system in another language (TST-01 §11): Puneet picks the language |
+| 25 | Test strategy and test cases | TST-01 §2, §5 (test case catalogue); component suites under `tsl/tests/`, `schemas/tests/`, `plugins/truminds/tests/`, `services/insights/tests/`, `portal/src/**/*.test.ts(x)`, `portal/e2e/`, `deploy/tests/`, `ops/monitoring/tests/` | Delivered | — |
 | 26 | How AI parts are tested | SDD-01 §10; TST-01 §3.1–§3.2; eval sets in every SDLC skill's `evals/`; reviewer labelled set `harness-evals/` (built in this audit) | Needs Puneet / external | Puneet confirms the 90% eval pass threshold and reviewer targets (PLN-OI-11) |
 | 27 | How we measure harness accuracy | SDD-03 §16; TST-01 §3.3 (audit procedure); `tsl harness eval` (`tsl/src/tsl/harness/accuracy.py`); `harness-evals/` | Needs Puneet / external | Puneet sets the audit rate (OQ-11), who audits, and the miss trigger; Japman Singh and Yash Khorwal own the procedure |
 | 28 | Independent security review | SEC-01 §12 (review plan, scope, checklist) | Needs Puneet / external | Puneet names a security reviewer; the reviewer reviews SEC-01, the policy file and key handling before any client code is touched |
@@ -129,7 +129,7 @@ Nothing in the tracker is Missing. Items built during this audit are marked **(b
 | 2 | All schema files with valid and invalid samples | `schemas/`, `schemas/fixtures/`, `schemas/tests/` | Delivered | — |
 | 3 | Feature specs F1–F14 | SDD-01 to SDD-13 | Delivered (draft for owner review) | — |
 | 4 | Skill template and reference skill with rubric and 10 evals | SDD-01 §3, §13; `plugins/truminds/skills/requirement-review/` | Delivered | — |
-| 5 | Sample brownfield system | `examples/sample-system/` | Delivered | Second language waits for a language choice (Q24) |
+| 5 | Sample brownfield system | `sample-health-mgmt-app` (own repo, ADR 0007) | Delivered | Second language waits for a language choice (Q24) |
 | 6 | Code foundations: `tsl`, `decide()` golden tests, events service with migrations | `tsl/`; `tsl/tests/test_decide_table.py`; `services/insights/` | Delivered | — |
 | 7 | Portal read API (OpenAPI) and database v1.1 | `services/insights/openapi/openapi.json`; `alembic/versions/0002`–`0005`; `portal/` | Delivered | — |
 | 8 | Phase table, gate criteria, OQ triage, build-order diagram | PLN-01 §2–§4 | Delivered (draft for owner review) | PRD §6 is updated after Puneet's scope decision (Q8) |
@@ -151,7 +151,7 @@ Nothing in the tracker is Missing. Items built during this audit are marked **(b
 | Decision: portal technology | [ADR 0001](../adr/0001-portal-custom-react-on-fastapi.md) | Delivered |
 | Decision: identity provider | [ADR 0002](../adr/0002-identity-microsoft-entra-id.md) | Delivered |
 | Decision: interim GitHub sign-in for the test phase | [ADR 0006](../adr/0006-interim-github-sign-in-for-test-phase.md) (Accepted; test environment only) | Delivered |
-| Decision: sample system | [ADR 0004](../adr/0004-sample-system-react-node.md) (Proposed, tentative) | Delivered (draft for owner review) |
+| Decision: sample system | [ADR 0007](../adr/0007-sample-system-own-repo.md) (Proposed), superseding ADR 0004 | Delivered (draft for owner review) |
 | Doc 1 PRD | [product/01-prd.md](../product/01-prd.md) | Delivered (draft for owner review) |
 | Doc 2 Personas and Stories | [product/02-personas-and-stories.md](../product/02-personas-and-stories.md) | Delivered (draft for owner review) |
 | Doc 3 Architecture | [architecture/03-architecture.md](../architecture/03-architecture.md) | Delivered (draft for owner review) |
@@ -171,7 +171,7 @@ Nothing in the tracker is Missing. Items built during this audit are marked **(b
 | LEG-01 | [legal/LEG-01-client-consent-template.md](../legal/LEG-01-client-consent-template.md) | Delivered (draft for owner review); legal review is Q29 |
 | Code: schema files (Q20) | `schemas/` | Delivered |
 | Code: reference skill (Q2) | `plugins/truminds/skills/requirement-review/` | Delivered |
-| Code: sample system (Q24) | `examples/sample-system/` | Delivered |
+| Code: sample system (Q24) | `sample-health-mgmt-app` (own repo) | Delivered |
 | Code: `tsl` and service (Q4–Q6) | `tsl/`, `services/insights/` (full implementations, not skeletons) | Delivered |
 | Code: Claude Code integration spike (Q37) | `spikes/` | Delivered |
 
@@ -204,7 +204,7 @@ The SDD row counts as 13 items and the four decisions, six top-level documents, 
 | 21 | Build-order dependency diagram | PLN-01 §4.1 | Delivered (draft for owner review) | — |
 | 22 | Repo layout, branching, release tags, code owners | DEV-01 §2; `.github/CODEOWNERS`; OPS-03 §2 | Delivered (draft for owner review) | Final org and team handles: Q22 |
 | 23 | Setup guide and dev container | DEV-01 §3; `.devcontainer/` (built in this audit) | Delivered (draft for owner review) | — |
-| 24 | Sample brownfield systems | `examples/sample-system/` | Delivered | Second system: language choice by Puneet |
+| 24 | Sample brownfield systems | `sample-health-mgmt-app` (own repo) | Delivered | Second system: language choice by Puneet |
 | 25 | Test cases per module | TST-01 §5; each SDD test plan; component suites | Delivered | — |
 | 26 | Eval-case format, skill and reviewer eval sets | SDD-01 §10; TST-01 §3; `plugins/truminds/skills/*/evals/`; `harness-evals/` (built in this audit) | Delivered (draft for owner review) | Threshold confirmation: Q26 |
 | 27 | Audit procedure | SDD-03 §16.3; TST-01 §3.3 | Delivered (draft for owner review) | Rate: Q27 |

@@ -12,8 +12,8 @@
 | # | Step | Who | Done |
 | --- | --- | --- | --- |
 | 1 | `CL-INT`, `PRJ-SMP`, `SYS-SMP` registered; consent recorded as "internal, invented data, no client code" | Insights admin | [ ] |
-| 2 | Training product repo created from `examples/sample-system/`; companion repo created, initialised, pack built and signed | GitHub org admin, facilitator | [ ] |
-| 3 | `TRN-01` … `TRN-<n>` ticket files copied from `examples/sample-system/tickets/ABC-170.md` and `ABC-142.md`, one per trainee | Facilitator | [ ] |
+| 2 | Training product repo created from `sample-health-mgmt-app`; companion repo created, initialised, pack built and signed | GitHub org admin, facilitator | [ ] |
+| 3 | `TRN-01` … `TRN-<n>` ticket files written from `HMS-<n>` sample tickets, one per trainee | Facilitator | [ ] |
 | 4 | `engineer@SYS-SMP` for the cohort; `tech_lead@SYS-SMP` for tech-lead trainees; GitHub team membership | Insights admin, GitHub org admin | [ ] |
 | 5 | Every trainee finished lines 1–12 of the [onboarding checklist](onboarding-checklist.md) | Trainees | [ ] |
 

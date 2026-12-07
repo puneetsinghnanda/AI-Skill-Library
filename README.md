@@ -14,7 +14,6 @@ Every top-level folder in the repository:
 .github/              CI workflows, CODEOWNERS, PR and issue templates (GOV-01, OPS-03)
 deploy/               single-VM deployment: Compose, edge, backups, systemd (OPS-01)
 docs/                 all documents; start at docs/README.md
-examples/             sample-system/: React + Node.js + PostgreSQL brownfield sample, invented data (TST-01 §4)
 harness-evals/        harness-accuracy labelled set scored by `tsl harness eval` (SDD-03 §16; starter set)
 managed-settings/     managed-settings template for the Claude org admin (SDD-05 §6)
 ops/                  monitoring as code: alerts, recording rules, dashboards, probes (OPS-02)
@@ -42,7 +41,7 @@ make docs-check    # relative links, registry ids, doc control rows, backlog.csv
 make check-all     # all of the above plus the portal end-to-end tests
 ```
 
-Single components: `make test-tsl`, `test-schemas`, `test-plugin`, `test-insights`, `test-portal`, `test-sample`, `test-deploy-ops`. Per-component setup and run commands are in [DEV-01 §3.3](docs/development/DEV-01-developer-guide.md#33-component-setup).
+Single components: `make test-tsl`, `test-schemas`, `test-plugin`, `test-insights`, `test-portal`, `test-deploy-ops`. Per-component setup and run commands are in [DEV-01 §3.3](docs/development/DEV-01-developer-guide.md#33-component-setup).
 
 ## Where things stand
 

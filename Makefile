@@ -1,6 +1,6 @@
 # Root tasks (DEV-01 §3.3). `make test-all` runs every component's suite the way CI does.
-# Needs: uv (Python 3.12 is fetched by uv), Node 20 and 22 (portal, sample system),
-# PostgreSQL 16 binaries in /usr/lib/postgresql/16/bin or PG_BIN (insights, sample system).
+# Needs: uv (Python 3.12 is fetched by uv), Node 20 (portal),
+# PostgreSQL 16 binaries in /usr/lib/postgresql/16/bin or PG_BIN (insights).
 # No target reaches a client system; tests make no network calls.
 
 UV ?= uv
@@ -8,8 +8,8 @@ PY := --python 3.12
 NPM ?= npm
 
 .PHONY: help test-all lint-all check-all docs-check \
-	test-schemas test-tsl test-plugin test-insights test-portal test-portal-e2e test-sample test-deploy-ops test-bench \
-	lint-schemas lint-tsl lint-plugin lint-insights lint-portal lint-sample lint-deploy-ops lint-bench
+	test-schemas test-tsl test-plugin test-insights test-portal test-portal-e2e test-deploy-ops test-bench \
+	lint-schemas lint-tsl lint-plugin lint-insights lint-portal lint-deploy-ops lint-bench
 
 help:
 	@echo "make test-all     every component test suite"
@@ -17,9 +17,9 @@ help:
 	@echo "make docs-check   relative links, anchors, registry ids, doc control rows, backlog.csv in sync"
 	@echo "make check-all    lint-all + test-all + docs-check + portal e2e"
 
-test-all: test-schemas test-tsl test-plugin test-insights test-portal test-sample test-deploy-ops test-bench
+test-all: test-schemas test-tsl test-plugin test-insights test-portal test-deploy-ops test-bench
 
-lint-all: lint-schemas lint-tsl lint-plugin lint-insights lint-portal lint-sample lint-deploy-ops lint-bench
+lint-all: lint-schemas lint-tsl lint-plugin lint-insights lint-portal lint-deploy-ops lint-bench
 
 check-all: lint-all test-all docs-check test-portal-e2e
 
@@ -62,14 +62,6 @@ test-portal-e2e: portal/node_modules
 	cd portal && $(NPM) run e2e
 lint-portal: portal/node_modules
 	cd portal && $(NPM) run lint && $(NPM) run typecheck && $(NPM) run check:tokens && $(NPM) run check:api
-
-# --- sample system -----------------------------------------------------------------------------
-examples/sample-system/node_modules:
-	cd examples/sample-system && $(NPM) ci
-test-sample: examples/sample-system/node_modules
-	cd examples/sample-system && $(NPM) test && $(NPM) run canary
-lint-sample: examples/sample-system/node_modules
-	cd examples/sample-system && $(NPM) run lint && $(NPM) run typecheck
 
 # --- deploy and monitoring (use the insights venv) ---------------------------------------------
 services/insights/.venv:

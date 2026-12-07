@@ -85,9 +85,6 @@ jobs:
     uses: ./.github/workflows/ci-portal.yml
     with:
       extra-browsers: firefox webkit
-  sample:
-    needs: guard
-    uses: ./.github/workflows/ci-sample.yml
   deploy-ops:
     needs: guard
     uses: ./.github/workflows/ci-deploy-ops.yml
@@ -209,7 +206,7 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: [guard, schemas, tsl, plugin, insights, portal, sample, deploy-ops, docs, security, catalogue, build-wheel, build-images]
+    needs: [guard, schemas, tsl, plugin, insights, portal, deploy-ops, docs, security, catalogue, build-wheel, build-images]
     if: >-
       always() && !cancelled() && !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
