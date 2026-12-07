@@ -19,15 +19,6 @@ export function createQueryClient(): QueryClient {
   });
 }
 
-/** Opt in to React Router v7 behaviour now, so the upgrade changes nothing. */
-export const ROUTER_FUTURE = {
-  v7_relativeSplatPath: true,
-  v7_fetcherPersist: true,
-  v7_normalizeFormMethod: true,
-  v7_partialHydration: true,
-  v7_skipActionErrorRevalidation: true,
-} as const;
-
 export interface PortalDeps {
   auth: AuthPort;
   api: ApiClient;
@@ -41,7 +32,7 @@ export function Portal({ auth, api, queryClient, router }: PortalDeps) {
     <AuthProvider port={auth}>
       <QueryClientProvider client={queryClient}>
         <ApiProvider client={api}>
-          <RouterProvider router={router} future={{ v7_startTransition: true }} />
+          <RouterProvider router={router} />
         </ApiProvider>
       </QueryClientProvider>
     </AuthProvider>
@@ -60,8 +51,6 @@ export function createPortal(
   const queryClient = options.queryClient ?? createQueryClient();
   const api = new ApiClient({ baseUrl: env.apiBaseUrl, auth });
   const routes = buildRoutes({ qc: queryClient, api, Gate: auth.Gate, banner: options.banner });
-  const router = (
-    options.createRouter ?? ((r) => createBrowserRouter(r, { future: ROUTER_FUTURE }))
-  )(routes);
+  const router = (options.createRouter ?? ((r) => createBrowserRouter(r)))(routes);
   return { auth, api, queryClient, router };
 }
