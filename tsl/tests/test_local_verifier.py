@@ -393,3 +393,33 @@ def test_gitleaks_is_not_fetched_when_downloads_are_off(
 
     monkeypatch.setattr(lv, "_download", boom)
     assert lv.gitleaks_path(tmp_path / "tools") is None
+
+
+def test_sast_report_paths_are_made_repo_relative(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Semgrep reports the absolute paths it scanned; H3 and reviewers read repo paths (H-01).
+    import json
+
+    clone, src = _clone_and_src(tmp_path)
+    monkeypatch.setattr(lv, "semgrep_path", lambda *a: "semgrep")
+    monkeypatch.setattr(lv, "semgrep_rules", lambda *a: "rules.yml")
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        out = Path(cmd[cmd.index("--output") + 1])
+        uri = (src / "api" / "x.js").as_posix()
+        loc = {"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": 3}}}
+        doc = {"runs": [{"tool": {"driver": {}}, "results": [{"ruleId": "r", "locations": [loc]}]}]}
+        out.write_text(json.dumps(doc), encoding="utf-8")
+        return 0, b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    prof = {
+        "id": "node-22@1",
+        "steps": {"sast": {"timeout_s": 5, "report": "sast.sarif", "parse": "sarif"}},
+    }
+    res = _lv(tmp_path).run(prof, src, tmp_path / "a1", False, key_path=clone)
+    assert res.steps[0].status == "pass"
+    doc = json.loads((tmp_path / "a1" / "sast.sarif").read_text(encoding="utf-8"))
+    art = doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
+    assert art == {"uri": "api/x.js"}

@@ -249,7 +249,7 @@ for the same build, test and lint in Docker.
 | build | exit 0 | E-H3-01 |
 | test | exit 0 and JUnit failures + errors = 0 | E-H3-02 |
 | lint | SARIF results at level `error` = 0 (warnings feed soft check GEN-LINT-W). The failure detail lists the errors from the SARIF report in the files the step changed (or, when none is there, the others, marked as outside the change); ESLint and ruff leave the log empty | E-H3-03 |
-| sast | SARIF results at severity ≥ `high` = 0 in changed lines | E-H3-04 |
+| sast | SARIF results at severity ≥ `high` = 0 in changed lines. Read from the report, not the exit code (Semgrep exits 0 whatever it finds). High is level `error`: the result's own `level`, else its rule's `defaultConfiguration.level` (where Semgrep puts it). A result counts when its region (start to end line) touches a line the step added or changed (`git diff -U0` base → tree, with rename detection, so a moved file's unchanged lines stay with the base); a result without a line counts when its file has a changed line. A suppression in the source (`nosemgrep`) does not waive a result on a changed line: a step may not waive its own finding. When git cannot give the diff, every result in a file the step changed counts. The local verifier makes the report's paths repo-relative | E-H3-04 |
 | secrets | 0 findings in changed lines | Reported as E-SEC-01 under H4 (ABORT wins) |
 | coverage (unit-test skill only) | line coverage of changed files ≥ base coverage − 0.5 points | E-H3-05 |
 | any | step exceeded its timeout | E-H3-06 |

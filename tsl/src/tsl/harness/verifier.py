@@ -673,7 +673,7 @@ def _sarif_path(loc: dict[str, Any], bases: dict[str, Any], root: str = "") -> s
 
     art = (loc.get("physicalLocation") or {}).get("artifactLocation") or {}
     uri = str(art.get("uri") or "")
-    base = (bases.get(str(art.get("uriBaseId") or "")) or {}).get("uri") or ""
+    base = _obj(bases.get(str(art.get("uriBaseId") or ""))).get("uri") or ""
     if base and "://" not in uri and not uri.startswith("/"):
         uri = str(base).rstrip("/") + "/" + uri
     path = unquote(re.sub(r"^file://", "", uri)).replace("\\", "/")
@@ -711,27 +711,84 @@ def sarif_errors_of(
 ) -> tuple[list[str], int, int]:
     """sarif_errors over SARIF text (a local `ruff check --output-format sarif`), paths made
     relative to `root`."""
+    found = sarif_error_results(text, root)
+    every = [r.text for r in found]
+    mine = [r.text for r in found if files is not None and r.path in files]
+    shown = every if files is None else (mine or every)
+    return shown[:limit], len(mine), len(found)
+
+
+@dataclass(frozen=True)
+class SarifResult:
+    path: str  # repo-relative
+    line: int | None  # start line, None when the report gives none
+    text: str  # "path:line:col rule: message"
+    end_line: int | None = None  # last line of the region, None when the report gives none
+
+
+def _obj(x: Any) -> dict[str, Any]:
+    return x if isinstance(x, dict) else {}
+
+
+def _int(x: Any) -> int | None:
+    return x if isinstance(x, int) and not isinstance(x, bool) else None
+
+
+def _rule_level(r: dict[str, Any], rules: list[Any]) -> str | None:
+    """defaultConfiguration.level of the rule a result points at (ruleIndex, else ruleId)."""
+    i = _int(r.get("ruleIndex"))
+    if i is None:
+        i = _int(_obj(r.get("rule")).get("index"))
+    rule: dict[str, Any] = {}
+    if i is not None and 0 <= i < len(rules):
+        rule = _obj(rules[i])
+    elif r.get("ruleId"):
+        rule = next((_obj(x) for x in rules if _obj(x).get("id") == r.get("ruleId")), {})
+    level = _obj(rule.get("defaultConfiguration")).get("level")
+    return str(level) if level else None
+
+
+def sarif_error_results(
+    text: str, root: str = "", default_rule: str = "lint", keep_suppressed: bool = False
+) -> list[SarifResult]:
+    """The results of SARIF text at level `error`. A result's level is its own `level`, else
+    its rule's `defaultConfiguration.level`, else `warning` (SARIF 2.1.0 §3.27.10): Semgrep
+    sets no level on a result and gives an ERROR (high) rule level `error` (all 68 results of
+    the team's 17 sast.sarif reports carried none of their own); ESLint and ruff set it on the
+    result. Results suppressed in the source are left out unless `keep_suppressed`. [] when the
+    text is not a SARIF object; parts of the wrong shape are skipped. Never raises."""
     import json
 
     try:
         data = json.loads(text)
     except ValueError:
-        return [], 0, 0
-    if not isinstance(data, dict):
-        return [], 0, 0
-    found: list[tuple[str, str]] = []
-    for run in data.get("runs") or []:
-        bases = run.get("originalUriBaseIds") or {}
-        for r in run.get("results") or []:
-            if r.get("suppressions") or str(r.get("level") or "warning") != "error":
+        return []
+    found: list[SarifResult] = []
+    runs = _obj(data).get("runs")
+    for run in runs if isinstance(runs, list) else []:
+        run = _obj(run)
+        bases = _obj(run.get("originalUriBaseIds"))
+        rules = _obj(_obj(run.get("tool")).get("driver")).get("rules")
+        rules = rules if isinstance(rules, list) else []
+        results = run.get("results")
+        for r in results if isinstance(results, list) else []:
+            if not isinstance(r, dict):
                 continue
-            locs = r.get("locations") or [{}]
-            where = _sarif_path(locs[0], bases, root)
-            reg = (locs[0].get("physicalLocation") or {}).get("region") or {}
-            pos = f"{where}:{reg.get('startLine', '?')}:{reg.get('startColumn', '?')}"
-            msg = re.sub(r"\s+", " ", str((r.get("message") or {}).get("text") or "")).strip()
-            found.append((where, f"{pos} {r.get('ruleId') or 'lint'}: {msg[:200]}"))
-    every = [line for _, line in found]
-    mine = [line for where, line in found if files is not None and where in files]
-    shown = every if files is None else (mine or every)
-    return shown[:limit], len(mine), len(found)
+            if r.get("suppressions") and not keep_suppressed:
+                continue
+            if str(r.get("kind") or "fail") != "fail":  # pass, open, review, notApplicable
+                continue
+            if str(r.get("level") or _rule_level(r, rules) or "warning") != "error":
+                continue
+            locs = r.get("locations")
+            loc = _obj(locs[0]) if isinstance(locs, list) and locs else {}
+            phys = _obj(loc.get("physicalLocation"))
+            art = _obj(phys.get("artifactLocation"))
+            where = _sarif_path({"physicalLocation": {"artifactLocation": art}}, bases, root)
+            reg = _obj(phys.get("region"))
+            line, end = _int(reg.get("startLine")), _int(reg.get("endLine"))
+            pos = f"{where}:{line if line is not None else '?'}:{reg.get('startColumn', '?')}"
+            msg = re.sub(r"\s+", " ", str(_obj(r.get("message")).get("text") or "")).strip()
+            rule = r.get("ruleId") or default_rule
+            found.append(SarifResult(where, line, f"{pos} {rule}: {msg[:200]}", end))
+    return found
