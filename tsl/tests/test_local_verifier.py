@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -142,6 +143,8 @@ def test_workspace_sync_deletes_stale_but_keeps_packages(tmp_path: Path) -> None
     (w / "a").mkdir()
     (w / "a" / "old.txt").write_text("o")
     (w / "a" / "keep.txt").write_text("old")
+    # Same size as "new": an older mtime keeps the two apart on coarse (Windows) timestamps.
+    os.utime(w / "a" / "keep.txt", ns=(1_000_000_000, 1_000_000_000))
     (w / "a" / "node_modules").mkdir()  # only top-level packages are kept
     lv.sync_workspace(src, w)
     assert (w / "node_modules" / "m.js").is_file() and (w / ".venv").is_dir()
