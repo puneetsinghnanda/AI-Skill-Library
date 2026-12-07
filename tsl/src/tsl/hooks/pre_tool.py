@@ -16,11 +16,22 @@ import time
 from pathlib import Path
 from typing import Any
 
-from tsl.hooks.dispatch import Ctx, active_run, allow, deny, log_tool, policy_for, version_ok
+from tsl.hooks.dispatch import (
+    Ctx,
+    active_run,
+    allow,
+    call_step,
+    deny,
+    log_tool,
+    policy_for,
+    version_ok,
+)
 
 BIND_WINDOW_S = 600
 # Tools the run loop itself uses between the skill and tsl decide; never step work.
 RUN_LOOP_TOOLS = frozenset({"Skill", "Agent", "Task", "ToolSearch", "AskUserQuestion", "TodoWrite"})
+# Claude Code tools a forked step uses to report back to the main session; never step work.
+HANDBACK_TOOLS = frozenset({"SubagentHandback"})
 LOGGED = ("Write", "Edit", "NotebookEdit", "Bash")
 WRITE_TOOLS = ("Write", "Edit", "NotebookEdit")
 # Written by tsl only: artifacts cite the answers, and the wait time is the engineer's.
@@ -41,10 +52,11 @@ def _is_reviewer(ctx: Ctx) -> bool:
 
 def _reviewer_write_refused(ctx: Ctx, idx: dict[str, Any] | None) -> str | None:
     """Why the reviewer may not make this write, or None. It may Write one file only: the
-    review input of the bound run's current step. Outside a bound run it writes nothing."""
+    review input of the bound run's current step (with parallel steps, the open step whose
+    review input it names). Outside a bound run it writes nothing."""
     if idx is None:
         return "the reviewer writes only inside a bound run; return the JSON instead"
-    step = str((idx["_state"].get("cursor") or {}).get("step") or "")
+    step = str(call_step(idx, ctx).get("step") or "")
     want = _abs(ctx, f"{idx['companion']}/runs/{idx['run_id']}/review-input/{step}.review.json")
     ti = ctx.data.get("tool_input") or {}
     got = _abs(ctx, str(ti.get("file_path") or ti.get("notebook_path") or ""))
@@ -55,25 +67,33 @@ def _reviewer_write_refused(ctx: Ctx, idx: dict[str, Any] | None) -> str | None:
 
 
 def _open_step(ctx: Ctx, idx: dict[str, Any]) -> tuple[str, list[str]] | None:
-    """(skill id, allowed tools) of the cursor step while its skill is open, else None."""
+    """(skill id, allowed tools) of the call's step while its skill is open, else None.
+
+    With parallel forked steps open and a call no step can be told for (dispatch.call_step),
+    the tools of every launched open step together: a tool none of them has is still refused."""
+    from tsl.state.store import open_steps
+
     st = idx["_state"]
-    cur = st.get("cursor") or {}
-    step = cur.get("step")
-    if not step:
-        return None
-    s = next((x for x in st.get("steps", []) if x.get("id") == step), None)
-    a = (s or {}).get("attempts") or []
-    if not a or not a[-1].get("skill_started_at") or a[-1].get("decided_at"):
+    cur = call_step(idx, ctx)
+    steps = [cur["step"]] if cur.get("step") else [c["step"] for c in open_steps(st)]
+    launched = []
+    for step in steps:
+        s = next((x for x in st.get("steps", []) if x.get("id") == step), None)
+        a = (s or {}).get("attempts") or []
+        if a and a[-1].get("skill_started_at") and not a[-1].get("decided_at"):
+            launched.append(str(step))
+    if not launched:
         return None
     from tsl.core.repo import Companion
     from tsl.orchestrator.run import RunCtx
 
     try:
         run = RunCtx(ctx.rt, Companion(Path(idx["companion"])), idx["run_id"])
-        sk = run.skill_for(str(step))
+        sks = [run.skill_for(step) for step in launched]
     except Exception:
         return None  # skill not loadable: H7 still checks the step afterwards
-    return sk.id, sk.allowed_tools
+    tools = list(dict.fromkeys(t for sk in sks for t in sk.allowed_tools))
+    return "/".join(sk.id for sk in sks), tools
 
 
 def _off_step(ctx: Ctx, cmd: str, open_step: tuple[str, list[str]]) -> str | None:
@@ -93,6 +113,8 @@ def _off_step(ctx: Ctx, cmd: str, open_step: tuple[str, list[str]]) -> str | Non
         if runner:
             return _RUNNER_BASH
         return f"Bash command is not in step {skill}'s tools; only tsl commands run here"
+    if tool in HANDBACK_TOOLS:
+        return None  # a forked step must always be able to hand its result back
     if tool in allowed or (tool in RUN_LOOP_TOOLS and not runner):
         return None
     if tool == "NotebookEdit" and "Edit" in allowed:
@@ -243,7 +265,7 @@ def is_run_state_path(parts: list[str]) -> bool:
 
 def _reads_run_states(ctx: Ctx, idx: dict[str, Any]) -> bool:
     """Whether the run's current step is a skill that reads run states (status-report)."""
-    step = (idx["_state"].get("cursor") or {}).get("step")
+    step = call_step(idx, ctx).get("step")
     if not step:
         return False
     try:

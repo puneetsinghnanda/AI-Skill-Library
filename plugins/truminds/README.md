@@ -81,6 +81,7 @@ Every command skill sets `disable-model-invocation: true`, so only a person typi
 | Skill | Code | Role | Phase | Output | Version | Status | Eval cases |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `requirement-review` (reference, SDD-01 §13) | RR | business-analyst | requirements | `intent.v1` | 1.2.0 | draft | 13 |
+| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.0.0 | draft | 14 |
 | `story-split` | SS | business-analyst | requirements | `stories.v1` | 1.2.0 | production | 15 |
 | `impact-analysis` | IA | solution-architect | design | `impact.v1` | 1.3.0 | production | 14 |
 | `design` | DS | solution-architect | design | `design.v1` | 1.7.0 | production | 15 |
@@ -131,7 +132,7 @@ RP-V08.
 | Workflow | Steps | Gates | Kind | Status |
 | --- | --- | --- | --- | --- |
 | `brownfield-change` | req → split → impact → design → G-design → threat → impl → ut → secrev → tplan → PR | G-design, PR review | delivery | draft |
-| `brownfield-small` | req → split → design → impl → (ut ‖ secrev) → PR | PR review | delivery | draft |
+| `brownfield-small` | plan → impl → (ut ‖ secrev) → PR | PR review | delivery | draft |
 | `greenfield-feature` | req → split → design (intent baseline) → G-design → threat → impl → ut → secrev → tplan → PR | G-design, PR review | delivery | draft |
 | `defect-fix` | triage → impl → ut → PR | PR review | delivery | production |
 | `ux-review` | uxflow → a11y → G-ux-comments | comment approval | read_only | pilot |
@@ -148,7 +149,7 @@ workflow's status is never above the lowest status of its skills (SDD-01 §7), s
 
 ## Choosing a workflow: brownfield-change or brownfield-small
 
-`brownfield-small` is the short variant of `brownfield-change`. It has 6 steps instead of 9. Start it with `/truminds:run brownfield-small <ticket> [ticket-file]`. Its status is draft.
+`brownfield-small` is the short variant of `brownfield-change`. It has 5 steps instead of 9: one `change-plan` step does the requirement review, acceptance criteria and design, and is the only step that asks the engineer (all questions in one round). Start it with `/truminds:run brownfield-small <ticket> [ticket-file]`. Its status is draft.
 
 **Use `brownfield-small` when all of these hold:**
 
@@ -175,7 +176,7 @@ workflow's status is never above the lowest status of its skills (SDD-01 §7), s
 | threat-model | secure-code-review still reviews the code |
 | test-plan | unit-test covers a small change |
 
-**Switching mid-run:** if story-split returns more than one story, or design finds a schema, auth or contract change, stop and start again on `brownfield-change`. Nothing checks this automatically yet.
+**Switching mid-run:** if the change plan needs more than one deliverable, or finds a schema, auth or contract change, stop and start again on `brownfield-change`. Nothing checks this automatically yet.
 
 ## Hooks and the launcher (SDD-05 §5)
 

@@ -29,6 +29,8 @@ export type Progress = {
   ticket: string
   workflow: string
   status: 'RUNNING' | 'PAUSED_INPUT' | 'PAUSED_APPROVAL' | 'COMPLETED'
+  driver?: 'mod' | 'skill'
+  forked?: string[] // steps pinned to a forked subagent (mod driver runs only these)
   end_reason: string | null
   updated_at: string
   bound: boolean

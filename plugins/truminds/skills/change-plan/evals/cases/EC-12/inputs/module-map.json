@@ -1,0 +1,41 @@
+{
+  "schema": "context-facts.v1",
+  "section": "module-map",
+  "extractor": {
+    "name": "js-module",
+    "version": "1.0.0"
+  },
+  "sources": {
+    "sample-fleet": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+  },
+  "empty_reason": null,
+  "facts": [
+    {
+      "id": "module:sample-fleet:api/src/vehicles",
+      "kind": "module",
+      "source": {
+        "repo": "sample-fleet",
+        "path": "api/src/vehicles/index.js",
+        "line": 1
+      }
+    },
+    {
+      "id": "module:sample-fleet:api/src/drivers",
+      "kind": "module",
+      "source": {
+        "repo": "sample-fleet",
+        "path": "api/src/drivers/index.js",
+        "line": 1
+      }
+    },
+    {
+      "id": "module:sample-fleet:web/src/vehicles",
+      "kind": "module",
+      "source": {
+        "repo": "sample-fleet",
+        "path": "web/src/vehicles/index.js",
+        "line": 1
+      }
+    }
+  ]
+}

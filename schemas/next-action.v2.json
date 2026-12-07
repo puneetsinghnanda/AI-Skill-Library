@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.truminds.internal/next-action.v2.json",
   "title": "tsl next instruction payload (next-action.v2)",
-  "description": "The instruction tsl next returns in code mode: one action for the run skill loop (run_step, fix, run_reviewer, ask, pause_approval, done or stopped). Step actions carry the step, attempt, pinned skill, instruction file, artifact path, allowed tools, context, retry, budget and progress; fix carries the self-check items, run_reviewer the review package, ask the questions.",
+  "description": "The instruction tsl next returns in code mode: one action for the run skill loop (run_step, fix, run_reviewer, ask, pause_approval, done, stopped or wait: the other driver has it), or with --all a batch of the actions of every open step (parallel forked steps). Step actions carry the step, attempt, pinned skill, instruction file, artifact path, allowed tools, context, retry, budget and progress; fix carries the self-check items, run_reviewer the review package, ask the questions.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,7 +23,9 @@
         "ask",
         "pause_approval",
         "done",
-        "stopped"
+        "stopped",
+        "wait",
+        "batch"
       ]
     },
     "run_id": {
@@ -106,9 +108,50 @@
     },
     "ask": {
       "$ref": "#/$defs/ask"
+    },
+    "actions": {
+      "description": "tsl next --all (action batch): one instruction per open step, each a next-action.v2 action other than batch; a run-level action (ask, pause_approval, done, stopped) comes alone.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#"
+          },
+          {
+            "not": {
+              "properties": {
+                "action": {
+                  "const": "batch"
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          }
+        ]
+      }
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "batch"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "actions"
+        ]
+      }
+    },
     {
       "if": {
         "properties": {

@@ -115,6 +115,8 @@ def test_a_paused_run_still_shows_its_step(world: World) -> None:
     assert not (st.get("cursor") or {}).get("step"), st.get("cursor")
     p = _progress(world)["data"]["progress"]
     assert p["current"] == "req" and p["position"] == {"n": 1, "of": len(p["steps"])}, p
+    # the mod driver runs only the steps pinned to a forked subagent
+    assert p["forked"] == sorted((st.get("step_runners") or {}).keys()), p["forked"]
 
 
 def test_questions_accepted_on_resume_are_not_open(world: World) -> None:
@@ -171,3 +173,16 @@ def test_the_session_index_finds_the_run_without_a_scan(world: World, monkeypatc
 
     monkeypatch.setattr(prog, "all_runs", no_scan)
     assert _progress(world)["data"]["progress"]["run_id"] == run_id
+
+
+def test_answered_in_the_ide_is_not_waited_on(world: World) -> None:
+    """The run stays PAUSED_INPUT until the next tsl next, but the engineer has answered."""
+    run_id = start_run(world)
+    do_req_step(world, run_id, variant={"blocking_question": True})
+    p = world.companion / "runs" / run_id / "ide-questions.json"
+    ask = {"ask_id": "ASK-01", "status": "answered", "answered_at": "2099-01-01T00:00:00Z"}
+    p.write_text(
+        json.dumps({"schema": "ide-questions.v1", "run_id": run_id, "asks": [ask]}), "utf-8"
+    )
+    got = _progress(world)["data"]["progress"]
+    assert got["status"] == "PAUSED_INPUT" and got["waiting"] is None, got["waiting"]

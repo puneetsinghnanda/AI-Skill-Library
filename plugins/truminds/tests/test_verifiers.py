@@ -46,7 +46,7 @@ def referenced_profiles() -> dict[str, set[str]]:
             if "verifier_profile" in line or re.match(r"^id: ", line) or "`node-" in line:
                 for pid in PROFILE_ID.findall(line):
                     add(pid, doc)
-    tsl_yamls = [*(ROOT / "examples").rglob("tsl.yaml"), *PLUGIN.rglob("tsl.yaml")]
+    tsl_yamls = [*PLUGIN.rglob("tsl.yaml")]
     plugin_files = [
         p for p in PLUGIN.rglob("*") if p.suffix in (".yaml", ".yml", ".md", ".json") and "tests" not in p.parts
     ]
@@ -102,7 +102,7 @@ def test_only_prepare_uses_network(d: Path) -> None:
 
 def test_every_referenced_profile_exists() -> None:
     refs = referenced_profiles()
-    assert "node-22@1" in refs  # the sample system (examples/sample-system/companion-example/tsl.yaml)
+    assert "node-22@1" in refs  # SDD-03 and SDD-06 name it
     missing = {pid: sorted(where) for pid, where in refs.items() if not (VERIFIERS / pid / "profile.yaml").is_file()}
     assert missing == {}
 

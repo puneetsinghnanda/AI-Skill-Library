@@ -174,12 +174,15 @@ claude plugin install truminds@truminds-skill-library
 
 Restart the Claude Code app. Typing `/truminds:` should list `run`, `status` and `resume`.
 
-**Point the sample companion repo at the sample system** (once; the file is git-ignored):
+**Clone the sample system and its companion repo side by side, and point the companion at the sample** (once; `local.yaml` is git-ignored):
 
 ```powershell
-cd C:\dev\AI-Skill-Library\examples\sample-system\companion-example
+cd C:\dev
+git clone https://github.com/puneetsinghnanda/sample-health-mgmt-app.git
+git clone https://github.com/puneetsinghnanda/cl-int-sys-smp2-companion.git
+cd cl-int-sys-smp2-companion
 New-Item -ItemType Directory -Force .tsl | Out-Null
-Set-Content .tsl\local.yaml "schema: tsl-local.v1`nproduct_repos:`n  sample-system: .."
+Set-Content .tsl\local.yaml "schema: tsl-local.v1`nproduct_repos:`n  sample-system: ../sample-health-mgmt-app"
 ```
 
 **Before every run or resume, check your laptop (about 30 seconds):**
@@ -205,11 +208,11 @@ review and a signed decision, cancels the run and confirms the portal received i
 
 **Run a workflow:**
 
-1. In Claude Code, open a **local** session in `C:\dev\AI-Skill-Library\examples\sample-system\companion-example`, the folder with `tsl.yaml`. Not the repo root.
-2. Type `/truminds:run brownfield-change ABC-142 ../tickets/ABC-142.md`.
-   - The third argument is the ticket text. `tsl` copies it into the run as `artifacts/ABC-142/<run_id>/ticket.md`, and the first step reads it from there. Use forward slashes.
+1. In Claude Code, open a **local** session in `C:\dev\cl-int-sys-smp2-companion`, the folder with `tsl.yaml`. Not the AI-Skill-Library root.
+2. Type `/truminds:run brownfield-change HMS-<n> <ticket-file>`.
+   - The third argument is the ticket text. `tsl` copies it into the run as `artifacts/HMS-<n>/<run_id>/ticket.md`, and the first step reads it from there. Use forward slashes.
    - Skills run **only inside a run**. A skill that "refuses" outside one is correct behaviour.
-   - Use a different ticket from your teammates (`ABC-142` to `ABC-180`, in `examples\sample-system\tickets\`; pass the matching file) so you don't block each other with locks.
+   - Use a different ticket from your teammates (each `HMS-<n>` ticket has its own text file; pass the matching file) so you don't block each other with locks.
 3. Follow the run:
    - **Questions:** answer in `open-questions.md`, then type `/truminds:resume <run_id>`.
    - **Approval gate:** the approver runs `/tsl-gate <run_id> approve|changes|reject|abort [comment]` in Claude Code (elsewhere: `tsl gate <run_id> approve|changes|reject|abort --comment TEXT`). It writes the decision, signs and pushes in one step; never edit `approvals.md` by hand. The run owner then types `/truminds:resume <run_id>`. With no run id, `/tsl-gate` lists the gates waiting for your role.
@@ -244,7 +247,7 @@ claude plugin marketplace update truminds-skill-library
 claude plugin update truminds@truminds-skill-library
 ```
 
-Then run `/reload-plugins` or restart Claude Code, and resume the run. The progress panel refreshes by itself once the update command has finished. The `TSL_ORG_FILE` path must be absolute (the build reads a relative one from `./tsl`). These are refused when the run's companion or a product repo is inside the clone (as with §7's `examples/sample-system/companion-example`) or contains it: then update from a terminal outside Claude Code. With a plugin added from GitHub instead of your clone, the two `claude plugin ... update` lines still run here, but `git pull` and the `tsl` reinstall need a terminal; with a plugin loaded any other way (for example `--plugin-dir`), or a `tsl` older than this rule, use a terminal for all of it. If the reinstall fails (network, build error), `uv` keeps the installed `tsl`, so run it again.
+Then run `/reload-plugins` or restart Claude Code, and resume the run. The progress panel refreshes by itself once the update command has finished. The `TSL_ORG_FILE` path must be absolute (the build reads a relative one from `./tsl`). These are refused when the run's companion or a product repo is inside the clone or contains it: then update from a terminal outside Claude Code. With a plugin added from GitHub instead of your clone, the two `claude plugin ... update` lines still run here, but `git pull` and the `tsl` reinstall need a terminal; with a plugin loaded any other way (for example `--plugin-dir`), or a `tsl` older than this rule, use a terminal for all of it. If the reinstall fails (network, build error), `uv` keeps the installed `tsl`, so run it again.
 
 If `claude plugin marketplace list` shows `truminds-skill-library` coming from GitHub instead of your clone folder, remove it (`claude plugin marketplace remove truminds-skill-library`) and repeat the plugin install in §7. Otherwise the plugin and `tsl` can come from different commits.
 
@@ -287,7 +290,7 @@ A run you started before the update can usually be resumed after it (same major 
 | `E-ADM-01` when granting a role | You tried to grant yourself; the other admin must do it |
 | `/truminds:` commands missing | Repeat the plugin install (§7) and restart the Claude Code app |
 | A skill refuses to run | Start a run first: `/truminds:run <workflow> <ticket> <ticket-file>` |
-| Claude can't find `tsl.yaml` | Wrong folder: open the session in `examples\sample-system\companion-example` |
+| Claude can't find `tsl.yaml` | Wrong folder: open the session in your `cl-int-sys-smp2-companion` clone |
 | `E-LOCK` when starting a run | Someone holds that ticket; pick another |
 | `E-H3-07` at `implement` or `unit-test` | Docker isn't running, or the image couldn't download. Start Docker Desktop, check `docker pull ghcr.io/puneetsinghnanda/truminds/verifier-node-22:1` works, then `/truminds:resume <run_id>` |
 | `devcontainers/cli` can't reach Docker | Start Docker Desktop and wait for **Engine running**; reopen VS Code if it was already open |
@@ -347,7 +350,7 @@ If your company manages App Control, you can also ask IT to allow these files in
 ## Done criteria
 
 - Every tester has completed §3, §5, §6 and §7. `tsl doctor` shows `provider github` and the shared service, and the portal shows their roles.
-- Every tester has run their phase A suites (§4) and started at least one run from `companion-example`.
+- Every tester has run their phase A suites (§4) and started at least one run from `cl-int-sys-smp2-companion`.
 
 ## Open items
 

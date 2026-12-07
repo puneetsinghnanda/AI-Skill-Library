@@ -534,6 +534,12 @@ CATALOGUE: dict[str, ErrorDef] = {
             "Personal data detected in artifact (H4).",
             "Run aborted; security event raised",
         ),
+        _d(
+            "E-SEC-03",
+            CHECK,
+            "Security review leaves out or changes a scan report from H3: {detail}",
+            "Attach every scan in data.scans unchanged",
+        ),
         _d("E-USE-01", USAGE, "Invalid arguments: {detail}", "tsl {cmd} --help"),
         _d(
             "E-SMOKE-01",
@@ -606,8 +612,8 @@ CATALOGUE: dict[str, ErrorDef] = {
         _d(
             "E-H3-07",
             BLOCKED,
-            "Docker not running or image unavailable.",
-            "Start Docker, then tsl verify --gates H3",
+            "Verifier could not run (Docker, or a local tool missing or blocked).",
+            "Start Docker or install/unblock the named tool, then tsl verify --gates H3",
         ),
         _d(
             "E-H3-08",

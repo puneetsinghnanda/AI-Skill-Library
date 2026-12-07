@@ -34,7 +34,7 @@ from tsl.orchestrator.run import RunCtx
 from tsl.state import lock as lockmod
 from tsl.state import ticket as ticketmod
 from tsl.state.session import bind, compile_policy, unbind_run
-from tsl.state.store import all_runs, latest, read_state_raw, write_new
+from tsl.state.store import all_runs, close_all, latest, read_state_raw, write_new
 from tsl.telemetry.emit import emit, flush_quietly
 
 TICKET = re.compile(r"^[A-Za-z][A-Za-z0-9_]*-[0-9]+$")
@@ -58,8 +58,12 @@ def start(
     pod: str | None = None,
     ticket_file: str | None = None,
     loop: str | None = None,
+    driver: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     _require_git()
+    driver = driver or str(rt.env.get("TSL_DRIVER") or "") or "skill"
+    if driver not in ("skill", "mod"):
+        raise TslError("E-USE-01", detail=f"--driver {driver}: use skill or mod", cmd="state start")
     run_loop = loop or str((rt.user_config().get("run") or {}).get("loop") or "code")
     if run_loop not in ("code", "model"):
         raise TslError(
@@ -145,9 +149,8 @@ def start(
         "status": "RUNNING",
         "end_reason": None,
         "run_loop": run_loop,
-        # The run skill drives every run for now. The mod driver is chosen when the mod
-        # exists (A1 §8a), not from a marker file a crashed session could leave behind.
-        "driver": "skill",
+        # --driver, else TSL_DRIVER, else the run skill: the mod driver is opt-in.
+        "driver": driver,
         "pinned": {
             "plugin": plugin_version,
             "tsl": rt.tsl_version,
@@ -192,6 +195,15 @@ def start(
     )
     step_ids = [str(s["id"]) for s in steps]
     runners = runners_from_env(rt.env, step_ids, asks)
+    if driver == "mod":  # the mod runs every step that needs no user in a fresh subagent
+        runners = {
+            **{
+                wfmod.step_id(s): {"mode": "fork", "context": "artifacts"}
+                for s in snap["steps"]
+                if wfmod.step_kind(s) == "skill" and wfmod.step_id(s) not in asks
+            },  # skill steps only: gates and the PR step have no runner
+            **runners,
+        }
     for sid in sorted(set(runners_from_env(rt.env, step_ids)) - set(runners)):
         warnings.append(
             {
@@ -709,7 +721,8 @@ def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, 
     prev = ctx.state["status"]
 
     def apply(st: dict[str, Any]) -> None:
-        st["status"], st["end_reason"], st["cursor"] = "COMPLETED", "cancelled", None
+        st["status"], st["end_reason"] = "COMPLETED", "cancelled"
+        close_all(st)
 
     ctx.state = ctx.store.update(apply)
     ctx.emit("run.status_changed", {"from": prev, "to": "COMPLETED", "reason_code": "cancelled"})

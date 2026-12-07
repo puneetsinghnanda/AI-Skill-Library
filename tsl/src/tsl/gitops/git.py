@@ -22,6 +22,8 @@ REPAIR_HINT = (
     "repairs it; tsl doctor --run shows what is left"
 )
 _LEFTOVER = ("index.lock", "rebase-merge", "rebase-apply", "rebase in progress", "middle of")
+# Commands that take .git/index.lock: run again when another git process holds it right now.
+_INDEX_WRITERS = ("add", "rm", "mv", "commit", "reset", "checkout")
 
 
 def _hint(text: str) -> str | None:
@@ -79,12 +81,23 @@ class Git:
     def run(
         self, *args: str, check: bool = True, input_: str | None = None, timeout: float = 60
     ) -> subprocess.CompletedProcess[str]:
-        try:
-            p = proc.run(
-                ["git", *args], cwd=self.cwd, input_=input_, env=self._env(), timeout=timeout
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise GitError(args[0], type(exc).__name__) from exc
+        for wait in (0.2, 0.5, 1.0, 2.0, None):
+            try:
+                p = proc.run(
+                    ["git", *args], cwd=self.cwd, input_=input_, env=self._env(), timeout=timeout
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise GitError(args[0], type(exc).__name__) from exc
+            # Another git process (a second tsl command, an IDE) holds the index right now:
+            # the command did nothing, so wait and run it again.
+            if (
+                wait is None
+                or p.returncode == 0
+                or args[0] not in _INDEX_WRITERS
+                or "index.lock" not in (p.stderr or "")
+            ):
+                break
+            time.sleep(wait)
         if check and p.returncode != 0:
             text = (p.stderr or p.stdout).strip()
             lines = text.splitlines()
@@ -122,6 +135,42 @@ class Git:
 
     def show(self, ref: str, path: str) -> bytes | None:
         return self.raw("show", f"{ref}:{path}")
+
+    def show_many(self, ref: str, paths: list[str]) -> dict[str, bytes]:
+        """The files at `ref`, read by one `git cat-file --batch` instead of a `git show` each.
+        A path that is not a file there, or any failure, is left out: ask show() for it."""
+        wanted = [p for p in paths if "\n" not in p and "\r" not in p]
+        if not wanted:
+            return {}
+        names = "".join(f"{ref}:{p}\n" for p in wanted).encode("utf-8")
+        try:
+            p = proc.run(
+                ["git", "cat-file", "--batch"],
+                cwd=self.cwd,
+                input_=names,
+                text=False,
+                env=self._env(),
+                timeout=60,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return {}
+        if p.returncode != 0:
+            return {}
+        out, pos = p.stdout, 0
+        found: dict[str, bytes] = {}
+        for path in wanted:  # one answer per name, in order
+            end = out.find(b"\n", pos)
+            if end < 0:
+                break
+            head, pos = out[pos:end], end + 1
+            if head.endswith((b" missing", b" ambiguous")):
+                continue
+            _oid, kind, size = head.rsplit(b" ", 2)
+            n = int(size)
+            if kind == b"blob":
+                found[path] = out[pos : pos + n]
+            pos += n + 1  # the content and its newline
+        return found
 
     def resolve(self, ref: str) -> str | None:
         p = self.run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)

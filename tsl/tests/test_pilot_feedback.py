@@ -71,6 +71,13 @@ def test_open_step_refuses_off_skill_tools_before_they_run(world: World) -> None
     assert f"tsl verify {art} --json"[:80] in allowed  # logged without the cd prefix
 
 
+def test_open_step_still_lets_a_forked_step_hand_back(world: World) -> None:
+    run_id = start_run(world)
+    do_req_step(world, run_id, until="written")
+    assert _pre(world, "SubagentHandback", {"result": "done"}) is None
+    assert not [e for e in _log(world, run_id) if e["decision"] == "deny"]
+
+
 def test_tools_are_not_step_limited_before_the_skill_launches(world: World) -> None:
     run_id = start_run(world)
     _c, env = next_action(world, run_id)

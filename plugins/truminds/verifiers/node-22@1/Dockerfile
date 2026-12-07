@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Verifier image node-22@1 (SDD-03 §5.5; SEC-01 §5.5, §7.1, §8.4). Node.js 22 projects.
 # Carries the PostgreSQL 16 binaries so database tests run offline on loopback (the sample system's
-# PG_BIN default, examples/sample-system/db/testing/pg-harness.ts).
+# PG_BIN default, the sample system's db/ test harness).
 # Built by .github/workflows/verifier-images.yml; profile.yaml references the built image by digest only.
 # Base images and tools are pinned by version. Debian packages follow the base image's release and
 # are recorded in the image SBOM that the workflow produces.

@@ -180,7 +180,7 @@ Then, in a **Local** desktop session opened in that folder:
 | 4 | Tech-lead trainee runs `/tsl-gate <run_id> approve` | Signed block in `approvals.md` |
 | 5 | `/truminds:resume <run_id>` | Continues; finishing to a PR is optional homework |
 
-`TRN-<nn>` tickets are copies of sample tickets ABC-170 and ABC-142, one per trainee, so runs never collide on a lock (R-11). How a run reads a ticket from a file instead of Jira is not yet defined: SDD-02 reads `run.ticket` through the Jira MCP read tools (OI-13-05).
+`TRN-<nn>` tickets are copies of `HMS-<n>` sample tickets, one per trainee, so runs never collide on a lock (R-11). How a run reads a ticket from a file instead of Jira is not yet defined: SDD-02 reads `run.ticket` through the Jira MCP read tools (OI-13-05).
 
 ## 4. Training paths
 
@@ -221,8 +221,8 @@ Seat usage during the session is not yet measured (§8); the facilitator records
 | # | Step | Who |
 | --- | --- | --- |
 | 1 | `CL-INT`, `PRJ-SMP`, `SYS-SMP` registered; consent recorded as "internal, invented data, no client code" | Insights admin |
-| 2 | Training product repo created from `examples/sample-system/`; companion repo created and initialised; pack built and signed | GitHub org admin, facilitator (tech lead) |
-| 3 | `TRN-01`…`TRN-<n>` ticket files created from ABC-170 and ABC-142 | Facilitator |
+| 2 | Training product repo created from `sample-health-mgmt-app`; companion repo created and initialised; pack built and signed | GitHub org admin, facilitator (tech lead) |
+| 3 | `TRN-01`…`TRN-<n>` ticket files created from `HMS-<n>` sample tickets | Facilitator |
 | 4 | `engineer@SYS-SMP` for the cohort; `tech_lead@SYS-SMP` for tech-lead trainees; GitHub team membership | Insights admin, GitHub org admin |
 | 5 | Training PRs are never merged; after the session the facilitator closes them and removes stale locks | Facilitator |
 
@@ -402,7 +402,7 @@ Rules (proposals for Puneet):
 
 | Item | Value |
 | --- | --- |
-| Runs | `estimate` (ABC-170), `defect-fix` (ABC-150), `brownfield-change` (ABC-142) on the sample system, each 3 times, on a company seat in a Local session |
+| Runs | `estimate`, `defect-fix` and `brownfield-change` on `HMS-<n>` tickets of the sample system, each 3 times, on a company seat in a Local session |
 | Record per run | Tokens in and out per step (from `run_usage` and `steps.tokens_in/out`), wall time, number of sessions needed, whether a limit was hit, what the app showed, whether SessionEnd fired |
 | Output | A table per workflow: median and highest tokens, limit hits; added here as §8.4 and to OPS-03 guidance |
 | Who | TBD by Puneet, with the Claude org admin for the plan's limits |

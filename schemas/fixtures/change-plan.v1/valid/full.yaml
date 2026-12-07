@@ -1,0 +1,69 @@
+schema: change-plan.v1
+step: plan
+skill: change-plan@1.0.0
+run_id: run_01JA0B3C4D5E6F7G8H9JKMNPQR
+attempt: 1
+inputs:
+- path: artifacts/T-1/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ticket.md
+  sha256: 14069429150abcbf244c4c2fb2c4c46a49c93ca9457263ecd9ebb176de3a58bb
+pack_sha:
+  orders-api: 86f7e437faa5a7fce15d1ddcb9eaeaea377667b8
+claims:
+- id: C1
+  text: The order list route is `GET /api/orders`
+  cites:
+  - context/generated/api-inventory.json#http:GET:/api/orders
+trace: [REQ-1, REQ-2]
+known: [REQ-1]
+assumed: [REQ-2]
+unknown: []
+requirements:
+- id: REQ-1
+  title: Show last shipped date
+  type: functional
+  status: known
+  statement: The order list shows the date the order last shipped.
+  cites: ["artifacts/T-1/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ticket.md#L6", "runs/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ide-answers.md#a-01"]
+- id: REQ-2
+  title: Empty when never shipped
+  type: functional
+  status: assumed
+  statement: An order that never shipped shows no date.
+  basis: The baseline shows empty cells for missing values.
+  cites: ["context/intent-baseline.md#goals"]
+unknowns: []
+questions: []
+glossary:
+- {term: order, found: true}
+acceptance_criteria:
+- id: AC-1
+  reqs: [REQ-1]
+  text: Given an order shipped on 2026-10-31, when the list loads, then the row shows 2026-10-31.
+  cites: ["runs/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ide-answers.md#a-01"]
+- id: AC-2
+  reqs: [REQ-2]
+  text: Given an order that never shipped, when the list loads, then the date cell is empty.
+components:
+- id: CO-1
+  name: Order list service
+  module: module:orders-api:src/orders
+  change: changed
+  serves: [REQ-1, REQ-2, AC-1, AC-2]
+  trade_off: Reuses the existing list query instead of a new endpoint.
+  cites: ["context/generated/module-map.json#module:orders-api:src/orders"]
+endpoints:
+- id: EP-1
+  method: GET
+  path: /api/orders
+  change: changed
+  component: CO-1
+  serves: [REQ-1, AC-1]
+  fields:
+  - {name: last_shipped_on, type: string, nullable: true, format: YYYY-MM-DD in the store time zone, example: '2026-10-31', status: known}
+  cites: ["context/generated/api-inventory.json#http:GET:/api/orders"]
+answers:
+- id: A-01
+  kind: question
+  about: Q-01
+  answer: last_shipped_on, YYYY-MM-DD
+  decides: [REQ-1, AC-1]

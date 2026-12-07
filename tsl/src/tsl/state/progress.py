@@ -105,6 +105,8 @@ def _steps(st: dict[str, Any]) -> list[dict[str, Any]]:
 def _waiting(comp: Companion, rid: str, st: dict[str, Any]) -> dict[str, Any] | None:
     status = st.get("status")
     if status == "PAUSED_INPUT":
+        if _answered_in_ide(comp, rid, st):
+            return None  # the run resumes on the next tsl next: the engineer owes nothing now
         return {
             "kind": "input",
             "gate": None,
@@ -143,6 +145,21 @@ def _waiting(comp: Companion, rid: str, st: dict[str, Any]) -> dict[str, Any] | 
         "command": f"/truminds:resume {rid}",
         "file": None,
     }
+
+
+def _answered_in_ide(comp: Companion, rid: str, st: dict[str, Any]) -> bool:
+    """The newest IDE ask was answered after the run paused, and none is open."""
+    from tsl.approvals import ide_questions
+
+    try:
+        asks = ide_questions.load(comp.root, rid)["asks"]
+    except Exception:  # a view
+        return False
+    if not asks or any(a.get("status") == "open" for a in asks):
+        return False
+    last = asks[-1]
+    paused = str(st.get("updated_at") or "")
+    return last.get("status") == "answered" and str(last.get("answered_at") or "") >= paused > ""
 
 
 def _ide(comp: Companion, rid: str) -> list[dict[str, Any]]:
@@ -269,6 +286,9 @@ def progress(
         "ticket": st["ticket"],
         "workflow": st["workflow"],
         "status": st["status"],
+        "driver": st.get("driver") or "skill",
+        # steps pinned to a forked subagent: the mod driver runs only these, the session the rest
+        "forked": sorted((st.get("step_runners") or {}).keys()),
         "end_reason": st.get("end_reason"),
         "updated_at": st["updated_at"],
         "bound": _bound(st, session),

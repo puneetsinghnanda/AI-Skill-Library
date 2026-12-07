@@ -280,6 +280,28 @@
         }
       ]
     },
+    "cursors": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Every open step, in the order they opened, when tsl next --all opened forked steps side by side; absent with one open step or none. cursor is always the first of them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step",
+          "attempt"
+        ],
+        "properties": {
+          "step": {
+            "$ref": "#/$defs/step_id"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
     "steps": {
       "type": "array",
       "items": {

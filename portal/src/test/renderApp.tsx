@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import { createMemoryRouter } from 'react-router-dom';
-import { createPortal, Portal, ROUTER_FUTURE } from '../app/App';
+import { createPortal, Portal } from '../app/App';
 import { VIEW_KEY } from '../app/ViewContext';
 import type { ViewName } from '../api/types';
 import { fixtureAuth } from '../demo/fixtureAuth';
@@ -21,8 +21,7 @@ export function renderApp(path: string, opts: RenderOptions = {}) {
   });
   const deps = createPortal(fixtureAuth(opts.user ?? 'engineer', { onSignOut: opts.onSignOut }), {
     queryClient,
-    createRouter: (routes) =>
-      createMemoryRouter(routes, { initialEntries: [path], future: ROUTER_FUTURE }),
+    createRouter: (routes) => createMemoryRouter(routes, { initialEntries: [path] }),
   });
   const utils = render(<Portal {...deps} />);
   return { ...utils, router: deps.router, queryClient };

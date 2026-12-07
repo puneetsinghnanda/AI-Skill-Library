@@ -17,7 +17,7 @@ from tsl.orchestrator import skills as skillmod
 from tsl.orchestrator.skills import Skill
 from tsl.orchestrator.workflow import skill_name, step_id, step_kind
 from tsl.state import lock as lockmod
-from tsl.state.store import RunStore, final_ok_attempt, find_step
+from tsl.state.store import RunStore, close_all, final_ok_attempt, find_step
 from tsl.telemetry.emit import emit
 
 
@@ -121,7 +121,8 @@ class RunCtx:
             prev = self.state["status"]
 
             def close(st: dict[str, Any]) -> None:
-                st["status"], st["end_reason"], st["cursor"] = "COMPLETED", "lock_released", None
+                st["status"], st["end_reason"] = "COMPLETED", "lock_released"
+                close_all(st)
 
             self.state = self.store.update(close)
             self.emit(
@@ -275,6 +276,17 @@ class RunCtx:
         return questions_path(self.run_id)
 
     def push_best_effort(self, message: str, warnings: list[dict[str, str]]) -> None:
+        """Commit the run's files and push. One tsl process at a time commits (git_lock):
+        parallel steps' records can finish together."""
+        from tsl.state.store import git_lock
+
+        try:
+            with git_lock(self.comp):
+                self._commit_push(message, warnings)
+        except TslError as exc:
+            warnings.append({"code": "E-GIT-01", "message": f"{exc.message}; files kept locally"})
+
+    def _commit_push(self, message: str, warnings: list[dict[str, str]]) -> None:
         from tsl.gitops.git import GitError
 
         try:

@@ -160,7 +160,9 @@ def _precheck(rt: Runtime, comp: Companion, artifact: str, runner: dict[str, str
     if not m:
         return
     run, step = RunCtx(rt, comp, m.group("run_id")), m.group("step")
-    if (run.state.get("cursor") or {}).get("step") != step:
+    from tsl.state.store import open_step
+
+    if open_step(run.state, step) is None:
         return
     pinned = runner_for(run.state, step)
     if pinned != runner:

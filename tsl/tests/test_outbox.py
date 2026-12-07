@@ -216,7 +216,7 @@ def test_concurrent_writers(tmp_path: Path) -> None:
         "from tsl.core.ids import IdFactory\n"
         "from tsl.telemetry.outbox import MAX_BACKOFF, Outbox\n"
         "c = FrozenClock(datetime(2026, 1, 1, tzinfo=UTC))\n"
-        "b = Outbox(Path(sys.argv[1]), c, IdFactory(c, seed=int(sys.argv[2])), strict=True)\n"
+        "b = Outbox(Path(sys.argv[1]), c, IdFactory(c, seed=int(sys.argv[2])), strict=True, lock_wait_s=30)\n"
         "for _ in range(25):\n"
         "    b.enqueue('hook.decision', {'hook': 'pre-tool', 'decision': 'allow', 'code': None})\n"
     )

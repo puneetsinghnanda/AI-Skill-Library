@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from e2e_steps import hook, next_action, start_run
 from helpers import World
 from tsl.harness.gates import other_run_refs
@@ -20,6 +22,7 @@ from tsl.schemas.registry import errors
 
 RUN = "run_01JA0B3C4D5E6F7G8H9JKMNPQR"
 OLD = "run_01J90B3C4D5E6F7G8H9JKMNPQR"
+NEW = "run_01J91B3C4D5E6F7G8H9JKMNPQR"
 
 
 # --------------------------------------------------------------------------- H1 (E-H1-06)
@@ -34,6 +37,87 @@ def test_artifact_naming_another_run_is_found() -> None:
         f"artifacts/HMS-5/{OLD}/split.md",
         f"artifacts/HMS-5/{OLD}/design.md",  # a Windows path; the full stop is not part of it
     ]
+
+
+def test_a_web_link_to_another_run_is_not_a_file_of_that_run() -> None:
+    # H-25: the 0.1.8 portal's run page is https://<portal>/runs/<run_id>; linking to it read as
+    # citing another run's file and failed H1 (harness-evals/repro-cases fp-urls-01).
+    text = (
+        f"- https://insights.example/runs/{OLD}/steps/req?tab=checks\n"
+        f"- [the earlier run](https://portal.example/runs/{OLD})\n"
+        f"- <HTTP://portal.example/artifacts/HMS-5/{OLD}/split.md>\n"
+        f"- file:///C:/repo/runs/{OLD}/ide-answers.md\n"
+        f"- see runs/{OLD}/state.json\n"
+    )
+    assert other_run_refs(text, RUN, []) == [
+        f"artifacts/HMS-5/{OLD}/split.md",  # a link to a file, not the portal's run page
+        f"runs/{OLD}/ide-answers.md",  # a file link is a file
+        f"runs/{OLD}/state.json",
+    ]
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        f"https://github.com/o/r/blob/main/artifacts/T-1/{OLD}/split.md",
+        f"https://raw.githubusercontent.com/o/r/main/runs/{OLD}/ide-answers.md",
+        f"http://localhost:8000/runs/{OLD}/ide-answers.md",
+    ],
+)
+def test_a_link_to_another_runs_file_is_still_found(link: str) -> None:
+    # PR #89 review: only the portal's run page is exempt, not every website.
+    assert len(other_run_refs(f"see {link}", RUN, [])) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"https://p/runs/{OLD}/steps;runs/{NEW}/a.md",
+        f"<https://p/runs/{OLD}/steps>runs/{NEW}/a.md",
+        f"**https://p/runs/{OLD}/steps**runs/{NEW}/a.md",
+        f"|https://p/runs/{OLD}/|runs/{NEW}/a.md|",
+    ],
+)
+def test_a_path_right_after_a_portal_link_is_still_found(text: str) -> None:
+    # PR #89 review: the match ran on from inside the link into the next path, and was skipped.
+    assert other_run_refs(text, RUN, []) == [f"runs/{NEW}/a.md"]
+
+
+def test_emphasis_or_a_table_pipe_ends_a_run_path() -> None:
+    # PR #89 review: `**runs/<run>/state.json**` was read with the trailing `**`.
+    text = f"| **runs/{OLD}/state.json** | runs/{NEW}/state.json|"
+    assert other_run_refs(text, RUN, [], run_states=True) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"cites: [https://p/x,runs/{OLD}/a.md]",
+        f"see https://p/x;runs/{OLD}/a.md",
+        f"<https://p/x>runs/{OLD}/a.md",
+        f"(https://p/x)runs/{OLD}/a.md",
+        f"https://p/x|runs/{OLD}/a.md",
+    ],
+)
+def test_a_path_right_after_a_link_is_still_another_runs_file(text: str) -> None:
+    # PR #89 review: a look-back for the link's start skipped these real cross-run paths.
+    assert other_run_refs(text, RUN, []) == [f"runs/{OLD}/a.md"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"**https://p/runs/{OLD}**",
+        f"*https://p/runs/{OLD}*",
+        f"|https://p/runs/{OLD}|",
+        f"{{https://p/runs/{OLD}}}",
+        f"login?next=https://p/runs/{OLD}",
+        f"url=https://p/runs/{OLD}",
+    ],
+)
+def test_a_link_in_markdown_or_a_query_is_a_web_page(text: str) -> None:
+    # PR #89 review: these forms of a portal run link still failed E-H1-06.
+    assert other_run_refs(text, RUN, []) == []
 
 
 def test_declared_input_of_another_run_is_allowed() -> None:

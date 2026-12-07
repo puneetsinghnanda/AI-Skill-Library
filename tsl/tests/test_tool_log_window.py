@@ -46,18 +46,35 @@ def _h7(w: World, art: str) -> dict[str, Any]:
     return next(g for g in env["data"]["gates"] if g["id"] == "H7")
 
 
-def test_verify_inputs_records_skill_launch_and_relaunch_moves_it(world: World) -> None:
+def test_verify_inputs_records_skill_launch_and_keeps_the_first_mark(world: World) -> None:
     run_id = start_run(world)
     res = do_req_step(world, run_id, until="written")
     a = latest(find_step(_state(world, run_id), "req"))
     assert a is not None and a["skill_started_at"] == iso(world.clock())
+    first = a["skill_started_at"]
     world.clock.advance(minutes=5)
     code, _env, _, err = world.cli(
         ["verify", res["artifact"], "--inputs", "--json"], session=SESSION
     )
     assert code == 0, err
     a = latest(find_step(_state(world, run_id), "req"))
-    assert a is not None and a["skill_started_at"] == iso(world.clock())
+    assert a is not None and a["skill_started_at"] == first
+
+
+def test_a_later_verify_inputs_does_not_hide_earlier_calls_from_h7(world: World) -> None:
+    # H-02: the skill ran tsl verify --inputs again after editing, which moved the window past
+    # its own edits; H7 then checked none of them.
+    run_id = start_run(world)
+    res = do_req_step(world, run_id, until="written")
+    world.clock.advance(minutes=1)
+    _append(world, run_id, iso(world.clock()), "req", "Bash", "winget install gitleaks")
+    world.clock.advance(minutes=1)
+    code, _env, _, err = world.cli(
+        ["verify", res["artifact"], "--inputs", "--json"], session=SESSION
+    )
+    assert code == 0, err
+    h7 = _h7(world, res["artifact"])
+    assert h7["status"] == "fail" and "E-POL-04" in h7["codes"], h7
 
 
 def test_h7_ignores_calls_logged_before_the_skill_launched(world: World) -> None:

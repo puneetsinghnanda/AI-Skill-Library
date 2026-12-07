@@ -1,5 +1,13 @@
 # Changelog: implement
 
+## 1.6.0
+- brownfield-small now plans in one step (change-plan). New optional input `plan`
+  (change-plan.v1): its components and endpoints are what to build and its acceptance criteria
+  (AC-n) are what the code must meet, in place of design and stories. design and stories are
+  still accepted, so the other workflows are unchanged.
+- MINOR: new optional input, same tools and output schema. Needs a signed eval result for this
+  version before any status change (SKL-V13).
+
 ## 1.5.0
 - Roadmap 25-27 Nov, B (each step knows its tools): the step was never told its allowed
   tools and learned them from pre-tool refusals (E-POL-06), even for a read-only `grep`.

@@ -347,7 +347,7 @@ Every file schema is `schemas/<name>.v<N>.json` in the skill-library repo (Doc 5
 | `eval-result.v1` | `schemas/eval-result.v1.json` | SDD-01 §10 |
 | `ticket-snapshot.v1` | `schemas/ticket-snapshot.v1.json` | SDD-01 §5 |
 | `envelope.v1` (artifact front-matter envelope; every body schema includes it) | `schemas/envelope.v1.json` | Doc 5 §3.6 (name from SDD-03 §4.3) |
-| Artifact body schemas: `intent.v1`, `stories.v1`, `impact.v1`, `design.v1`, `threat-model.v1`, `change.v1`, `ut-result.v1`, `secure-review.v1`, `test-plan.v1`, `test-result.v1`, `triage.v1`, `plan.v1`, `pipeline-review.v1`, `deploy-failure.v1`, `ux-flow.v1`, `a11y.v1`, `estimate.v1`, `status.v1` | `schemas/<name>.v1.json` | SDD-01 §12 (list in Doc 3 §7) |
+| Artifact body schemas: `intent.v1`, `stories.v1`, `impact.v1`, `design.v1`, `change-plan.v1`, `threat-model.v1`, `change.v1`, `ut-result.v1`, `secure-review.v1`, `test-plan.v1`, `test-result.v1`, `triage.v1`, `plan.v1`, `pipeline-review.v1`, `deploy-failure.v1`, `ux-flow.v1`, `a11y.v1`, `estimate.v1`, `status.v1` | `schemas/<name>.v1.json` | SDD-01 §12 (list in Doc 3 §7) |
 | `workflow.v1` | `schemas/workflow.v1.json` | SDD-02 §3 |
 | `workflow-lock.v1` | `schemas/workflow-lock.v1.json` | SDD-02 §3.5 |
 | `run-state.v1` | `schemas/run-state.v1.json` | SDD-02 §5.3 |
@@ -489,8 +489,8 @@ Laptop paths (not in the companion repo): `~/.truminds/` per SDD-04 §7.3 (`conf
 | `<SKILLCODE>-C<nn>`, `<skill-id>.<check-name>` | per skill | Skill check ids: library form (`uses`/`with`) and kind form (`kind`/`select`) of `skill-checks.v1`; both accepted | SDD-01 §6.1, §9; SDD-03 §5.3 |
 | `<SKILLCODE>-R<n>` | per skill | Rubric criteria (`rubric.v1`) | SDD-01 §6.1, §8 |
 | `<kebab-case>` harness case ids | — | Harness-accuracy cases (`harness-case.v1`); not `EC-nn` | SDD-03 §16 |
-| `SD-01`–`SD-10` | 10 | Seeded defects in the sample system (`SD-10` = order-history retention mismatch, added with the sample-system build); answer key `examples/sample-system/.answers/` | TST-01 §4.3 |
-| `ABC-142`–`ABC-180` | 8 (142, 150, 158, 163, 170, 171, 175, 180) | Invented sample-system change tickets, `examples/sample-system/tickets/` | TST-01 §4.4 |
+| `SD-01`–`SD-10` | 10 | Retired 2026-12-03 (ADR 0007): seeded defects in the former Order Tracker sample (`SD-10` = order-history retention mismatch); IDs not reused | TST-01 §4.3 |
+| `ABC-142`–`ABC-180` | 8 (142, 150, 158, 163, 170, 171, 175, 180) | Retired 2026-12-03 (ADR 0007): invented Order Tracker change tickets; IDs not reused | TST-01 §4.4 |
 | `SKL-V01`–`SKL-V15` | 15 | Skill validation rules | SDD-01 §14.1 |
 | `POD-V01`–`POD-V15` | 15 | Pod validation rules | SDD-10 §9 |
 | `RP-V01`–`RP-V08` | 8 | Role-pack validation rules (proposed) | SDD-01 §11.3 |

@@ -32,8 +32,8 @@ Which workflow to start for a code change:
 
 - Use `brownfield-small` (`/truminds:run brownfield-small <ticket> [ticket-file]`) only when all hold: one story (about 6 acceptance criteria or fewer); existing modules only; no DB migration or schema change; no login, roles, permissions, tokens, secrets or new personal data; no new service, queue, external API or dependency; one or two modules and no shared query or contract.
 - Use `brownfield-change` when any hold: more than one story or several teams or repos; a data shape or shared contract change (needs impact-analysis); a security change (needs threat-model); a release, client or audit needs a test plan. If you are unsure, use `brownfield-change`.
-- `brownfield-small` skips impact-analysis, threat-model and test-plan. Design reads the module map, architecture and API inventory itself, secure-code-review still reviews the code, and unit-test covers a small change.
-- If story-split returns more than one story, or design finds a schema, auth or contract change, stop and start again on `brownfield-change`. Nothing checks this automatically yet.
+- `brownfield-small` skips impact-analysis, threat-model and test-plan. One `change-plan` step writes the requirements, acceptance criteria and design (it reads the module map, architecture and API inventory itself) and asks you all its questions in one round, secure-code-review still reviews the code, and unit-test covers a small change.
+- If the change plan needs more than one deliverable, or finds a schema, auth or contract change, stop and start again on `brownfield-change`. Nothing checks this automatically yet.
 
 ## E4 · Pauses, PR evidence and rules (30 minutes)
 

@@ -2,16 +2,20 @@
 # evals: 10 cases with the SDD-01 §10.3 mix (GAP-03); a signed eval result is still needed (SKL-V13).
 schema: skill-metadata.v1
 id: implement
-version: 1.5.0
+version: 1.6.0
 agent: developer
 status: production
 owner: skill-owner-6f3b
 title: Implement
 phase: build
-summary: Implements an approved design or triage inside the change limits and summarises the change.
+summary: Implements an approved design, change plan or triage inside the change limits and summarises the change.
 inputs:
 - name: design
   schema: design.v1
+  source: artifact
+  required: false
+- name: plan
+  schema: change-plan.v1
   source: artifact
   required: false
 - name: stories

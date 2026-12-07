@@ -10,6 +10,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CSRF_HEADER } from '../api/client';
 import type { AuthPort } from './port';
+import { isSafeReturnPath } from './returnPath';
 
 export interface GitHubPortDeps {
   /** Insights service base; empty means same origin. */
@@ -25,8 +26,7 @@ function join(base: string, path: string): string {
 
 /** Only same-origin portal paths go to `return_to` (the service checks again). */
 export function returnPath(path: string): string {
-  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/auth/')) return '/';
-  return path;
+  return isSafeReturnPath(path) ? path : '/';
 }
 
 export function signInUrl(apiBaseUrl: string, path: string): string {

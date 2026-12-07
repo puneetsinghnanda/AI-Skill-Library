@@ -59,12 +59,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [portal, examples/sample-system]
+        project: [portal]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: ${{ matrix.project }}/.nvmrc
-      - name: npm audit (production dependencies, high and critical)
+      - name: npm audit (production dependencies, high and critical; temporary exceptions in .github/npm-audit-allow.json)
         working-directory: ${{ matrix.project }}
-        run: npm audit --omit=dev --audit-level=high
+        run: node "$GITHUB_WORKSPACE/.github/scripts/npm-audit-gate.mjs" "$GITHUB_WORKSPACE/.github/npm-audit-allow.json"

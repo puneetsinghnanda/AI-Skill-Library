@@ -6,7 +6,7 @@ Each folder `<name>@<major>/` is one verifier profile: a `profile.yaml` (schema 
 
 | Profile | For | Image contents (pinned versions) | Named by |
 | --- | --- | --- | --- |
-| `node-22@1` | Node.js 22 projects | Node.js 22.11.0 on PostgreSQL 16.4 (bookworm), ESLint SARIF formatter 3.1.0, Semgrep 1.95.0, gitleaks 8.21.2 | Sample system (`examples/sample-system/companion-example/tsl.yaml`, SDD-06 §10.1) |
+| `node-22@1` | Node.js 22 projects | Node.js 22.11.0 on PostgreSQL 16.4 (bookworm), ESLint SARIF formatter 3.1.0, Semgrep 1.95.0, gitleaks 8.21.2 | Sample system (`tsl.yaml` in `cl-int-sys-smp2-companion`, TST-01 §4; SDD-06 §10.1) |
 | `node-20@1` | Node.js 20 projects | Node.js 20.18.1 (bookworm), ESLint SARIF formatter 3.1.0, Semgrep 1.95.0, gitleaks 8.21.2 | SDD-03 §4.5, §5.5 example |
 | `python-312@1` | Python 3.12 projects managed with uv | Python 3.12.7 (bookworm), uv 0.5.4, Ruff 0.7.4, Semgrep 1.95.0, gitleaks 8.21.2 | `verifier-profile.v1` sample |
 

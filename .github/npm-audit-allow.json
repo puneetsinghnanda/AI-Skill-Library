@@ -1,0 +1,4 @@
+{
+  "_comment": "Temporary exceptions to node-audit (SEC-01 §8.3). package must be the package that has the advisory: an exception covers its ids only there. Each entry needs a reason and a review_by date; after that date the audit fails again until the entry is renewed or removed.",
+  "allow": []
+}

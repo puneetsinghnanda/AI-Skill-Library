@@ -1,6 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, RenderElement } from 'claude-code'
 import type { Panel, Progress } from '../types'
+import { drive, isDriving, type Deps, agentEnded, agentStarted, onSessionCommand, refusal } from './driver'
 
 // Two Mods, both display only (roadmap 12-20 Nov, item 5; SDD-05):
 // - /tsl-gate: decide on an approval gate. tsl decides, signs and pushes.
@@ -64,6 +65,7 @@ function isUpdateCommand(command: unknown): boolean {
 }
 
 const DONE = ['DONE', 'ACCEPTED', 'APPROVED']
+const TOAST_MS = 10000
 const BAND_COLOR: Record<string, string> = { High: 'success', Medium: 'warning', Low: 'error' }
 
 function stepRow(s: Progress['steps'][number], current: string | null, width: number): Row {
@@ -358,6 +360,71 @@ function render(env: Env, argsRun?: string): string {
   return text
 }
 
+// ---------------------------------------------------------------- mod driver
+
+const waiters = new Map<string, (text: string) => void>()
+const finished = new Map<string, string>() // a subagent that ended before its waiter was set
+
+let sessionId: string | undefined // this session's id ($.session.id), set at session.start
+
+async function tslRun($: any, args: string[]): Promise<string | undefined> {
+  // The driver's tsl calls are this session's, as the Bash tool's are (TSL_SESSION_ID).
+  const env = sessionId ? { TSL_SESSION_ID: sessionId } : undefined
+  const r = await $.process.run(['tsl', ...args], { timeoutMs: 600000, env })
+  return r.exitCode === 0 ? String(r.stdout) : undefined
+}
+
+// The driver is opt-in (TSL_DRIVER=mod, or tsl state start --driver mod); the default is the run
+// skill's in-session loop.
+async function readSessionId($: any): Promise<void> {
+  sessionId = String((await $.session.id()) ?? '') || undefined
+}
+
+// Works from the panel's own refresh, so a turn costs no second tsl call (and none while idle).
+async function maybeDrive($: any, refreshed: Promise<void>): Promise<void> {
+  await refreshed
+  const d: Panel = await read($, panel)
+  const p = d.progress
+  if (d.stale || !p || p.driver !== 'mod' || p.status !== 'RUNNING' || isDriving(p.run_id)) return
+  const deps: Deps = {
+    tsl: async (args) => {
+      const o = await tslRun($, args)
+      try {
+        return o ? JSON.parse(o.trim().split(/\r?\n/).filter(Boolean).pop() ?? '') : undefined
+      } catch {
+        return undefined
+      }
+    },
+    tslText: (args) => tslRun($, args),
+    spawn: async (subagentType, prompt) => {
+      const r: any = await $.agent.spawn({ subagentType, prompt, description: 'Truminds step' })
+      if (r.deny || !r.agentId) throw new Error('spawn refused')
+      const id = String(r.agentId)
+      if (!finished.has(id)) agentStarted(id)
+      if (finished.has(id)) return finished.get(id) as string
+      return new Promise<string>((res) => waiters.set(id, res))
+    },
+    // The main session is idle while the mod drives, so no turn ends to refresh the panel:
+    // refresh on every progress line and handback instead.
+    // A toast, not the status line: the host marks a pinned status with a warning sign, which
+    // is kept for real problems.
+    say: (t) => {
+      $.ui.status(undefined)
+      $.ui.toast(t, { timeoutMs: TOAST_MS })
+      void refresh($).catch(() => undefined)
+    },
+    handBack: (t, prompt, problem) => {
+      void refresh($).catch(() => undefined)
+      $.ui.status(problem ? t : undefined)
+      if (!problem) $.ui.toast(t, { timeoutMs: TOAST_MS })
+      if (prompt) void $.prompt.submit({ text: prompt }).catch(() => undefined)
+    },
+    forked: Array.isArray(p.forked) ? p.forked : undefined,
+    stamp: p.updated_at,
+  }
+  await drive(p.run_id, deps)
+}
+
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -370,6 +437,7 @@ export const register: Register = (on) => {
       description: "Show this session's Truminds run: steps, bands, what it waits on, open questions",
     })
     const r = await next(e)
+    void readSessionId($).catch(() => undefined)
     void refresh($).catch(() => undefined) // never awaited: a slow tsl must not hold the session up
     return r
   })
@@ -378,8 +446,23 @@ export const register: Register = (on) => {
   // so the end of every turn refreshes too.
   // Not in a repo without tsl runs: after E-REPO-01, or with no tsl, a turn costs no process.
   on('turn.complete', async ($, e, next) => {
+    const id = (e as any).agentId
+    if (id) {
+      agentEnded(id)
+      // A subagent's end answers the driver that waits on it.
+      const text = String((e as any).text ?? '')
+      const w = waiters.get(id)
+      if (w) {
+        waiters.delete(id)
+        w(text)
+      } else finished.set(id, text)
+    }
     const r = await next(e)
-    if (!idle) void refresh($).catch(() => undefined)
+    const refreshed = idle ? undefined : refresh($)
+    // The main session's turn ended (not a subagent's): a run it started with the mod driver is
+    // driven by code from here. Otherwise nothing happens and the run skill's loop stays.
+    if (refreshed && !id) void maybeDrive($, refreshed).catch(() => undefined)
+    else void refreshed?.catch(() => undefined)
     return r
   })
 
@@ -389,8 +472,15 @@ export const register: Register = (on) => {
     return r
   })
 
+  // A subagent the session has taken the run from gets no more tools (driver.ts).
+  on('tool.call', async ($: any, e: any, next: any) => {
+    const deny = refusal(e.agentId)
+    return deny ? { deny } : next(e)
+  })
+
   for (const tool of SHELLS) {
     on('tool.call', { tool } as any, async ($: any, e: any, next: any) => {
+      if (!e.agentId) onSessionCommand(e.command) // before it runs: no write in between
       const r = await next(e)
       if (isTslCommand(e.command) || isUpdateCommand(e.command)) void wake($).catch(() => undefined)
       return r

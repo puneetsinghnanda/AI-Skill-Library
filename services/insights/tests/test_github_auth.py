@@ -292,6 +292,56 @@ def test_cookie_flow_state_pkce_and_cookie_flags(gc: TestClient, gh: FakeGitHub)
     assert gc.get("/v1/me").json()["code"] == "E-AUTH-08"
 
 
+BACKSLASH = chr(92)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        None,
+        "",
+        "skills",
+        "https://evil.example/",
+        "//evil.example",
+        f"/{BACKSLASH}evil.example",
+        f"/skills/{BACKSLASH}x",
+        "/\t/evil.example",
+        "/\n/evil.example",
+        "/\r/evil.example",
+        "/\x00/evil.example",
+        "/\x7f/evil.example",
+        "/auth/callback",
+        "/v1/me",
+        "/otel/v1/traces",
+    ],
+)
+def test_safe_return_refuses_paths_a_browser_sends_elsewhere(path: str | None) -> None:
+    from app.api.auth_github import safe_return
+
+    assert safe_return(path) == "/"
+
+
+@pytest.mark.parametrize("path", ["/", "/skills", "/skills?q=a%26b", "/runs/run_01J9#log", "/%5Cx"])
+def test_safe_return_keeps_portal_paths(path: str) -> None:
+    from app.api.auth_github import safe_return
+
+    assert safe_return(path) == path
+
+
+@pytest.mark.parametrize(
+    "encoded", ["%2F%09%2Fevil.example", "%2F%0A%2Fevil.example", "%2F%5Cevil.example"]
+)
+def test_sign_in_never_returns_to_another_site(
+    gc: TestClient, gh: FakeGitHub, encoded: str
+) -> None:
+    tok, _ = gh.add(f"return-to-{encoded[:6]}")
+    r = gc.get(f"/auth/github/login?return_to={encoded}", follow_redirects=False)
+    state = parse_qs(urlsplit(r.headers["location"]).query)["state"][0]
+    gh.codes["code-rt"] = tok
+    r = gc.get(f"/auth/github/callback?code=code-rt&state={state}", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/"
+
+
 def test_state_mismatch_and_missing_code_rejected(gc: TestClient, gh: FakeGitHub) -> None:
     r = gc.get("/auth/github/login", follow_redirects=False)
     state = parse_qs(urlsplit(r.headers["location"]).query)["state"][0]

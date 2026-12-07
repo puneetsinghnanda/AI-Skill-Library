@@ -775,9 +775,10 @@ def _values_named(env: CheckEnv, c: dict[str, Any]) -> tuple[str, str]:
         own = re.compile(rf"\b{re.escape(owner)}(?:e?s)?\b", re.I) if owner else None
         about = groups
         if when:
-            src = _input_front(env, str(when["input"]))
+            # No `input`: the items are in this step's own artifact (change-plan).
+            src = _input_front(env, str(when["input"])) if "input" in when else env.front
             if src is None:
-                return "skip", f"no {when['input']} input in this step"
+                return "skip", f"no {when.get('input', 'artifact')} input in this step"
             linked: set[str] = set()
             for it in select(src, when["each"]):
                 if not isinstance(it, dict):
@@ -812,9 +813,14 @@ def _values_in_code(env: CheckEnv, c: dict[str, Any]) -> tuple[str, str]:
     if isinstance(groups, str):
         return "fail", groups
     sep = " "
+
+    def key_of(g: dict[str, Any], a: dict[str, Any]) -> str:
+        # A group without an id (a change plan: `each` is "$") has items named alone (AC-1).
+        return f"{g['id']}{sep}{a.get('id')}" if g.get("id") else str(a.get("id"))
+
     named_text = _section_text(env, _names(c.get("named_in") or ["Tests"]))
     keys = [
-        f"{g.get('id')}{sep}{a.get('id')}"
+        key_of(g, a)
         for g in groups
         if isinstance(g, dict)
         for a in select(g, items_path)
@@ -831,7 +837,7 @@ def _values_in_code(env: CheckEnv, c: dict[str, Any]) -> tuple[str, str]:
         for a in select(g, items_path):
             if not isinstance(a, dict):
                 continue
-            key = f"{g.get('id')}{sep}{a.get('id')}"
+            key = key_of(g, a)
             if key not in found:
                 continue
             vals = values_of(str(a.get("text") or ""))

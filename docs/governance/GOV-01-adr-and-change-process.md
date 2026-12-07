@@ -232,7 +232,6 @@ GitHub uses the **last** matching line, so the general rules come first.
 /schemas/                                 @<org>/tsl-harness @<org>/tsl-skills @<org>/tsl-claude-code @<org>/tsl-insights
 /services/insights/                       @<org>/tsl-insights
 /portal/                                  @<org>/tsl-portal-ui @<org>/tsl-insights
-/examples/sample-system/                  @<org>/tsl-approver
 
 # Repository controls
 /.github/                                 @<org>/tsl-approver

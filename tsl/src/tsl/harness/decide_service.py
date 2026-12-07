@@ -23,7 +23,7 @@ from tsl.identity.signing import canonical, round4, sign_object
 from tsl.orchestrator.run import RunCtx
 from tsl.state import lock as lockmod
 from tsl.state.session import unbind_run
-from tsl.state.store import latest
+from tsl.state.store import close_decided, latest, open_step
 
 ACTION = {
     "PASS": "continue",
@@ -110,8 +110,7 @@ def decide(
                 needed="RUNNING",
                 hint=f"tsl state show {ctx.run_id}",
             )
-        cur = ctx.state.get("cursor")
-        if not cur or cur["step"] != step:
+        if open_step(ctx.state, step) is None:  # one of the open steps (parallel: several)
             raise TslError("E-RUN-09", step=step, run_id=ctx.run_id)
         attempt = latest(ctx.step(step))
         if attempt is None:
@@ -460,7 +459,7 @@ def _apply(
         for repo, sha in head_shas.items():
             if repo in st.get("branch", {}):
                 st["branch"][repo]["head_sha"] = sha
-        st["cursor"] = None
+        close_decided(st, step)  # parallel forked steps: the others stay open
 
     ctx.state = ctx.store.update(apply)
     # events (metadata only, Doc 5 §5.3)

@@ -1,0 +1,44 @@
+{
+  "schema": "change-plan.v1",
+  "step": "plan",
+  "skill": "change-plan@1.0.0",
+  "run_id": "run_01JA0B3C4D5E6F7G8H9JKMNPQR",
+  "attempt": 1,
+  "inputs": [],
+  "pack_sha": {},
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Fix the export",
+      "type": "functional",
+      "status": "unknown",
+      "statement": "The ticket asks to fix the export but does not say what is wrong with it.",
+      "cites": [
+        "artifacts/T-1/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ticket.md#L6"
+      ]
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U-1",
+      "text": "What is wrong with the export",
+      "question": "Q-01"
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-01",
+      "blocking": true,
+      "ask": "product owner",
+      "text": "Which export is broken and what should it do instead?",
+      "why": "No criterion or component can be written until the defect is known",
+      "evidence": [
+        "artifacts/T-1/run_01JA0B3C4D5E6F7G8H9JKMNPQR/ticket.md#L6"
+      ],
+      "default": null
+    }
+  ],
+  "glossary": [],
+  "acceptance_criteria": [],
+  "components": []
+}

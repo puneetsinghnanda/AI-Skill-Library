@@ -603,6 +603,8 @@ Matches the Skills screen and the capability map in [InsightsBusiness.dc.html](.
 | 16 | `estimate-review` | ER | Estimate review | Delivery Manager | Requirements | `stories.v1`, `design.v1` | `estimate.v1` | Production |
 | 17 | `status-report` | SR | Status report | Delivery Manager | Operate | Run states for a project (`state.json` files) | `status.v1` | Production |
 
+`change-plan` (code CP) is not a catalogue row: it is a merged skill for the brownfield-small workflow that replaces `requirement-review`, `story-split` and `design` in that workflow only. Those three stay in the table above and serve the other workflows.
+
 Main code checks per skill are in Doc 3 §7; SDD-03 turns them into the checks catalogue. Build order follows tracker Q17 (proposal, Puneet decides): `requirement-review`, `impact-analysis`, `design`, `implement`, `unit-test`, then the rest.
 
 ## 13. Reference skill: `requirement-review`

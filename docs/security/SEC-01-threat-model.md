@@ -474,7 +474,7 @@ PII inside normal source files read by Claude cannot be masked (L-01); these rul
 | Ecosystem | Rule |
 | --- | --- |
 | Python (`tsl`, insights service) | `uv.lock` committed; CI uses `uv sync --locked`; wheels resolved with hashes; `pip-audit` in CI |
-| Node (portal, sample system) | `package-lock.json` committed; `npm ci`; `npm audit --audit-level=high` in CI |
+| Node (portal) | `package-lock.json` committed; `npm ci`; CI fails on high or critical advisories in production dependencies (`npm audit --omit=dev`), except temporary exceptions in `.github/npm-audit-allow.json`: each names its GHSA IDs, the package, a reason and a `review_by` date, and the audit fails again once that date passes |
 | Docker | Base images by digest; rebuilt by a scheduled job that opens a PR with the new digest |
 | GitHub Actions | Third-party actions pinned to a full commit SHA; client repos are advised to pin `truminds/tsl-ci-verify` to a SHA |
 | Updates | Dependabot or Renovate PRs; same review rules as code |

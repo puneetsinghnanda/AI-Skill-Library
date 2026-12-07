@@ -21,6 +21,7 @@ change production code; if a test exposes a bug, report it under Unknown.
 ## Inputs
 - data.inputs[name=change]: the change.v1 artifact: summary and changed files (code[]).
 - data.inputs[name=stories]: acceptance criteria to cover; may be missing in defect runs.
+- data.inputs[name=plan]: the change-plan.v1 artifact of a small change, instead of stories: cover each of its acceptance criteria (AC-n). Name each on a Tests line as `AC-n`.
 - data.inputs[name=test_strategy]: frameworks, folders and naming of tests.
 - data.inputs[name=test_layout]: generated list of existing test files.
 - data.context.sections: read these sections first, using data.context.index to find them.
@@ -127,8 +128,8 @@ coverage: {base, after}        # only from a verifier result in data; else omit
 # Unit tests: <ticket id>
 ## Summary          (what is tested and the result)
 ## Tests            (per test file, one line per test: the behaviour it checks, its REQ id and
-                    each AC it covers as `S-n ACm`, never S-n alone; an existing test that
-                    really checks an AC may be listed too. Every AC of data.inputs[name=stories]
+                    each AC it covers as `S-n ACm` (stories) or `AC-n` (change plan), never S-n alone; an existing test that
+                    really checks an AC may be listed too. Every AC of data.inputs[name=stories] (or of data.inputs[name=plan])
                     is named here, or under Unknown with the reason it cannot be unit-tested.)
 ## Known            (ids and one-line reason each)
 ## Assumed          (ids, the assumption and its basis)
@@ -153,10 +154,11 @@ Make the product-repo edits and run the local checks first (Method 4), then writ
 to data.artifact_path. Then run `tsl verify <data.artifact_path> --self-check --json` once. If
 data.fix lists items, fix only what each item names, with targeted edits, and leave everything else
 unchanged; do not rewrite the whole artifact or redo the step. A failing
-unit-test.acs-named or unit-test.reqs-traced check names an AC or a REQ of the stories that no
+unit-test.acs-named or unit-test.reqs-traced check (stories), or unit-test.plan-acs-named or
+unit-test.plan-reqs-traced (change plan), names an AC or a REQ that no
 Tests line covers: add the test, or list it under Unknown with the reason. data.hints lists
 checks that match text and can be wrong; they do not lower S2. For the hint
-unit-test.ac-values-in-tests, change a test only when its data really cannot reach the AC's case
+unit-test.ac-values-in-tests or unit-test.plan-ac-values-in-tests, change a test only when its data really cannot reach the AC's case
 (21 rows for the 21st). If a fix changed product
 code, run the Method 4 command once more, then copy code[] again from a fresh `--inputs` run.
 Make every edit, then hand over without running the self-check again. Do not run builds or tests
