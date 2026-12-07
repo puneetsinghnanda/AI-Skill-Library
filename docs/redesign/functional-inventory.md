@@ -1,5 +1,11 @@
 # Portal functional inventory (before the redesign)
 
+| Field | Value |
+| --- | --- |
+| Status | Draft for owner review |
+| Owner | Gaurav Saini |
+| Approver | Puneet Singh Nanda |
+
 Taken on branch `redesign/portal-v2` before any UI change, from the code in `portal/` at
 `313fcfe`. Every line below must still be true after the redesign. IDs (F-xx) are used by
 `redesign-report.md` to mark each line same / changed / missing.

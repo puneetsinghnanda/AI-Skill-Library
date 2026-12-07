@@ -1,5 +1,11 @@
 # Kick-off prompt for Claude Code
 
+| Field | Value |
+| --- | --- |
+| Status | Draft for owner review |
+| Owner | Gaurav Saini |
+| Approver | Puneet Singh Nanda |
+
 Before you start, put the handoff folder in the repo at `docs/redesign/`. It must contain `REDESIGN-SPEC.md`, the `design/` folder (with `img/`) and the `screens/` folder. Then open Claude Code at the repo root and paste everything between the lines below.
 
 ---

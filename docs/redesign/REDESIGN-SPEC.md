@@ -1,5 +1,11 @@
 # Truminds AI Skill Library portal: redesign specification
 
+| Field | Value |
+| --- | --- |
+| Status | Draft for owner review |
+| Owner | Gaurav Saini |
+| Approver | Puneet Singh Nanda |
+
 Version 1.0 · 2 Dec 2026 · Design owner: Gaurav Saini (frontend)
 Design source: Claude Design canvas "Skill Library Portal — Redesign" (https://claude.ai/artifact/QcJtm9Y6db4RfhRCUvgA1m)
 Live test portal the redesign applies to: https://truminds-skills-test.onrender.com/
