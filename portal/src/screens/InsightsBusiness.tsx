@@ -153,18 +153,13 @@ export default function InsightsBusiness() {
 
       <section className="mk-section mk-green-tint" aria-labelledby="cap-map">
         <div className="tm-wrap">
-          <div className="row between align-end gap-16">
-            <MkHead
-              id="cap-map"
-              kicker="Capability map"
-              tone="green"
-              title="What we deliver, by role and phase"
-              sub="Production skills by role and SDLC phase. Safe to show clients."
-            />
-            <Link className="tm-btn btn-primary" to="/insights/capability-map/share">
-              Share with a client
-            </Link>
-          </div>
+          <MkHead
+            id="cap-map"
+            kicker="Capability map"
+            tone="green"
+            title="What we deliver, by role and phase"
+            sub="Production skills by role and SDLC phase. Safe to show clients."
+          />
           <div className="mk-section-body mk-map-card">
             <Section query={map} skeleton={<Skeleton height={360} />}>
               {(m) =>
