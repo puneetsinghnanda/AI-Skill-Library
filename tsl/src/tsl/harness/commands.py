@@ -62,6 +62,9 @@ _WRITING_FLAGS = {
 }
 # Chaining, redirection, substitution and backgrounding all make a command more than one read.
 _UNSAFE = (">", "<", ";", "&", "`", "$(", "\n", "\r")
+# Strict mode also refuses pipes, variables and PowerShell's (...), @(...) and {...} arguments,
+# which run as commands in argument mode.
+_STRICT_UNSAFE = ("|", "$", "(", ")", "@", "{", "}")
 
 
 # `cd <dir> &&` or `cd <dir>;` in front of a command only picks the folder it runs in.
@@ -104,9 +107,15 @@ def bash_allowed(cmd: str, allowed: list[str], agent_type: str = "", strict: boo
     and the step runner) refuses chaining, pipes, redirects, substitution and variables first.
     """
     body = strip_cd(cmd)
+    cd_part = cmd.strip()[: len(cmd.strip()) - len(body)]
     body = strip_safe_env(body) or body
     runner = is_step_runner(agent_type)
-    if (runner or strict) and (any(u in body for u in _UNSAFE) or "|" in body or "$" in body):
+    if (runner or strict) and (
+        any(u in body for u in _UNSAFE)
+        or any(c in body for c in _STRICT_UNSAFE)
+        # bash and PowerShell expand $(...) and `...` inside a quoted cd folder too
+        or any(c in cd_part for c in ("$", "`", "(", "\n", "\r"))
+    ):
         return False
     # strict: tsl verify (STEP_BASH) and the declared patterns, not every tsl command.
     tsl = list(STEP_RUNNER_TSL) if runner else (["tsl verify *"] if strict else ["tsl *"])

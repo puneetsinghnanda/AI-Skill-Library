@@ -374,8 +374,8 @@ async function tslRun($: any, args: string[]): Promise<string | undefined> {
   return r.exitCode === 0 ? String(r.stdout) : undefined
 }
 
-// The driver is opt-in (TSL_DRIVER=mod, or tsl state start --driver mod); the default is the run
-// skill's in-session loop.
+// The driver is the default; TSL_DRIVER=skill (or tsl state start --driver skill) keeps every
+// step in the run skill's in-session loop instead.
 async function readSessionId($: any): Promise<void> {
   sessionId = String((await $.session.id()) ?? '') || undefined
 }

@@ -500,7 +500,7 @@ def test_node_build_failure_skips_test_but_not_lint(
     assert by["lint"].status == "pass" and "test" not in ran and not res.passed
 
 
-def test_python_test_does_not_wait_for_build(
+def test_python_test_runs_after_a_failed_build(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     clone, src = _clone_and_src(tmp_path)
@@ -520,6 +520,8 @@ def test_python_test_does_not_wait_for_build(
     res = _lv(tmp_path).run(_prof("python-3@1"), src, tmp_path / "a1", False, key_path=clone)
     by = {s.name: s.status for s in res.steps}
     assert by == {"build": "fail", "test": "pass", "lint": "pass"} and "test" in ran
+    # compileall and pytest write the same __pycache__ files, so test starts after build
+    assert ran.index("build") < ran.index("test")
 
 
 def test_a_hung_check_times_out_without_hanging_the_round(

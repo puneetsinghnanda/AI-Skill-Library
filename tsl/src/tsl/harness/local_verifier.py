@@ -572,9 +572,12 @@ class LocalVerifier:
                 continue
             plan.append((name, spec, cmd, worktree if scan else w))
         # Dependencies: a node test/coverage may read build output (dist/), so it waits for the
-        # build and is skipped when it fails. Python's build is only compileall: nothing depends
-        # on it. Coverage re-runs the tests in the same workspace, so it goes after the others.
-        needs_build = {"test", "coverage"} if kind == "node" else set()
+        # build and is skipped when it fails. Python's build is compileall: its test still waits,
+        # since both write the same __pycache__ files (on Windows a .pyc in use cannot be
+        # replaced), but runs whatever the build gave. Coverage re-runs the tests in the same
+        # workspace, so it goes after the others.
+        waits = {"test", "coverage"}
+        needs_build = waits if kind == "node" else set()
         main = [p for p in plan if p[0] != "coverage"]
         late = [p for p in plan if p[0] == "coverage"]
 
@@ -583,7 +586,7 @@ class LocalVerifier:
             return self._run_step(name, spec, cmd, cwd, kind, w, worktree, out_dir)
 
         def after_build(item: Any, build: Any) -> StepResult:
-            if build is not None and build.result().status == "fail":
+            if build is not None and build.result().status == "fail" and item[0] in needs_build:
                 return StepResult(
                     item[0], "skip", None, 0, None, None, "skipped because build failed"
                 )
@@ -592,9 +595,9 @@ class LocalVerifier:
         if main:
             with ThreadPoolExecutor(max_workers=len(main)) as pool:
                 futs: dict[str, Any] = {}
-                for item in [p for p in main if p[0] not in needs_build]:
+                for item in [p for p in main if p[0] not in waits]:
                     futs[item[0]] = pool.submit(one, item)
-                for item in [p for p in main if p[0] in needs_build]:
+                for item in [p for p in main if p[0] in waits]:
                     futs[item[0]] = pool.submit(after_build, item, futs.get("build"))
                 for name, fut in futs.items():
                     done[name] = fut.result()

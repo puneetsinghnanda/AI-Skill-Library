@@ -219,9 +219,22 @@ def test_only_the_pre_tool_refusal_logs_deny_e_pol_06() -> None:
         ("tsl verify a/b.md --json | Out-Null", False),
         ("tsl verify $env:X", False),
         ("tsl next x", False),
+        ("tsl verify a/b.md --gates H3,H4 --json", True),
+        ('cd "C:/dev/comp" && tsl verify a/b.md', True),
+        # PowerShell runs (...), @(...) and a,(...) arguments as commands
+        ("tsl verify (Remove-Item -Recurse x)", False),
+        ("tsl verify @(rm x)", False),
+        ("tsl verify a,(rm x)", False),
+        ("tsl verify {rm x}", False),
+        # a quoted cd folder is expanded too
+        ('cd "$(rm x)" && tsl verify a', False),
+        ('cd "$(rm x)"; tsl verify a', False),
+        ('cd "`rm x`" && tsl verify a', False),
     ],
 )
 def test_powershell_uses_the_step_patterns_strictly(cmd: str, ok: bool) -> None:
     from tsl.harness.commands import bash_allowed
 
     assert bash_allowed(cmd, ["Bash(tsl verify *)"], strict=True) is ok
+    # the step runner gets the same checks under Bash
+    assert bash_allowed(cmd, [], agent_type="truminds:step-runner") is ok

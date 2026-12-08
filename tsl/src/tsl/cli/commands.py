@@ -550,7 +550,7 @@ def state_start(
         str | None, typer.Option("--loop", help="code|model: who runs the loop for this run")
     ] = None,
     driver: Annotated[
-        str | None, typer.Option("--driver", help="skill|mod: what calls tsl next (default skill)")
+        str | None, typer.Option("--driver", help="skill|mod: what calls tsl next (default mod)")
     ] = None,
 ) -> int:
     """Start a run: take the lock, write state.json, the workflow snapshot and ticket.md."""
