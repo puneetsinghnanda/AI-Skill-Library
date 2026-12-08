@@ -8,9 +8,9 @@ from types import SimpleNamespace
 from tsl.orchestrator.loop import _Loop
 
 
-def _loop(root: Path):
+def _loop(root: Path) -> _Loop:
     obj = _Loop.__new__(_Loop)
-    obj.comp = SimpleNamespace(root=root)
+    obj.comp = SimpleNamespace(root=root)  # type: ignore[assignment]
     return obj
 
 

@@ -548,7 +548,7 @@ class LocalVerifier:
             self.prepare(profile, w, out_dir, int(steps["prepare"]["timeout_s"]))
         # Plan every step first (in STEP_ORDER, so reports are deterministic; missing tools raise
         # here, before anything runs), then run the independent ones at the same time.
-        plan: list[tuple[str, dict[str, Any], list[str] | None, Path]] = []
+        plan: list[tuple[str, dict[str, Any], list[str], Path]] = []
         done: dict[str, StepResult] = {}
         for name in [s for s in STEP_ORDER if s in steps]:
             if name == "coverage" and not with_coverage:
@@ -581,7 +581,7 @@ class LocalVerifier:
         main = [p for p in plan if p[0] != "coverage"]
         late = [p for p in plan if p[0] == "coverage"]
 
-        def one(item: tuple[str, dict[str, Any], list[str] | None, Path]) -> StepResult:
+        def one(item: tuple[str, dict[str, Any], list[str], Path]) -> StepResult:
             name, spec, cmd, cwd = item
             return self._run_step(name, spec, cmd, cwd, kind, w, worktree, out_dir)
 
