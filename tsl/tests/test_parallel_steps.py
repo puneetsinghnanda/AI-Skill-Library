@@ -178,13 +178,13 @@ def test_concurrent_store_updates_lose_nothing(world: World, monkeypatch: Any) -
     assert int(_state(world, run_id)["rev"]) == rev0 + 10
 
 
-def test_mod_driver_is_the_default(world: World) -> None:
+def test_skill_driver_is_the_default_and_mod_is_opt_in(world: World) -> None:
     rt = world.rt("eng", SESSION)
     rt.env = {k: v for k, v in rt.env.items() if k != "TSL_DRIVER"}
-    data = _start(world, ticket="ABC-201")
+    assert _start(world, ticket="ABC-201")["driver"] == "skill"
+    rt.env = {**rt.env, "TSL_DRIVER": "mod"}
+    data = _start(world, ticket="ABC-202")
     assert data["driver"] == "mod" and data["step_runners"]
-    rt.env = {**rt.env, "TSL_DRIVER": "skill"}
-    assert _start(world, ticket="ABC-202")["driver"] == "skill"
     assert _start(world, "--driver", "skill", ticket="ABC-203")["driver"] == "skill"
 
 

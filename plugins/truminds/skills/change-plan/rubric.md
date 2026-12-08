@@ -29,6 +29,7 @@ severity_triggers:
   - Criterion cannot fail under the likeliest wrong implementation
   - Boundary case from the checklist missing where the requirement calls for it
   - Value in a criterion not found in the ticket, baseline or answers and not derived inline from a cited value
+  - Unchanged-requirement criterion that is vague or has no product-code cite, or a partition of it without a criterion
   - Endpoint clash marked new
   - Component on a module that does not exist
   - New or changed field without a type and a format

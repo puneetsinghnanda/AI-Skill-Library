@@ -61,7 +61,8 @@ def start(
     driver: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     _require_git()
-    driver = driver or str(rt.env.get("TSL_DRIVER") or "") or "mod"
+    # skill by default: the mod driver needs Mods on, and paired runs (PR #102) showed no gain yet
+    driver = driver or str(rt.env.get("TSL_DRIVER") or "") or "skill"
     if driver not in ("skill", "mod"):
         raise TslError("E-USE-01", detail=f"--driver {driver}: use skill or mod", cmd="state start")
     run_loop = loop or str((rt.user_config().get("run") or {}).get("loop") or "code")

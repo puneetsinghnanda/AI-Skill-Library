@@ -316,6 +316,31 @@ def h4(ci: CheckInput) -> tuple[GateResult, list[detectors.Hit]]:
     return g, hits
 
 
+_PRODUCT_CITE = re.compile(r"^([\w.-]+):([^#\s]+)#L(\d+)(?:-L(\d+))?$")
+
+
+def _product_lines(ci: CheckInput, cites: list[Any]) -> str:
+    """The product code lines an item cites as <repo>:<path>#L<n>[-L<m>], lower case.
+
+    A value quoted from the cited line (change-plan rule 11: an unchanged behaviour stated from
+    product code) is not invented.
+    """
+    out = ""
+    for c in cites:
+        m = _PRODUCT_CITE.match(str(c))
+        root = ci.clones.get(m.group(1)) if m else None
+        if not m or root is None:
+            continue
+        p = (root / m.group(2)).resolve()
+        if not p.is_relative_to(root.resolve()) or not p.is_file():
+            continue
+        lines = p.read_text(encoding="utf-8", errors="replace").split("\n")
+        a = int(m.group(3))
+        b = int(m.group(4) or a)
+        out += "\n".join(lines[max(a - 1, 0) : b]).lower() + "\n"
+    return out
+
+
 def _invented_values(ci: CheckInput, g: GateResult, fields: list[str]) -> None:
     from tsl.harness.jsonpath import select
 
@@ -334,8 +359,9 @@ def _invented_values(ci: CheckInput, g: GateResult, fields: list[str]) -> None:
                 continue
             text = str(item.get(leaf, ""))
             linked = {str(x) for x in (item.get("assumptions") or [])} & assumed
+            own = norm + re.sub(r"\s+", "", _product_lines(ci, item.get("cites") or []))
             for v in AC_VALUE.findall(text):
-                if re.sub(r"\s+", "", v.lower()) not in norm and not linked:
+                if re.sub(r"\s+", "", v.lower()) not in own and not linked:
                     g.fail(
                         "E-H4-04",
                         f"value '{v}' in {item.get('id', fpath)} not found in inputs "
@@ -678,11 +704,12 @@ def h7(ci: CheckInput) -> GateResult:
         if e["decision"] == "deny":
             g.fail(str(e["code"]), f"denied {e['tool']} recorded in the tool log", "GEN-TOOLS-01")
         elif not _tool_allowed(e, ci.skill.allowed_tools):
-            if e["tool"] == "Bash" and e.get("read_only") is True:
+            if e["tool"] in ("Bash", "PowerShell") and e.get("read_only") is True:
                 # Only read: a slip, not a breach. The step retries with this as feedback.
                 g.fail(
                     "E-POL-06",
-                    f"tool Bash ({str(e['target'])[:60]}) is outside skill {ci.skill.id}'s tools; "
+                    f"tool {e['tool']} ({str(e['target'])[:60]}) is outside skill "
+                    f"{ci.skill.id}'s tools; "
                     "it only read, so retry using Read, Grep or Glob",
                     "GEN-TOOLS-01",
                 )

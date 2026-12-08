@@ -29,6 +29,7 @@ do not estimate or write code.
 - data.inputs[name=architecture]: components, jobs and authentication, with anchors.
 - data.inputs[name=module_map]: generated module facts; existing modules come only from here.
 - data.inputs[name=api_inventory]: generated routes; a new endpoint must not clash with one listed here.
+- data.inputs[name=conventions]: naming, paging and style rules. It may be missing.
 - data.context.sections: read these sections first, using data.context.index to find them.
   When a fact needs it, you may also read other generated facts and the product code at the
   pinned SHA (data.envelope.pack_sha; read the file in its product repo and cite it as
