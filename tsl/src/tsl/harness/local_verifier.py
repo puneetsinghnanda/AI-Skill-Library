@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -545,6 +546,10 @@ class LocalVerifier:
         sync_workspace(worktree, w)
         if "prepare" in steps:
             self.prepare(profile, w, out_dir, int(steps["prepare"]["timeout_s"]))
+        # Plan every step first (in STEP_ORDER, so reports are deterministic; missing tools raise
+        # here, before anything runs), then run the independent ones at the same time.
+        plan: list[tuple[str, dict[str, Any], list[str] | None, Path]] = []
+        done: dict[str, StepResult] = {}
         for name in [s for s in STEP_ORDER if s in steps]:
             if name == "coverage" and not with_coverage:
                 continue
@@ -554,50 +559,90 @@ class LocalVerifier:
                 with contextlib.suppress(OSError):
                     (out_dir / report).unlink(missing_ok=True)
             if name == "coverage" and kind == "node" and not _has_script(w, "coverage"):
-                res.steps.append(
-                    StepResult(
-                        name, "skip", SKIP_EXIT, 0, None, None, "project has no coverage script"
-                    )
+                done[name] = StepResult(
+                    name, "skip", SKIP_EXIT, 0, None, None, "project has no coverage script"
                 )
                 continue
             scan = name in ("sast", "secrets")
             cmd = local_commands(profile, name, worktree if scan else w, out_dir)
             if cmd is None:  # a step with no local command; sast/secrets raise instead
-                res.steps.append(
-                    StepResult(
-                        name, "skip", None, 0, None, None, f"{name} tool not installed locally"
-                    )
+                done[name] = StepResult(
+                    name, "skip", None, 0, None, None, f"{name} tool not installed locally"
                 )
                 continue
-            cwd = worktree if name in ("sast", "secrets") else w
-            t0 = time.monotonic()
-            code, so, se = self._run(cmd, cwd, int(spec["timeout_s"]))
-            if name == "coverage" and code == 0:
-                code = self._finish_coverage(kind, w, out_dir, cmd, int(spec["timeout_s"]))
-            if name == "lint":
-                self._finish_lint(out_dir, [w, worktree])
-            if name == "sast" and report and (out_dir / report).is_file():
-                # Semgrep reports the absolute paths it scanned: made repo-relative like lint's,
-                # so H3 (verify._sast_in_change) and reviewers' cites read the paths Docker gives.
-                relativise_sarif(out_dir / report, [worktree])
-            ms = int((time.monotonic() - t0) * 1000)
-            log = _write_log(out_dir, name, so, se, attempt=_attempt_of(out_dir))
-            rep = out_dir / report if report else None
-            if rep and spec.get("parse") == "sarif" and rep.exists():
-                compact_sarif(rep)
-            rsha = sha256_file(rep) if rep and rep.exists() else None
-            if code is None:
-                res.steps.append(
-                    StepResult(name, "fail", None, ms, rsha, "E-H3-06", f"{name} timed out", log)
+            plan.append((name, spec, cmd, worktree if scan else w))
+        # Dependencies: a node test/coverage may read build output (dist/), so it waits for the
+        # build and is skipped when it fails. Python's build is only compileall: nothing depends
+        # on it. Coverage re-runs the tests in the same workspace, so it goes after the others.
+        needs_build = {"test", "coverage"} if kind == "node" else set()
+        main = [p for p in plan if p[0] != "coverage"]
+        late = [p for p in plan if p[0] == "coverage"]
+
+        def one(item: tuple[str, dict[str, Any], list[str] | None, Path]) -> StepResult:
+            name, spec, cmd, cwd = item
+            return self._run_step(name, spec, cmd, cwd, kind, w, worktree, out_dir)
+
+        def after_build(item: Any, build: Any) -> StepResult:
+            if build is not None and build.result().status == "fail":
+                return StepResult(
+                    item[0], "skip", None, 0, None, None, "skipped because build failed"
                 )
-            elif code == 0:
-                res.steps.append(StepResult(name, "pass", code, ms, rsha, log=log))
+            return one(item)
+
+        if main:
+            with ThreadPoolExecutor(max_workers=len(main)) as pool:
+                futs: dict[str, Any] = {}
+                for item in [p for p in main if p[0] not in needs_build]:
+                    futs[item[0]] = pool.submit(one, item)
+                for item in [p for p in main if p[0] in needs_build]:
+                    futs[item[0]] = pool.submit(after_build, item, futs.get("build"))
+                for name, fut in futs.items():
+                    done[name] = fut.result()
+        for item in late:
+            b = done.get("build")
+            if b is not None and b.status == "fail" and item[0] in needs_build:
+                done[item[0]] = StepResult(
+                    item[0], "skip", None, 0, None, None, "skipped because build failed"
+                )
             else:
-                err = "E-SEC-01" if name == "secrets" else STEP_CODE.get(name, "E-H3-01")
-                res.steps.append(
-                    StepResult(name, "fail", code, ms, rsha, err, f"{name} exit {code}", log)
-                )
+                done[item[0]] = one(item)
+        res.steps = [done[n] for n in STEP_ORDER if n in done]
         return res
+
+    def _run_step(
+        self,
+        name: str,
+        spec: dict[str, Any],
+        cmd: list[str],
+        cwd: Path,
+        kind: str,
+        w: Path,
+        worktree: Path,
+        out_dir: Path,
+    ) -> StepResult:
+        report = spec.get("report")
+        t0 = time.monotonic()
+        code, so, se = self._run(cmd, cwd, int(spec["timeout_s"]))
+        if name == "coverage" and code == 0:
+            code = self._finish_coverage(kind, w, out_dir, cmd, int(spec["timeout_s"]))
+        if name == "lint":
+            self._finish_lint(out_dir, [w, worktree])
+        if name == "sast" and report and (out_dir / report).is_file():
+            # Semgrep reports the absolute paths it scanned: made repo-relative like lint's,
+            # so H3 (verify._sast_in_change) and reviewers' cites read the paths Docker gives.
+            relativise_sarif(out_dir / report, [worktree])
+        ms = int((time.monotonic() - t0) * 1000)
+        log = _write_log(out_dir, name, so, se, attempt=_attempt_of(out_dir))
+        rep = out_dir / report if report else None
+        if rep and spec.get("parse") == "sarif" and rep.exists():
+            compact_sarif(rep)
+        rsha = sha256_file(rep) if rep and rep.exists() else None
+        if code is None:
+            return StepResult(name, "fail", None, ms, rsha, "E-H3-06", f"{name} timed out", log)
+        if code == 0:
+            return StepResult(name, "pass", code, ms, rsha, log=log)
+        err = "E-SEC-01" if name == "secrets" else STEP_CODE.get(name, "E-H3-01")
+        return StepResult(name, "fail", code, ms, rsha, err, f"{name} exit {code}", log)
 
     def _finish_lint(self, out_dir: Path, roots: list[Path]) -> None:
         """eslint JSON -> SARIF (no formatter), then absolute paths -> repo-relative."""

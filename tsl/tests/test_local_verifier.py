@@ -423,3 +423,121 @@ def test_sast_report_paths_are_made_repo_relative(
     doc = json.loads((tmp_path / "a1" / "sast.sarif").read_text(encoding="utf-8"))
     art = doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
     assert art == {"uri": "api/x.js"}
+
+
+def _kind_of(cmd: list[str]) -> str:
+    if "build" in cmd or "compileall" in cmd:
+        return "build"
+    if "test" in cmd or "pytest" in cmd:
+        return "test"
+    return "lint"
+
+
+def _prof(kind: str = "node-22@1", timeout: int = 5) -> dict[str, Any]:
+    t = {"timeout_s": timeout}
+    return {"id": kind, "steps": {"build": t, "test": t, "lint": t}}
+
+
+def test_independent_checks_run_at_the_same_time(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import threading
+
+    clone, src = _clone_and_src(tmp_path)
+    monkeypatch.setattr(lv, "_which", lambda n: n)
+    barrier = threading.Barrier(2, timeout=5)  # lint and build must both be inside run_tree
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        if _kind_of(cmd) in ("build", "lint"):
+            barrier.wait()
+        return 0, b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    res = _lv(tmp_path).run(_prof(), src, tmp_path / "a1", False, key_path=clone)
+    assert res.passed and [s.name for s in res.steps] == ["build", "test", "lint"]
+
+
+def test_two_failures_are_both_reported_in_stable_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clone, src = _clone_and_src(tmp_path)
+    monkeypatch.setattr(lv, "_which", lambda n: n)
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        k = _kind_of(cmd)
+        if k == "lint":
+            return 1, b"", b""
+        if k == "test":
+            time.sleep(0.3)  # test finishes after lint
+            return 1, b"", b""
+        return 0, b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    res = _lv(tmp_path).run(_prof(), src, tmp_path / "a1", False, key_path=clone)
+    assert [(s.name, s.status, s.code) for s in res.steps] == [
+        ("build", "pass", None),
+        ("test", "fail", "E-H3-02"),
+        ("lint", "fail", "E-H3-03"),
+    ]
+
+
+def test_node_build_failure_skips_test_but_not_lint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clone, src = _clone_and_src(tmp_path)
+    monkeypatch.setattr(lv, "_which", lambda n: n)
+    ran: list[str] = []
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        ran.append(_kind_of(cmd))
+        return (1 if _kind_of(cmd) == "build" else 0), b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    res = _lv(tmp_path).run(_prof(), src, tmp_path / "a1", False, key_path=clone)
+    by = {s.name: s for s in res.steps}
+    assert by["build"].status == "fail" and by["build"].code == "E-H3-01"
+    assert by["test"].status == "skip" and "build failed" in by["test"].detail
+    assert by["lint"].status == "pass" and "test" not in ran and not res.passed
+
+
+def test_python_test_does_not_wait_for_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clone, src = _clone_and_src(tmp_path)
+    (src / "uv.lock").write_text("x")
+    (clone / "uv.lock").write_text("x")
+    monkeypatch.setattr(lv, "_which", lambda n: n)
+    ran: list[str] = []
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        if "sync" in cmd:
+            (Path(cwd) / ".venv").mkdir(exist_ok=True)
+            return 0, b"", b""
+        ran.append(_kind_of(cmd))
+        return (1 if _kind_of(cmd) == "build" else 0), b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    res = _lv(tmp_path).run(_prof("python-3@1"), src, tmp_path / "a1", False, key_path=clone)
+    by = {s.name: s.status for s in res.steps}
+    assert by == {"build": "fail", "test": "pass", "lint": "pass"} and "test" in ran
+
+
+def test_a_hung_check_times_out_without_hanging_the_round(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clone, src = _clone_and_src(tmp_path)
+    monkeypatch.setattr(lv, "_which", lambda n: n)
+    real = lv.run_tree
+
+    def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
+        if _kind_of(cmd) == "lint":
+            return real([sys.executable, "-c", "import time; time.sleep(60)"], cwd, 1)
+        return 0, b"", b""
+
+    monkeypatch.setattr(lv, "run_tree", run)
+    t0 = time.monotonic()
+    res = _lv(tmp_path).run(_prof(), src, tmp_path / "a1", False, key_path=clone)
+    by = {s.name: s for s in res.steps}
+    assert time.monotonic() - t0 < 20
+    assert by["lint"].status == "fail" and by["lint"].code == "E-H3-06"
+    assert by["build"].status == "pass" and by["test"].status == "pass"
