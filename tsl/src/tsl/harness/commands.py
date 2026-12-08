@@ -96,18 +96,20 @@ def _git_sub(args: list[str]) -> str | None:
     return args[i] if i < len(args) else None
 
 
-def bash_allowed(cmd: str, allowed: list[str], agent_type: str = "") -> bool:
+def bash_allowed(cmd: str, allowed: list[str], agent_type: str = "", strict: bool = False) -> bool:
     """True when the command, after `cd` and safe env prefixes, matches a Bash(...) tool or tsl.
 
     Any tsl command is allowed in the main session; the step runner gets only STEP_RUNNER_TSL,
-    as one command: fnmatch's * would also match `&& tsl decide ...` after it.
+    as one command: fnmatch's * would also match `&& tsl decide ...` after it. strict (PowerShell,
+    and the step runner) refuses chaining, pipes, redirects, substitution and variables first.
     """
     body = strip_cd(cmd)
     body = strip_safe_env(body) or body
     runner = is_step_runner(agent_type)
-    if runner and (any(u in body for u in _UNSAFE) or "|" in body):
+    if (runner or strict) and (any(u in body for u in _UNSAFE) or "|" in body or "$" in body):
         return False
-    tsl = list(STEP_RUNNER_TSL) if runner else ["tsl *"]
+    # strict: tsl verify (STEP_BASH) and the declared patterns, not every tsl command.
+    tsl = list(STEP_RUNNER_TSL) if runner else (["tsl verify *"] if strict else ["tsl *"])
     pats = [a[5:-1] for a in allowed if a.startswith("Bash(") and a.endswith(")")] + tsl
     return any(fnmatch.fnmatch(body, p) for p in pats)
 

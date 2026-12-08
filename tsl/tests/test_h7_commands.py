@@ -209,3 +209,19 @@ def test_only_the_pre_tool_refusal_logs_deny_e_pol_06() -> None:
     text = (src / "hooks" / "pre_tool.py").read_text(encoding="utf-8")
     assert len(pat.findall(text)) == 1
     assert pat.search(text[text.index("def _refuse(") : text.index("def _target(")])
+
+
+@pytest.mark.parametrize(
+    ("cmd", "ok"),
+    [
+        ("tsl verify a/b.md --self-check --json", True),
+        ("tsl verify a/b.md --json; tsl decide x", False),
+        ("tsl verify a/b.md --json | Out-Null", False),
+        ("tsl verify $env:X", False),
+        ("tsl next x", False),
+    ],
+)
+def test_powershell_uses_the_step_patterns_strictly(cmd: str, ok: bool) -> None:
+    from tsl.harness.commands import bash_allowed
+
+    assert bash_allowed(cmd, ["Bash(tsl verify *)"], strict=True) is ok

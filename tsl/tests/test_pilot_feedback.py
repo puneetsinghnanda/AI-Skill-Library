@@ -54,6 +54,11 @@ def test_open_step_refuses_off_skill_tools_before_they_run(world: World) -> None
     art = res["artifact"]
     assert "E-POL-06" in _reason(_pre(world, "WebFetch", {"url": "https://example.com"}))
     assert "PowerShell" in _reason(_pre(world, "PowerShell", {"command": "tsl next x"}))
+    assert "PowerShell" in _reason(
+        _pre(world, "PowerShell", {"command": f"tsl verify {art} --json | Out-Null"})
+    )
+    ps = f"tsl verify {art} --self-check --json"
+    assert _pre(world, "PowerShell", {"command": ps}) is None
     why = _reason(_pre(world, "Bash", {"command": "cat context/manifest.json"}))
     assert "Read, Grep or Glob" in why
     assert "only tsl commands" in _reason(_pre(world, "Bash", {"command": "docker info"}))
@@ -67,6 +72,7 @@ def test_open_step_refuses_off_skill_tools_before_they_run(world: World) -> None
     # Refusals are in the run record as E-POL-06, with what they aimed at.
     assert {e["code"] for e in refused.values()} == {"E-POL-06"}
     assert {"WebFetch", "tsl next x", "cat context/manifest.json", "docker info"} <= set(refused)
+    assert any(e["tool"] == "PowerShell" and e["decision"] == "allow" for e in log)
     allowed = [e["target"] for e in log if e["decision"] == "allow"]
     assert f"tsl verify {art} --json"[:80] in allowed  # logged without the cd prefix
 

@@ -34,7 +34,7 @@
     "tool": {
       "type": "string",
       "pattern": "^([A-Z][A-Za-z]{0,63}|mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)$",
-      "description": "The tool name. An allowed call is Write, Edit, NotebookEdit, Bash or an MCP tool; a refused one (deny) may be any tool, such as Read or WebFetch refused before it ran (E-POL-06)."
+      "description": "The tool name. An allowed call is Write, Edit, NotebookEdit, Bash, PowerShell or an MCP tool; a refused one (deny) may be any tool, such as Read or WebFetch refused before it ran (E-POL-06)."
     },
     "target": {
       "type": "string",
@@ -82,7 +82,7 @@
       "then": {
         "properties": {
           "tool": {
-            "pattern": "^(Write|Edit|NotebookEdit|Bash|mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)$"
+            "pattern": "^(Write|Edit|NotebookEdit|Bash|PowerShell|mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)$"
           }
         }
       }

@@ -634,12 +634,15 @@ def _tool_allowed(entry: dict[str, Any], allowed: list[str]) -> bool:
     tool = str(entry.get("tool"))
     if tool.startswith("mcp__"):
         return False
-    if tool == "Bash":
+    if tool in ("Bash", "PowerShell"):
         from tsl.harness.commands import bash_allowed
 
         # The step runner's line carries its agent_type: only its tsl commands pass (B1).
         return bash_allowed(
-            str(entry.get("target", "")), allowed, str(entry.get("agent_type") or "")
+            str(entry.get("target", "")),
+            allowed,
+            str(entry.get("agent_type") or ""),
+            strict=tool == "PowerShell",
         )
     if tool == "NotebookEdit":
         return "Edit" in allowed
