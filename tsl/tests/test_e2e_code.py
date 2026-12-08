@@ -89,6 +89,8 @@ def test_code_step_pr_and_ci_verify(world: World) -> None:
     assert prenv is not None
     pr = prenv["data"]["prs"][0]
     assert pr["draft"] is False and pr["branch"].startswith("tsl/ABC-150-")
+    # the final line carries the PR number and link, not just a count
+    assert f"(#{pr['number']} {pr['url']})" in prenv["message"]
     created = world.github.created[0]
     assert f"<!-- tsl:run_id={run_id} -->" in created["body"]
     assert created["body"].rstrip().endswith(f"<!-- tsl:run_id={run_id} -->")

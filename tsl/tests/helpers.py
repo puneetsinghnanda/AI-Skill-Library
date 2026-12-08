@@ -535,7 +535,8 @@ class World:
                 insights=self.insights,
                 github=self.github,
                 verifier=self.verifier,
-                env={"CLAUDE_PLUGIN_ROOT": str(self.plugin)},
+                # TSL_DRIVER=skill: tests drive steps in the session unless they pick the mod
+                env={"CLAUDE_PLUGIN_ROOT": str(self.plugin), "TSL_DRIVER": "skill"},
                 identity_provider=ident,
                 strict_events=True,
             )

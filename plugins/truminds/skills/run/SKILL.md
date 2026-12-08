@@ -11,7 +11,7 @@ Run state from tsl (do not edit):
 If "ok" is false, show "message" and "next" to the user and stop.
 If "data.ticket_snapshot" is null, tell the user the run has no ticket text (they can pass a
 Markdown file as the third argument next time), then carry on.
-If "data.driver" is "mod" (opt-in, TSL_DRIVER=mod), the Truminds mod runs the steps listed in
+If "data.driver" is "mod" (the default; TSL_DRIVER=skill keeps every step here), the Truminds mod runs the steps listed in
 "data.step_runners" in the background, side by side where they may run at the same time. The
 other steps (the plan step, which asks the user) run here: tell the user it started, then run the
 code loop below. It answers "wait" once a background step is next: tell the user the rest runs in

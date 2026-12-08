@@ -61,7 +61,7 @@ def start(
     driver: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     _require_git()
-    driver = driver or str(rt.env.get("TSL_DRIVER") or "") or "skill"
+    driver = driver or str(rt.env.get("TSL_DRIVER") or "") or "mod"
     if driver not in ("skill", "mod"):
         raise TslError("E-USE-01", detail=f"--driver {driver}: use skill or mod", cmd="state start")
     run_loop = loop or str((rt.user_config().get("run") or {}).get("loop") or "code")
@@ -149,7 +149,7 @@ def start(
         "status": "RUNNING",
         "end_reason": None,
         "run_loop": run_loop,
-        # --driver, else TSL_DRIVER, else the run skill: the mod driver is opt-in.
+        # --driver, else TSL_DRIVER, else the mod: TSL_DRIVER=skill keeps every step in the session.
         "driver": driver,
         "pinned": {
             "plugin": plugin_version,

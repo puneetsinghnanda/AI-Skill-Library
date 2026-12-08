@@ -199,7 +199,10 @@ class _Loop:
                 step = str(cur["step"])
                 if not self.mod and st.get("driver") == "mod" and _forked(ctx, step):
                     # one driver per step: no checks, review or decision from here
-                    return self._wait(f"{step} is running in the background")
+                    return self._wait(
+                        f"{step} is running in the background. If the Truminds mod is not"
+                        f" loaded, run: tsl next {self.run_id} --take-over"
+                    )
                 out = self._in_step(ctx, step, a)
                 if out is not None:
                     return out
