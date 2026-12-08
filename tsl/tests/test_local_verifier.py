@@ -445,16 +445,20 @@ def test_independent_checks_run_at_the_same_time(
 
     clone, src = _clone_and_src(tmp_path)
     monkeypatch.setattr(lv, "_which", lambda n: n)
-    barrier = threading.Barrier(2, timeout=5)  # lint and build must both be inside run_tree
+    barrier = threading.Barrier(2, timeout=5)  # test and lint must both be inside run_tree
+    ran: list[str] = []
 
     def run(cmd, cwd, timeout):  # type: ignore[no-untyped-def]
-        if _kind_of(cmd) in ("build", "lint"):
+        ran.append(_kind_of(cmd))
+        if _kind_of(cmd) in ("test", "lint"):
             barrier.wait()
         return 0, b"", b""
 
     monkeypatch.setattr(lv, "run_tree", run)
     res = _lv(tmp_path).run(_prof(), src, tmp_path / "a1", False, key_path=clone)
     assert res.passed and [s.name for s in res.steps] == ["build", "test", "lint"]
+    # node lint reads the files the build writes, so it starts after the build too
+    assert ran.index("build") < min(ran.index("lint"), ran.index("test"))
 
 
 def test_two_failures_are_both_reported_in_stable_order(

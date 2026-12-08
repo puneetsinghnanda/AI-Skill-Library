@@ -71,6 +71,7 @@ def _append(
     read_only: bool | None,
     decision: str = "allow",
     code: str | None = None,
+    tool: str = "Bash",
 ) -> None:
     import json
 
@@ -79,7 +80,7 @@ def _append(
         "session_id": "sess-setup",
         "step": "req",
         "attempt": 1,
-        "tool": "Bash",
+        "tool": tool,
         "target": target,
         "decision": decision,
         "code": code,
@@ -115,6 +116,14 @@ def test_read_only_slip_retries_instead_of_aborting(world: World) -> None:
     )
     _code, dec, _, err = world.cli(["decide", res["artifact"], "--json"], session=SESSION)
     assert dec is not None and dec["data"]["outcome"] == "RETRY", (dec, err)
+
+
+def test_read_only_powershell_slip_is_a_retry_too(world: World) -> None:
+    run_id = start_run(world)
+    res = do_req_step(world, run_id, until="written")
+    _append(world, run_id, "Get-Content context/glossary.md", read_only=True, tool="PowerShell")
+    h7 = _h7(world, res["artifact"])
+    assert h7["status"] == "fail" and h7["codes"] == ["E-POL-06"], h7
 
 
 def test_writing_command_still_aborts(world: World) -> None:
@@ -230,6 +239,16 @@ def test_only_the_pre_tool_refusal_logs_deny_e_pol_06() -> None:
         ('cd "$(rm x)" && tsl verify a', False),
         ('cd "$(rm x)"; tsl verify a', False),
         ('cd "`rm x`" && tsl verify a', False),
+        ("cd a(rm)&&tsl verify b", False),
+        # substitution in a safe env value (review of #102)
+        ('LANG="$(rm -r x)" tsl verify a/b.md', False),
+        ("LANG=$(rm) tsl verify a", False),
+        ('LANG="`rm x`" tsl verify a', False),
+        # brackets and @ in a path are plain text (review of #102)
+        ('cd "C:/P (x86)/c" && tsl verify a', True),
+        ("tsl verify C:/Users/a@b/x.md", True),
+        ('tsl verify "C:/Project (2)/a.md" --json', True),
+        ('tsl verify "a.md', False),
     ],
 )
 def test_powershell_uses_the_step_patterns_strictly(cmd: str, ok: bool) -> None:

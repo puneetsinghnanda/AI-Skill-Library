@@ -480,7 +480,7 @@ def handle(ctx: Ctx) -> tuple[str, int]:
                         f"Blocked: '{pat}' is not allowed inside a run (tsl pr does pushes)",
                     )
             for tok in cmd.split():
-                tok = tok.strip("'\"")
+                tok = tok.strip("'\"").replace("\\", "/")  # PowerShell paths use \
                 base = tok.rsplit("/", 1)[-1]
                 if any(_sensitive(tok, base, g) for g in pol.get("read_deny", [])):
                     log_tool(idx, ctx, cmd[:80], "deny", "E-POL-02")

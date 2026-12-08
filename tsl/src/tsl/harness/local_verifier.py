@@ -27,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +47,8 @@ from tsl.harness.verifier import (
 )
 
 HASH_FILE = ".tsl-lock-hash"
+# Checks that run at the same time on the engineer's machine.
+MAX_PARALLEL_CHECKS = 3
 
 
 def _which(name: str) -> str | None:
@@ -571,44 +573,50 @@ class LocalVerifier:
                 )
                 continue
             plan.append((name, spec, cmd, worktree if scan else w))
-        # Dependencies: a node test/coverage may read build output (dist/), so it waits for the
-        # build and is skipped when it fails. Python's build is compileall: its test still waits,
-        # since both write the same __pycache__ files (on Windows a .pyc in use cannot be
-        # replaced), but runs whatever the build gave. Coverage re-runs the tests in the same
-        # workspace, so it goes after the others.
-        waits = {"test", "coverage"}
-        needs_build = waits if kind == "node" else set()
+        # Dependencies. Everything that reads or writes the workspace waits for the build: a node
+        # test/coverage reads dist/ and is skipped when the build fails; node lint reads the files
+        # the build rewrites; python's test and compileall write the same __pycache__ files (on
+        # Windows a .pyc in use cannot be replaced). The scans read the worktree and run beside
+        # the build. Coverage re-runs the tests in the same workspace, so it goes last.
+        waits = {"test", "coverage"} | ({"lint"} if kind == "node" else set())
+        needs_build = {"test", "coverage"} if kind == "node" else set()
         main = [p for p in plan if p[0] != "coverage"]
         late = [p for p in plan if p[0] == "coverage"]
+        main.sort(key=lambda p: p[0] != "build")  # the build takes the first worker
 
         def one(item: tuple[str, dict[str, Any], list[str], Path]) -> StepResult:
             name, spec, cmd, cwd = item
             return self._run_step(name, spec, cmd, cwd, kind, w, worktree, out_dir)
 
-        def after_build(item: Any, build: Any) -> StepResult:
-            if build is not None and build.result().status == "fail" and item[0] in needs_build:
+        def gated(item: Any, build: StepResult | None) -> StepResult:
+            if build is not None and build.status == "fail" and item[0] in needs_build:
                 return StepResult(
                     item[0], "skip", None, 0, None, None, "skipped because build failed"
                 )
             return one(item)
 
+        def after(item: Any, build: Future[StepResult] | None) -> StepResult:
+            return gated(item, build.result() if build is not None else None)
+
         if main:
-            with ThreadPoolExecutor(max_workers=len(main)) as pool:
+            # A few at a time: the per-step timeouts were sized for one check at a time, and
+            # semgrep is heavy. The build is submitted first, so a waiting check never holds
+            # the only worker.
+            pool = ThreadPoolExecutor(max_workers=min(len(main), MAX_PARALLEL_CHECKS))
+            try:
                 futs: dict[str, Any] = {}
-                for item in [p for p in main if p[0] not in waits]:
-                    futs[item[0]] = pool.submit(one, item)
-                for item in [p for p in main if p[0] in waits]:
-                    futs[item[0]] = pool.submit(after_build, item, futs.get("build"))
+                for item in main:
+                    b = futs.get("build") if item[0] in waits else None
+                    futs[item[0]] = pool.submit(after, item, b)
                 for name, fut in futs.items():
                     done[name] = fut.result()
+            except BaseException:
+                # An error or Ctrl+C comes back now; checks not yet started never start.
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
+            pool.shutdown()
         for item in late:
-            b = done.get("build")
-            if b is not None and b.status == "fail" and item[0] in needs_build:
-                done[item[0]] = StepResult(
-                    item[0], "skip", None, 0, None, None, "skipped because build failed"
-                )
-            else:
-                done[item[0]] = one(item)
+            done[item[0]] = gated(item, done.get("build"))
         res.steps = [done[n] for n in STEP_ORDER if n in done]
         return res
 

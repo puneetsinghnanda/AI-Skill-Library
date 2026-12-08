@@ -62,9 +62,24 @@ _WRITING_FLAGS = {
 }
 # Chaining, redirection, substitution and backgrounding all make a command more than one read.
 _UNSAFE = (">", "<", ";", "&", "`", "$(", "\n", "\r")
-# Strict mode also refuses pipes, variables and PowerShell's (...), @(...) and {...} arguments,
-# which run as commands in argument mode.
-_STRICT_UNSAFE = ("|", "$", "(", ")", "@", "{", "}")
+# Strict mode: refused anywhere, the cd folder and env values included (bash and PowerShell
+# expand $ and ` inside double quotes too).
+_STRICT_ANY = ("$", "`", "|", "<", ">", "\n", "\r")
+_QUOTED = re.compile(r""""[^"]*"|'[^']*'""")
+
+
+def _strict_ok(cmd: str, body: str) -> bool:
+    """No chaining, pipes, redirects, variables or substitution, and none of PowerShell's
+    (...), {...} or @(...) arguments outside quotes, which run as commands in argument mode.
+    Inside quotes, once $ and ` are refused, both shells read ( ) @ { } as plain text, so a path
+    such as "C:/P (x86)/c" or C:/Users/a@b/x.md still passes.
+    """
+    if any(c in cmd for c in _STRICT_ANY) or any(c in body for c in (";", "&")):
+        return False
+    bare = _QUOTED.sub("Q", cmd)  # the cd folder too: `cd a(rm)&&...` must not pass
+    if any(c in bare for c in "\"'(){}"):  # an unbalanced quote or a bare bracket
+        return False
+    return re.search(r"(^|[\s,=])@", bare) is None
 
 
 # `cd <dir> &&` or `cd <dir>;` in front of a command only picks the folder it runs in.
@@ -107,16 +122,10 @@ def bash_allowed(cmd: str, allowed: list[str], agent_type: str = "", strict: boo
     and the step runner) refuses chaining, pipes, redirects, substitution and variables first.
     """
     body = strip_cd(cmd)
-    cd_part = cmd.strip()[: len(cmd.strip()) - len(body)]
-    body = strip_safe_env(body) or body
     runner = is_step_runner(agent_type)
-    if (runner or strict) and (
-        any(u in body for u in _UNSAFE)
-        or any(c in body for c in _STRICT_UNSAFE)
-        # bash and PowerShell expand $(...) and `...` inside a quoted cd folder too
-        or any(c in cd_part for c in ("$", "`", "(", "\n", "\r"))
-    ):
+    if (runner or strict) and not _strict_ok(cmd, body):
         return False
+    body = strip_safe_env(body) or body
     # strict: tsl verify (STEP_BASH) and the declared patterns, not every tsl command.
     tsl = list(STEP_RUNNER_TSL) if runner else (["tsl verify *"] if strict else ["tsl *"])
     pats = [a[5:-1] for a in allowed if a.startswith("Bash(") and a.endswith(")")] + tsl

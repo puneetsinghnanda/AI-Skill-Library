@@ -26,7 +26,13 @@ EVENTS = ("session-start", "pre-tool", "pre-mcp", "post-write", "session-end", "
 # hook.decision's hook enum (schemas/events/hook.decision.v1.json): the service rejects any other.
 DECISION_EVENTS = EVENTS[:5]
 HOOK_NAME = {"pre-tool": "PreToolUse", "pre-mcp": "PreToolUse", "session-start": "SessionStart"}
-TOOL_KIND = {"Write": "write", "Edit": "edit", "NotebookEdit": "edit", "Bash": "bash"}
+TOOL_KIND = {
+    "Write": "write",
+    "Edit": "edit",
+    "NotebookEdit": "edit",
+    "Bash": "bash",
+    "PowerShell": "bash",
+}
 
 
 class Ctx:

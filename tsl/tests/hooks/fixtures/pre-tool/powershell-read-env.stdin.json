@@ -1,0 +1,6 @@
+{
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "Get-Content api\\.env"
+  }
+}

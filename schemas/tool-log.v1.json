@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.truminds.internal/tool-log.v1.json",
   "title": "runs/<run_id>/tool-log.jsonl line (tool-log.v1)",
-  "description": "One JSON line per Write, Edit, NotebookEdit, Bash or MCP call seen by the pre-tool and pre-mcp hooks, and per call of any tool the pre-tool hook refused before it ran (decision deny, code E-POL-06). Append-only; H7 checks it. target never leaves the companion repo: a refused path outside it is logged by its file name only.",
+  "description": "One JSON line per Write, Edit, NotebookEdit, Bash, PowerShell or MCP call seen by the pre-tool and pre-mcp hooks, and per call of any tool the pre-tool hook refused before it ran (decision deny, code E-POL-06). Append-only; H7 checks it. target never leaves the companion repo: a refused path outside it is logged by its file name only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -58,7 +58,7 @@
     },
     "read_only": {
       "type": "boolean",
-      "description": "Bash only: the pre-tool hook found the whole command read-only (H7 retries instead of aborting)."
+      "description": "Bash or PowerShell only: the pre-tool hook found the whole command read-only (H7 retries instead of aborting)."
     },
     "agent_type": {
       "type": "string",
