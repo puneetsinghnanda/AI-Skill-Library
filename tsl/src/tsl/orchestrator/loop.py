@@ -230,7 +230,10 @@ class _Loop:
                 from tsl.services.pr import open_prs
 
                 data = open_prs(self.rt, self.comp, self.run_id, False, None)
-                self.notes.append(f"{len(data['prs'])} pull request(s) opened")
+                links = ", ".join(f"#{p['number']} {p['url']}" for p in data["prs"])
+                self.notes.append(
+                    f"{len(data['prs'])} pull request(s) opened" + (f" ({links})" if links else "")
+                )
                 continue
             return self._run_level(act, "Run complete" if act == "done" else "Run stopped")
         raise RuntimeError(f"next: no stable action after {MAX_HOPS} hops")
@@ -432,12 +435,36 @@ class _Loop:
         self.warnings += w
         step = rel.rsplit("/", 1)[-1].removesuffix(".md")
         if d.outcome in ("PASS", "PASS-WITH-FINDINGS"):
-            self.notes.append(f"{step} passed ({d.outcome}, {d.band})")
+            self.notes.append(f"{step} passed ({d.outcome}, {d.band})" + self._review_summary(rel))
         elif d.outcome == "RETRY":
             self.notes.append(f"{step} needs a retry: {', '.join(d.gate_failures) or 'review'}")
         else:
             self.notes.append(f"{step}: {d.outcome}")
         return None
+
+    def _review_summary(self, rel: str) -> str:
+        """For a security review: the findings and the scans it used (the step runner only says
+        "written"). Empty for every other artifact."""
+        from tsl.harness.artifact import load
+
+        try:
+            front = load(self.comp.root, rel).front
+        except (OSError, ValueError):
+            return ""
+        if front.get("schema") != "secure-review.v1":
+            return ""
+        found = [f for f in front.get("findings") or [] if isinstance(f, dict)]
+        by_sev: dict[str, int] = {}
+        for f in found:
+            sev = str(f.get("severity", "unrated"))
+            by_sev[sev] = by_sev.get(sev, 0) + 1
+        detail = f" ({', '.join(f'{n} {k}' for k, n in by_sev.items())})" if by_sev else ""
+        scans = ", ".join(
+            str(x.get("kind")) for x in front.get("scans") or [] if isinstance(x, dict)
+        )
+        return f" · {len(found)} security finding(s){detail}" + (
+            f" · scans run: {scans}" if scans else " · no scan report"
+        )
 
     def _asking_step(self, ctx: RunCtx) -> tuple[str | None, int | None]:
         """The step whose decision asked (NEEDS-INPUT), latest first."""
