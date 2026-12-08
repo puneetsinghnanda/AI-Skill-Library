@@ -40,7 +40,7 @@ test.describe('TC-POR-006 axe: zero serious or critical issues on every screen, 
   test('Business view of an engineer, Home and Skills', async ({ page }) => {
     await open(page, '/', 'lead');
     await setView(page, 'Business');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Reusable AI skills');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('AI that delivers');
     expect(await axeSeriousOrCritical(page)).toEqual([]);
   });
 });
@@ -81,12 +81,16 @@ test.describe('keyboard', () => {
     await expect(page.getByText('Top reasons a step did not pass first time')).toBeVisible();
   });
 
-  test('Run detail: View switches the check record panel', async ({ page }) => {
+  test('Run detail: View opens the check record dialog; Esc returns focus', async ({ page }) => {
     await open(page, '/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'engineer');
     const view = page.getByRole('button', { name: /View check record for story-split/ });
     await view.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Check record · story-split' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Check record · story-split' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(view).toBeFocused();
   });
 
   test('focus ring is visible on links', async ({ page }) => {

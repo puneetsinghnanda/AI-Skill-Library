@@ -7,10 +7,10 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
     const items: [string, RegExp][] = [
       ['How it works', /From a client ticket to a reviewed pull request/],
       ['Skills', /^Skills$/],
-      ['Pods', /AI-augmented pods/],
+      ['Pods', /^Pods$/],
       ['Insights', /Monitoring/],
-      ['Get started', /Install tsl and start your first run/],
-      ['Home', /Welcome back/],
+      ['Get started', /^Get started$/],
+      ['Home', /Good to see you/],
     ];
     for (const [label, h1] of items) {
       await nav.getByRole('link', { name: label }).click();
@@ -52,7 +52,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'run_01J9ZK2M4Q8X7T3B5N6R0VWYCD',
     );
-    await page.getByRole('link', { name: '← Monitoring' }).click();
+    await page.getByRole('link', { name: 'Monitoring', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Monitoring');
   });
 });
@@ -60,14 +60,16 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
 test.describe('persona rules', () => {
   test('the switch is hidden from business-only users', async ({ page }) => {
     await open(page, '/', 'viewer');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Reusable AI skills');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('AI that delivers');
     await expect(page.getByRole('group', { name: 'View as' })).toHaveCount(0);
   });
 
   test('TC-POR-003 Run detail sends Business users to Insights', async ({ page }) => {
     await open(page, '/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'viewer');
     await expect(page).toHaveURL(/\/insights$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Impact and capability');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Results you can share with clients',
+    );
   });
 
   test('TC-POR-002 business pages and class A responses carry no run ids, tickets, systems or names', async ({

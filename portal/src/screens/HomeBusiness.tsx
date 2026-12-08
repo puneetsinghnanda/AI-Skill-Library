@@ -1,39 +1,252 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBusiness, usePods, useSummary } from '../api/queries';
-import { PageTitle, SectionHead } from '../components/Heading';
-import { BlockIcon, SearchIcon } from '../components/Icons';
-import { StatTile } from '../components/StatTile';
+import type { PodCard } from '../api/types';
+import { PageTitle } from '../components/Heading';
+import team from '../assets/photos/team.jpg';
+import testing from '../assets/photos/testing.jpg';
+import { CheckIcon, SearchIcon } from '../components/Icons';
+import { MkCtaBand, MkPhoto, initials } from '../components/Marketing';
+import { CountUp, Reveal, reducedMotion } from '../components/Motion';
 import { Section, SkeletonGrid } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { pilotHref } from '../config/env';
 import { count, humanize, percent } from '../lib/format';
-import { OUTCOME, podStatus } from '../lib/status';
+import { podStatus } from '../lib/status';
 
-const BLOCKS = [
+/* Marketing copy from the design (Main.html). Copy only: every number below comes from the API. */
+const ROTATING = ['requirements', 'design', 'code', 'tests', 'security'];
+const PIPELINE = ['Requirements', 'Stories', 'Design', 'Code', 'Tests', 'Pull request'];
+const PROBLEMS = [
   {
-    icon: 'skills' as const,
-    title: 'Skills',
-    text: 'One small, reusable AI capability, such as requirement review or unit tests. Works for any technology.',
+    t: 'Plausible is not proven',
+    d: 'AI output looks right until it meets your real modules, APIs and data. Our harness checks it against your system, with citations.',
   },
   {
-    icon: 'workflows' as const,
-    title: 'Workflows',
-    text: 'Skills chained in order with human gates, for example requirement, design, code, tests, pull request.',
+    t: 'Guesses become defects',
+    d: 'When a requirement is unclear, the pod stops and asks your product owner. Nothing is guessed.',
   },
   {
-    icon: 'pods' as const,
-    title: 'Pods',
-    text: 'Ready-made AI-augmented teams, for example a Solution Architect, a Full-stack developer and a QA agent with their workflows.',
-  },
-  {
-    icon: 'harness' as const,
-    title: 'Quality harness',
-    text: 'Checks every output against the client system, scores confidence and stops for a person when needed.',
+    t: 'Audits need evidence',
+    d: 'Every pull request carries the signed record of every check, so reviewers see exactly what was verified.',
   },
 ];
+const MOVES = [
+  {
+    t: 'Connect your system',
+    d: 'We map your code into a signed context pack, after your written consent.',
+  },
+  {
+    t: 'Pick a pod',
+    d: 'Choose the team the change needs: AI agents per role, with proven workflows.',
+  },
+  {
+    t: 'Every step checked',
+    d: 'Code verifies facts, an AI reviewer checks meaning, and low confidence goes to a person.',
+  },
+  {
+    t: 'Review and merge',
+    d: 'You receive a normal pull request with tests and the full check record attached.',
+  },
+];
+const TRUST = [
+  {
+    t: 'Written consent first',
+    d: 'No line of your code is processed until you agree in writing.',
+  },
+  {
+    t: 'Code stays in your repositories',
+    d: 'Our dashboards see metadata only: no code, no prompts, no client names.',
+  },
+  {
+    t: 'Nothing merges by itself',
+    d: 'A person on your side reviews and merges every pull request.',
+  },
+];
+const CAPABILITIES = ['AI / ML', 'IoT', 'Cloud', '5G and networking', 'Embedded', 'Cybersecurity'];
 
-/** Home: Business (board HomeBusiness; SDD-09 §4.3). Class A data only. */
+/** "Checked at every step: <word>" — rotates every 2.2s; static under reduced motion. */
+function RotatingWord() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (reducedMotion()) return undefined;
+    const t = window.setInterval(() => setI((n) => (n + 1) % ROTATING.length), 2200);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <p className="mk-rotate">
+      Checked at every step: <span className="sr-only">{ROTATING.join(', ')}</span>
+      <span className="mk-rotate-word" aria-hidden="true" key={i}>
+        {ROTATING[i]}
+      </span>
+    </p>
+  );
+}
+
+/** The tilted, illustrative product card (no data; labelled as an illustration). */
+function PipelineCard() {
+  return (
+    <div
+      className="mk-product"
+      aria-label="Illustration: a change request moving from ticket to pull request"
+      role="img"
+    >
+      <div className="mk-product-frame">
+        <div className="mk-product-card">
+          <div className="mk-product-bar">
+            <span className="mk-dot coral" />
+            <span className="mk-dot yellow" />
+            <span className="mk-dot green" />
+            <span className="mk-product-name">Change request · from ticket to pull request</span>
+            <span className="mk-illustrative">Illustrative</span>
+          </div>
+          <div className="mk-product-body">
+            <div className="mk-track">
+              <span className="mk-traveller" />
+              <ol className="mk-pipeline">
+                {PIPELINE.map((p, n) => (
+                  <li key={p} style={{ animationDelay: `${n * 1.2 - 0.7}s` }}>
+                    <span className="mk-pipe-n">{n + 1}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="mk-pipe-labels">
+              {PIPELINE.map((p) => (
+                <span key={p}>{p}</span>
+              ))}
+            </div>
+            <div className="mk-product-rows">
+              <div>
+                <span className="l">Checks</span>
+                <span className="v green">Passed at every step</span>
+              </div>
+              <div>
+                <span className="l">Design gate</span>
+                <span className="v">Approved by your tech lead</span>
+              </div>
+              <div>
+                <span className="l">Pull request</span>
+                <span className="v yellow">Waiting for your review</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <span className="mk-chip mk-chip-a">
+        <span className="mk-chip-ico green">
+          <CheckIcon size={12} />
+        </span>
+        Threat model checked
+      </span>
+      <span className="mk-chip mk-chip-b">
+        <span className="mk-chip-ico coral">?</span>
+        Question sent to your product owner
+      </span>
+    </div>
+  );
+}
+
+/** Pods tab switcher over the featured pods the page already loads. */
+function PodTabs({ items, talk }: { items: PodCard[]; talk: (p: PodCard) => string }) {
+  const [sel, setSel] = useState(0);
+  const base = useId();
+  const pod = items[sel] ?? items[0];
+  function onKey(e: KeyboardEvent<HTMLButtonElement>) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = (sel + (e.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length;
+    setSel(next);
+    document.getElementById(`${base}-t${next}`)?.focus();
+  }
+  if (!pod) return null;
+  const external = talk(pod).startsWith('mailto:');
+  return (
+    <>
+      <div className="mk-pod-tabs" role="tablist" aria-label="Pods">
+        {items.map((p, i) => (
+          <button
+            key={p.id}
+            id={`${base}-t${i}`}
+            type="button"
+            role="tab"
+            aria-selected={i === sel}
+            aria-controls={`${base}-p`}
+            tabIndex={i === sel ? 0 : -1}
+            onClick={() => setSel(i)}
+            onKeyDown={onKey}
+          >
+            {p.title.replace(/ Pod$/, '')}
+          </button>
+        ))}
+      </div>
+      <div
+        className="mk-pod-card on-dark"
+        role="tabpanel"
+        id={`${base}-p`}
+        aria-labelledby={`${base}-t${sel}`}
+      >
+        <span className="mk-pod-glow" aria-hidden="true" />
+        <div className="mk-pod-text-col">
+          <div className="row gap-10">
+            <h3 className="mk-pod-title">{pod.title}</h3>
+            <StatusBadge status={podStatus(pod.status)} />
+          </div>
+          {pod.summary ? <p className="mk-pod-text">{pod.summary}</p> : null}
+          <ul className="plain-list row gap-8" aria-label="AI agents in the pod">
+            {pod.agents.map((a, i) => (
+              <li key={a} className="mk-agent">
+                <span className={`mk-agent-av av-${i % 4}`} aria-hidden="true">
+                  {pod.code[i] ?? initials(a)}
+                </span>
+                {a}
+              </li>
+            ))}
+          </ul>
+          {pod.people.filter(Boolean).length ? (
+            <p className="mk-pod-people">
+              <strong>Your people stay accountable:</strong>{' '}
+              {pod.people.filter(Boolean).join(', ').toLowerCase()}
+            </p>
+          ) : null}
+          <div className="row gap-12">
+            {external ? (
+              <a className="tm-btn btn-accent" href={talk(pod)}>
+                Talk to us about this pod
+              </a>
+            ) : (
+              <Link className="tm-btn btn-accent" to={talk(pod)}>
+                Talk to us about this pod
+              </Link>
+            )}
+            <Link className="tm-btn btn-on-dark" to={`/pods/${pod.id}`}>
+              View pod<span className="sr-only">: {pod.title}</span>
+            </Link>
+          </div>
+        </div>
+        <div className="mk-pod-photo">
+          <img src={testing} alt="" loading="lazy" decoding="async" />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function BigStat({ value, label, tone }: { value: string | null; label: string; tone: number }) {
+  return (
+    <div className={`mk-bigstat c${tone}`}>
+      <p className="mk-bigstat-n">
+        {value === null ? 'No data yet' : <CountUp value={value} whenVisible />}
+      </p>
+      <p className="mk-bigstat-l">{label}</p>
+    </div>
+  );
+}
+
+/**
+ * Home: Business, the marketing site (redesign spec §6, design Main.html; SDD-09 §4.3).
+ * Class A data only, from the same three queries as before.
+ */
 export default function HomeBusiness() {
   const navigate = useNavigate();
   const summary = useSummary();
@@ -41,254 +254,372 @@ export default function HomeBusiness() {
   const pods = usePods({ limit: 3, sort: 'featured' });
   const [q, setQ] = useState('');
   const pilot = pilotHref('Request a pilot: AI-augmented pod');
+  // "Book a demo" has no target of its own: the pilot contact if configured, else Get started.
+  const demo = pilotHref('Book a demo: AI-augmented pod');
+  const talk = (p: PodCard) => pilotHref(`About the ${p.title}`) ?? '/get-started';
 
   function search(e: FormEvent) {
     e.preventDefault();
     navigate(q.trim() ? `/skills?q=${encodeURIComponent(q.trim())}` : '/skills');
   }
 
+  const demoBtn = (cls: string) =>
+    demo ? (
+      <a className={cls} href={demo}>
+        Book a demo
+      </a>
+    ) : (
+      <Link className={cls} to="/get-started">
+        Book a demo
+      </Link>
+    );
+
   return (
-    <div>
-      <section className="band-primary on-primary">
-        <div className="tm-wrap hero-pad row gap-24" style={{ gap: 48 }}>
-          <div className="stack gap-20" style={{ flex: '1 1 520px', minWidth: 0 }}>
-            <span className="tm-badge b-on-primary self-start">Truminds AI Skill Library</span>
-            <PageTitle title="Home" className="hero-h1">
-              Reusable AI skills that deliver the whole SDLC, with proof at every step
+    <div className="marketing mk-home">
+      {/* 1. Hero */}
+      <section className="mk-hero mk-home-hero on-dark">
+        <span className="mk-glow mk-glow-a" aria-hidden="true" />
+        <span className="mk-glow mk-glow-b" aria-hidden="true" />
+        <span className="mk-glow mk-glow-c" aria-hidden="true" />
+        <span className="mk-grid-bg" aria-hidden="true" />
+        <div className="tm-wrap mk-hero-inner">
+          <div className="mk-hero-text">
+            <span className="mk-pill">AI-augmented delivery teams from Truminds</span>
+            <PageTitle title="Home" className="mk-h1">
+              AI that delivers.
+              <br />
+              <span className="mk-h1-accent">People who decide.</span>
             </PageTitle>
-            <p className="hero-lead">
-              Small, technology-independent skills for every role, chained into workflows and
-              packaged as AI-augmented pods. Every output is checked against the client&apos;s
-              system before a person signs it off.
+            <p className="mk-lead">
+              Truminds AI pods take your change requests from ticket to reviewed pull request. Every
+              step is checked against your own system. Every decision is made by your people.
             </p>
+            <RotatingWord />
             <div className="row gap-12">
-              <Link className="tm-btn btn-accent" to="/how-it-works">
+              {demoBtn('tm-btn btn-accent mk-btn-lg')}
+              <Link className="tm-btn btn-on-dark mk-btn-lg" to="/how-it-works">
                 See how it works
               </Link>
-              <Link className="tm-btn btn-light" to="/pods">
-                Explore pods
-              </Link>
             </div>
           </div>
-          <div
-            className="tm-card stack gap-10"
-            style={{ flex: '1 1 420px', maxWidth: 520, color: 'var(--tm-text)', padding: 24 }}
-          >
-            <p className="m-0 strong" style={{ fontSize: 16, marginBottom: 4 }}>
-              Every artifact is checked before it moves on
-            </p>
-            <div className="check-row">
-              <span className="body strong">Requirement review</span>
-              <StatusBadge status={OUTCOME.PASS} suffix="High confidence" />
-            </div>
-            <div className="check-row">
-              <span className="body strong">Design</span>
-              <StatusBadge status={OUTCOME['PASS-WITH-FINDINGS']} />
-            </div>
-            <div className="check-row">
-              <span className="body strong">Code and unit tests</span>
-              <StatusBadge status={OUTCOME.PASS} />
-            </div>
-            <div className="check-row">
-              <span className="body strong">Security review</span>
-              <StatusBadge status={OUTCOME.PASS} />
-            </div>
-            <div className="check-row">
-              <span className="body strong">Pull request</span>
-              <StatusBadge status={{ tone: 'input', word: 'Waiting for human review' }} />
-            </div>
-            <Badge tone="navy" className="self-start">
-              Example
-            </Badge>
-          </div>
+          <PipelineCard />
         </div>
       </section>
 
-      <section className="tm-wrap pt-48 pb-24" aria-labelledby="impact-h">
-        <SectionHead
-          id="impact-h"
-          eyebrow="Impact"
-          title="The library at a glance"
-          sub="Aggregates from the Insights service. Sales-safe: no client names, tickets or repositories."
-        />
-        <div className="grid g-220 mt-24">
-          <Section query={summary} skeleton={<SkeletonGrid count={2} />}>
-            {(s) => (
-              <>
-                <StatTile
-                  size="xl"
-                  label="Skills in production"
-                  value={count(s.data.skills_in_production)}
-                  sub={`across ${s.data.roles_covered} roles and ${s.data.phases_covered} SDLC phases`}
-                />
-                <StatTile
-                  size="xl"
-                  label="Ready-made pods"
-                  value={count(s.data.pods_ready)}
-                  sub="AI-augmented delivery teams"
-                />
-              </>
-            )}
-          </Section>
-          <Section query={business} skeleton={<SkeletonGrid count={2} />}>
-            {(b) => (
-              <>
-                <StatTile
-                  size="xl"
-                  label="First-try pass rate"
-                  value={percent(b.data.first_try_pass.value)}
-                  tone="pass"
-                  sub="outputs passing every quality check first time"
-                />
-                <StatTile
-                  size="xl"
-                  label="Pull requests delivered"
-                  value={count(b.data.prs_delivered.value)}
-                  sub="reviewed and merged by people, last 90 days"
-                />
-              </>
-            )}
-          </Section>
-        </div>
-      </section>
-
-      <section className="tm-wrap pt-48 pb-24">
-        <SectionHead
-          eyebrow="How it is built"
-          title="What is inside the library"
-          sub="Four building blocks. Engineers use them in Claude Code; everyone can browse them here."
-        />
-        <div className="grid g-240 mt-24">
-          {BLOCKS.map((b) => (
-            <div className="tm-card stack gap-10" key={b.title}>
-              <span className="tm-icon">
-                <BlockIcon kind={b.icon} />
-              </span>
-              <h3 className="h3">{b.title}</h3>
-              <p className="body text-2 m-0">{b.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="tm-wrap pt-48 pb-24">
-        <SectionHead
-          eyebrow="Explore"
-          title="Find skills by role"
-          sub="Pick a role to see its skills, or search by task, SDLC phase or domain."
-        />
-        <form role="search" aria-label="Search skills by task" onSubmit={search} className="mt-24">
-          <label className="search-large">
-            <SearchIcon size={18} />
-            <span className="sr-only">Search skills</span>
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder='Try "threat model", "test plan", "QA", "estimate"'
-            />
-          </label>
-        </form>
-        <Section query={summary} skeleton={<SkeletonGrid count={8} height={72} cls="g-260" />}>
-          {(s) => (
-            <>
-              <ul className="plain-list grid g-260 mt-16">
-                {s.data.roles.map((r) => (
-                  <li key={r.id}>
-                    <Link
-                      to={`/skills?role=${encodeURIComponent(r.id)}`}
-                      className="tm-card role-tile"
-                    >
-                      <span className="tm-icon navy" aria-hidden="true">
-                        {r.code}
-                      </span>
-                      <span className="stack gap-4">
-                        <span className="strong" style={{ fontSize: 15 }}>
-                          {r.label}
-                        </span>
-                        <span className="small text-2">
-                          {r.skills_production === 1 ? '1 skill' : `${r.skills_production} skills`}
-                          {r.skills_pilot ? ` · ${r.skills_pilot} in pilot` : ''}
-                        </span>
-                      </span>
-                    </Link>
+      {/* 2. Marquee: roles and SDLC phases from the catalogue summary */}
+      <Section query={summary} skeleton={<div className="mk-marquee" />}>
+        {(s) => {
+          const names = [...s.data.roles.map((r) => r.label), ...s.data.phases.map((p) => p.label)];
+          if (!names.length) return null;
+          return (
+            <div className="mk-marquee">
+              <ul className="mk-marquee-track" aria-label="Roles and SDLC phases covered">
+                {names.map((n) => (
+                  <li key={`a-${n}`}>{n}</li>
+                ))}
+                {names.map((n) => (
+                  <li key={`b-${n}`} aria-hidden="true">
+                    {n}
                   </li>
                 ))}
               </ul>
-              {s.data.domains.length > 0 ? (
-                <div className="row gap-8 mt-20">
-                  <span className="body text-2 strong">Works in any domain:</span>
-                  {s.data.domains.map((d) => (
-                    <Badge key={d}>{humanize(d)}</Badge>
-                  ))}
-                </div>
-              ) : null}
-            </>
-          )}
-        </Section>
+            </div>
+          );
+        }}
+      </Section>
+
+      {/* 3. The problem */}
+      <section className="mk-section" aria-labelledby="mk-problem">
+        <div className="tm-wrap">
+          <Reveal>
+            <p className="kicker">The problem</p>
+            <h2 className="mk-h2" id="mk-problem">
+              AI writes code fast.
+              <br />
+              <span className="mk-h2-accent">Proving it is right is the hard part.</span>
+            </h2>
+          </Reveal>
+          <ol className="plain-list mk-grid-3">
+            {PROBLEMS.map((p, i) => (
+              <Reveal as="li" className="mk-card" key={p.t} delay={i}>
+                <span className="mk-num">{String(i + 1).padStart(2, '0')}</span>
+                <h3 className="mk-h3">{p.t}</h3>
+                <p className="mk-text">{p.d}</p>
+              </Reveal>
+            ))}
+          </ol>
+        </div>
       </section>
 
-      <section className="tm-wrap pt-48 pb-24">
-        <SectionHead
-          eyebrow="Offerings"
-          title="AI-augmented pods"
-          sub="Pre-packaged teams you can propose to a client. Each pod lists what it delivers and the human roles that stay accountable."
-          aside={
-            <Link className="tm-link" to="/pods">
-              All pods →
-            </Link>
-          }
-        />
-        <Section query={pods} skeleton={<SkeletonGrid count={3} height={200} cls="g-300" />}>
-          {(p) =>
-            p.data.items.length === 0 ? (
-              <p className="body text-2 mt-16">
-                No pods are published yet. Check back after the next catalogue release.
+      {/* 4. How it works */}
+      <section className="mk-section mk-tint" aria-labelledby="mk-how">
+        <div className="tm-wrap">
+          <Reveal className="mk-head-split">
+            <div>
+              <p className="kicker kicker-teal">How it works</p>
+              <h2 className="mk-h2" id="mk-how">
+                From ticket to pull request in four moves
+              </h2>
+            </div>
+            <p className="mk-sub">
+              The same flow for new features and changes to existing systems, in any technology.
+            </p>
+          </Reveal>
+          <ol className="plain-list mk-grid-4">
+            {MOVES.map((m, i) => (
+              <Reveal as="li" className="mk-card" key={m.t} delay={i}>
+                <span className="mk-step">{i + 1}</span>
+                <h3 className="mk-h3">{m.t}</h3>
+                <p className="mk-text">{m.d}</p>
+              </Reveal>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* 5. Pods */}
+      <section className="mk-section" aria-labelledby="mk-pods">
+        <div className="tm-wrap">
+          <div className="mk-pods-head">
+            <Reveal className="mk-head center">
+              <p className="kicker kicker-coral">AI pods</p>
+              <h2 className="mk-h2" id="mk-pods">
+                A delivery team, ready on day one
+              </h2>
+              <p className="mk-sub">
+                AI agents for each role, the workflows they run, and your people in charge of every
+                decision.
               </p>
-            ) : (
-              <div className="grid g-300 mt-24">
-                {p.data.items.map((pod) => (
-                  <article className="tm-card stack gap-12" key={pod.id}>
-                    <div className="row between gap-8">
-                      <h3 className="h3">{pod.title}</h3>
-                      <StatusBadge status={podStatus(pod.status)} />
-                    </div>
-                    {pod.summary ? <p className="body text-2 m-0">{pod.summary}</p> : null}
-                    <div className="row gap-6">
-                      {pod.agents.map((a) => (
-                        <Badge key={a}>{a}</Badge>
-                      ))}
-                    </div>
-                    <Link className="tm-link self-start" to={`/pods/${pod.id}`}>
-                      View pod<span className="sr-only">: {pod.title}</span> →
-                    </Link>
-                  </article>
-                ))}
-              </div>
-            )
-          }
-        </Section>
+            </Reveal>
+            <Link className="tm-link" to="/pods">
+              All pods
+            </Link>
+          </div>
+          <Section query={pods} skeleton={<SkeletonGrid count={1} height={260} />}>
+            {(p) =>
+              p.data.items.length === 0 ? (
+                <p className="body text-2 mt-16">
+                  No pods are published yet. Check back after the next catalogue release.
+                </p>
+              ) : (
+                <PodTabs items={p.data.items} talk={talk} />
+              )
+            }
+          </Section>
+        </div>
       </section>
 
-      <section className="band-soft" style={{ marginTop: 48 }}>
-        <div className="tm-wrap row between gap-24" style={{ paddingTop: 48, paddingBottom: 56 }}>
-          <SectionHead
-            eyebrow="Next step"
-            title="Bring an AI-augmented pod to your next engagement"
-            sub="Share the capability map with a client, or ask the AI practice to scope a pilot."
-          />
-          <div className="row gap-12">
-            <Link className="tm-btn btn-primary" to="/insights">
-              Open capability map
-            </Link>
-            {pilot ? (
-              <a className="tm-btn btn-ghost" href={pilot}>
-                Request a pilot
-              </a>
-            ) : null}
+      {/* 6. Trust */}
+      <section className="mk-section mk-dark on-dark" aria-labelledby="mk-trust">
+        <div className="tm-wrap mk-trust">
+          <div className="mk-shield" aria-hidden="true">
+            <span className="ring" />
+            <span className="ring r2" />
+            <span className="dash" />
+            <span className="core">
+              <svg
+                width={64}
+                height={64}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                focusable="false"
+              >
+                <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+            </span>
+          </div>
+          <div className="stack gap-24">
+            <Reveal>
+              <p className="kicker">Trust by design</p>
+              <h2 className="mk-h2" id="mk-trust">
+                Your code stays under your control
+              </h2>
+            </Reveal>
+            <ol className="plain-list stack gap-20">
+              {TRUST.map((t, i) => (
+                <Reveal as="li" className="mk-trust-item" key={t.t} delay={i + 1}>
+                  <span className="mk-trust-n">{i + 1}</span>
+                  <div>
+                    <h3 className="mk-trust-h">{t.t}</h3>
+                    <p className="mk-text">{t.d}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </ol>
           </div>
         </div>
       </section>
+
+      {/* 7. Results: the same aggregates as the old "library at a glance" */}
+      <section className="mk-section" aria-labelledby="mk-results">
+        <div className="tm-wrap">
+          <Reveal className="mk-head center">
+            <p className="kicker kicker-green">Results so far</p>
+            <h2 className="mk-h2" id="mk-results">
+              Measured, not promised
+            </h2>
+          </Reveal>
+          <div className="mk-grid-4 mk-stats">
+            <Section query={summary} skeleton={<SkeletonGrid count={2} />}>
+              {(s) => (
+                <>
+                  <BigStat
+                    tone={0}
+                    value={count(s.data.skills_in_production)}
+                    label={`AI skills in production, across ${s.data.roles_covered} roles and ${s.data.phases_covered} SDLC phases`}
+                  />
+                  <BigStat
+                    tone={1}
+                    value={count(s.data.pods_ready)}
+                    label="ready-made AI-augmented delivery teams"
+                  />
+                </>
+              )}
+            </Section>
+            <Section query={business} skeleton={<SkeletonGrid count={2} />}>
+              {(b) => (
+                <>
+                  <BigStat
+                    tone={2}
+                    value={percent(b.data.first_try_pass.value)}
+                    label="of outputs pass every check first time"
+                  />
+                  <BigStat
+                    tone={3}
+                    value={count(b.data.prs_delivered.value)}
+                    label="pull requests reviewed and merged by people, last 90 days"
+                  />
+                </>
+              )}
+            </Section>
+          </div>
+          <p className="small text-2 mt-16 mk-center-text">
+            Aggregates from the Insights service. No client names, tickets or repositories.
+          </p>
+        </div>
+      </section>
+
+      {/* Find skills by role (kept: search, role tiles, domains) */}
+      <section className="mk-section mk-tint" aria-labelledby="mk-roles">
+        <div className="tm-wrap">
+          <p className="kicker">Explore</p>
+          <h2 className="mk-h2" id="mk-roles">
+            Find skills by role
+          </h2>
+          <p className="mk-sub">
+            Pick a role to see its skills, or search by task, SDLC phase or domain.
+          </p>
+          <form
+            role="search"
+            aria-label="Search skills by task"
+            onSubmit={search}
+            className="mt-24"
+          >
+            <label className="search-large">
+              <SearchIcon size={18} />
+              <span className="sr-only">Search skills</span>
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder='Try "threat model", "test plan", "QA", "estimate"'
+              />
+            </label>
+          </form>
+          <Section query={summary} skeleton={<SkeletonGrid count={8} height={72} cls="g-260" />}>
+            {(s) => (
+              <>
+                <ul className="plain-list grid g-260 mt-16">
+                  {s.data.roles.map((r) => (
+                    <li key={r.id}>
+                      <Link
+                        to={`/skills?role=${encodeURIComponent(r.id)}`}
+                        className="tm-card role-tile"
+                      >
+                        <span className="tm-icon navy" aria-hidden="true">
+                          {r.code}
+                        </span>
+                        <span className="stack gap-4">
+                          <span className="strong">{r.label}</span>
+                          <span className="small text-2">
+                            {r.skills_production === 1
+                              ? '1 skill'
+                              : `${r.skills_production} skills`}
+                            {r.skills_pilot ? ` · ${r.skills_pilot} in pilot` : ''}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {s.data.domains.length > 0 ? (
+                  <div className="row gap-8 mt-20">
+                    <span className="body text-2 strong">Works in any domain:</span>
+                    {s.data.domains.map((d) => (
+                      <Badge key={d}>{humanize(d)}</Badge>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </Section>
+        </div>
+      </section>
+
+      {/* 8. Built by Truminds */}
+      <section className="mk-section mk-warm" aria-labelledby="mk-built">
+        <div className="tm-wrap mk-split">
+          <Reveal className="mk-built-photo">
+            <MkPhoto src={team} alt="Truminds engineers" height={460} />
+            <div className="mk-since" aria-hidden="true">
+              <p className="n">Since 2018</p>
+              <p className="l">engineering for the connected world</p>
+            </div>
+          </Reveal>
+          <Reveal delay={1} className="stack gap-20">
+            <p className="kicker kicker-coral">Built by Truminds</p>
+            <h2 className="mk-h2 m-0" id="mk-built">
+              Engineers who ship, with AI that is held to account
+            </h2>
+            <p className="mk-sub m-0">
+              Our pods come from the same teams that build AI/ML, IoT, cloud, 5G and embedded
+              products for clients worldwide.
+            </p>
+            <ul className="plain-list row gap-8" aria-label="Engineering capabilities">
+              {CAPABILITIES.map((c) => (
+                <li key={c} className="mk-cap">
+                  {c}
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* 9. CTA band */}
+      <MkCtaBand
+        id="mk-contact"
+        title="Bring AI-augmented delivery to your next release"
+        sub="See a pod run on a change request like yours, and agree a pilot with clear checks and clear owners."
+        actions={
+          <>
+            {demoBtn('tm-btn btn-accent mk-btn-lg')}
+            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/insights">
+              Open capability map
+            </Link>
+            {pilot ? (
+              <a className="tm-btn btn-on-dark mk-btn-lg" href={pilot}>
+                Request a pilot
+              </a>
+            ) : null}
+          </>
+        }
+      />
     </div>
   );
 }

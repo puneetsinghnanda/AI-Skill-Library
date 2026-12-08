@@ -7,13 +7,15 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { isAdmin } from '../api/admin';
 import { usePods, useSkills } from '../api/queries';
-import { useAuth } from '../auth/port';
 import { SearchIcon } from '../components/Icons';
-import { initials } from '../lib/format';
+import { env } from '../config/env';
+import { BrandLockup } from '../components/BrandMark';
+import { AccountMenu } from './AccountMenu';
+import { isTestEnvironment } from './StatusBanner';
 import { useView } from './ViewContext';
+import { useStatus } from '../api/queries';
 
 const NAV = [
   { to: '/', label: 'Home', match: (p: string) => p === '/' },
@@ -88,7 +90,7 @@ function Search() {
           <input
             type="search"
             value={q}
-            placeholder="Search skills, roles, pods"
+            placeholder="Search"
             onFocus={() => {
               setTouched(true);
               setOpen(true);
@@ -122,20 +124,24 @@ function Search() {
   );
 }
 
-/** Top bar (board Nav; SDD-09 §4.2). */
+/**
+ * Top bar (redesign spec §3.1; SDD-09 §4.2): sticky, dark on every screen in both views. Brand,
+ * main nav (same items, visibility and active rules), search, the "View as" switch (same
+ * mechanism, only when `me.can_switch_view`) and the account popover (name, roles, sign out).
+ */
 export function TopBar() {
   const { pathname } = useLocation();
   const { view, canSwitch, setView, me } = useView();
-  const auth = useAuth();
-  const qc = useQueryClient();
+  const status = useStatus();
   const active = activeNav(pathname);
   const nav = NAV.filter((n) => !('adminOnly' in n) || isAdmin(me));
+  const testEnv = isTestEnvironment(env.environment, status.data?.data.environment);
   return (
     <header className="topbar">
       <div className="topbar-inner">
         <Link to="/" className="brand-link" aria-label="Truminds AI Skill Library home">
-          <img src="/brand/logo.svg" alt="" width={104} height={30} />
-          <span className="brand-name">AI Skill Library</span>
+          <BrandLockup />
+          {testEnv ? <span className="env-badge">Test</span> : null}
         </Link>
         <nav aria-label="Main" className="mainnav">
           {nav.map((n) => (
@@ -164,22 +170,7 @@ export function TopBar() {
               </button>
             </div>
           ) : null}
-          <div className="userchip">
-            <span className="avatar" aria-hidden="true">
-              {initials(me.display_name, me.pseudonym)}
-            </span>
-            <span className="userchip-role">{me.role_label}</span>
-            <button
-              type="button"
-              className="signout"
-              onClick={() => {
-                qc.clear();
-                void auth.signOut();
-              }}
-            >
-              Sign out
-            </button>
-          </div>
+          <AccountMenu me={me} />
         </div>
       </div>
     </header>

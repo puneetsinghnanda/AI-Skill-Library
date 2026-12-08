@@ -8,14 +8,14 @@ import { VIEW_KEY } from './ViewContext';
 describe('persona switch', () => {
   it('is hidden for a user who only holds the business (viewer) role', async () => {
     renderApp('/', { user: 'viewer' });
-    await findH1(/Reusable AI skills/);
+    await findH1(/AI that delivers/);
     expect(screen.queryByRole('group', { name: 'View as' })).toBeNull();
   });
 
   it('is shown to users with an engineer-family role, who also get the business view', async () => {
     const user = userEvent.setup();
     renderApp('/', { user: 'engineer' });
-    await findH1('Welcome back');
+    await findH1('Good to see you, Avery');
     const group = screen.getByRole('group', { name: 'View as' });
     const biz = within(group).getByRole('button', { name: 'Business' });
     expect(within(group).getByRole('button', { name: 'Engineer' })).toHaveAttribute(
@@ -23,28 +23,28 @@ describe('persona switch', () => {
       'true',
     );
     await user.click(biz);
-    await findH1(/Reusable AI skills/);
+    await findH1(/AI that delivers/);
     expect(biz).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem(VIEW_KEY)).toBe('business');
   });
 
   it('ignores a stored engineer view for a viewer (the server decides access)', async () => {
     renderApp('/', { user: 'viewer', view: 'engineer' });
-    await findH1(/Reusable AI skills/);
-    expect(screen.queryByText('Welcome back')).toBeNull();
+    await findH1(/AI that delivers/);
+    expect(screen.queryByText(/Good to see you/)).toBeNull();
   });
 });
 
 describe('engineer-only screens', () => {
   it('Run detail sends a Business view to Insights (TC-POR-003)', async () => {
     const { router } = renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'viewer' });
-    await findH1('Impact and capability');
+    await findH1('Results you can share with clients');
     expect(router.state.location.pathname).toBe('/insights');
   });
 
   it('Engineering monitoring sends a Business view to Insights', async () => {
     const { router } = renderApp('/insights/engineering/usage', { user: 'lead', view: 'business' });
-    await findH1('Impact and capability');
+    await findH1('Results you can share with clients');
     expect(router.state.location.pathname).toBe('/insights');
   });
 
@@ -139,11 +139,16 @@ describe('top bar (TC-POR-001)', () => {
     ).toHaveLength(1);
   });
 
-  it('shows the role label and initials, never the full own name', async () => {
+  it('shows initials in the bar; the role label only inside the account popover', async () => {
+    const user = userEvent.setup();
     renderApp('/', { user: 'engineer' });
     await findH1();
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByText('AE')).toBeInTheDocument();
+    // The bar itself never prints the full own name (SDD-09 §4.2); the popover does (own name).
+    expect(within(bar).queryByText('Avery Example')).toBeNull();
+    await user.click(within(bar).getByRole('button', { name: /^Account/ }));
     expect(screen.getByText('Engineer · Tech lead')).toBeInTheDocument();
-    expect(screen.getByText('AE')).toBeInTheDocument();
   });
 
   it('search suggests skills and Enter opens the catalogue with q', async () => {

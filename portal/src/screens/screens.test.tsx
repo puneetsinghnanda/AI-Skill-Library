@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { scenario } from '../mocks/handlers';
@@ -8,7 +8,7 @@ describe('Skills (board Skills)', () => {
   it('filters by role chip with aria-pressed and keeps it in the URL', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/skills', { user: 'viewer' });
-    await findH1('Skills');
+    await findH1(/AI skills, one for every step of delivery/);
     const group = screen.getByRole('group', { name: 'Filter by role' });
     const chip = await within(group).findByRole('button', { name: 'Security' });
     await user.click(chip);
@@ -96,7 +96,7 @@ describe('states', () => {
   it('Business numbers show No data yet when the API returns nulls (TC-POR-004)', async () => {
     scenario.empty = true;
     renderApp('/insights', { user: 'viewer' });
-    await findH1('Impact and capability');
+    await findH1('Results you can share with clients');
     expect((await screen.findAllByText('No data yet')).length).toBeGreaterThan(0);
     expect(screen.queryByText('82%')).toBeNull();
   });
@@ -125,9 +125,12 @@ describe('Run detail (board RunDetail)', () => {
     const user = userEvent.setup();
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
     await findH1(/run_01J9ZK2M/);
+    // The check record opens in a dialog from the step's View control (redesign spec §7.5).
+    await user.click(await screen.findByRole('button', { name: /View check record for design/ }));
     expect(
       await screen.findByRole('heading', { name: 'Check record · design' }),
     ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     const link = screen.getByRole('link', { name: 'Read and answer in open-questions.md' });
     expect(link.getAttribute('href')).toMatch(
       /runs\/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD\/open-questions\.md$/,
@@ -137,6 +140,7 @@ describe('Run detail (board RunDetail)', () => {
     expect(
       screen.getByRole('heading', { name: 'Check record · impact-analysis' }),
     ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     expect(screen.getAllByText('Waiting').length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Needs input at design' })).toBeInTheDocument();
     expect(screen.queryByText('Live')).toBeNull(); // nothing moves on a paused run
@@ -175,6 +179,7 @@ describe('Run detail (board RunDetail)', () => {
   });
 
   it('shows run metrics per step and for the run (D1)', async () => {
+    const user = userEvent.setup();
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
     await findH1(/run_01J9ZK2M/);
     expect(await screen.findByRole('heading', { name: 'Run metrics' })).toBeInTheDocument();
@@ -182,6 +187,8 @@ describe('Run detail (board RunDetail)', () => {
     expect(within(steps).getByRole('columnheader', { name: 'AI time' })).toBeInTheDocument();
     expect(within(steps).getAllByText('3.6 min').length).toBeGreaterThan(0);
     expect(within(steps).getByText('+6.3 min wait')).toBeInTheDocument();
+    // Per-step metrics are in the check record dialog.
+    await user.click(screen.getByRole('button', { name: /View check record for design/ }));
     expect(screen.getByRole('heading', { name: 'Metrics · 1 attempt' })).toBeInTheDocument();
     expect(
       screen.getByText(/Steps only; the run loop between attempts is not counted/),
@@ -190,12 +197,93 @@ describe('Run detail (board RunDetail)', () => {
   });
 });
 
+describe('Run detail: check record dialog and activity (redesign spec §7.5)', () => {
+  it('opens from View, moves with Previous/Next and the arrow keys, closes on Esc and returns focus', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    // No record is shown until the viewer asks for one.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const view = await screen.findByRole('button', { name: /View check record for design/ });
+    expect(view).toHaveAttribute('aria-haspopup', 'dialog');
+    await user.click(view);
+    const dialog = screen.getByRole('dialog', { name: 'Check record · design' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Close check record' })).toHaveFocus();
+    // design is the last step with a record: Next is disabled, Previous goes back one.
+    expect(within(dialog).getByRole('button', { name: 'Next step' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Previous step' }));
+    expect(screen.getByRole('dialog')).not.toHaveAccessibleName('Check record · design');
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('dialog', { name: 'Check record · design' })).toBeInTheDocument();
+    // Tab stays inside the dialog.
+    for (let i = 0; i < 6; i += 1) await user.tab();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view).toHaveFocus();
+  });
+
+  it('closes with the close button and returns focus to the View that opened it', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    const view = await screen.findByRole('button', {
+      name: /View check record for impact-analysis/,
+    });
+    await user.click(view);
+    await user.click(screen.getByRole('button', { name: 'Close check record' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view).toHaveFocus();
+  });
+
+  it('closes on a backdrop click, not on a click inside the dialog', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    const view = await screen.findByRole('button', { name: /View check record for design/ });
+    await user.click(view);
+    const dialog = screen.getByRole('dialog', { name: 'Check record · design' });
+    await user.click(within(dialog).getByRole('heading', { name: 'Check record · design' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(dialog.parentElement as HTMLElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view).toHaveFocus();
+  });
+
+  it('locks the page scroll while open; the record scrolls inside the dialog', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    expect(document.body.style.overflow).toBe('');
+    await user.click(await screen.findByRole('button', { name: /View check record for design/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Check record · design' });
+    expect(document.body.style.overflow).toBe('hidden');
+    const content = within(dialog).getByRole('region', { name: 'Check record details' });
+    expect(content).toHaveClass('record-scroll');
+    expect(content).toHaveAttribute('tabindex', '0');
+    await user.keyboard('{Escape}');
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('lists every activity item and scrolls inside the card past three', async () => {
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    const region = await screen.findByRole('region', { name: 'Activity, newest first' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass('run-feed-scroll');
+    expect(within(region).getAllByRole('listitem').length).toBeGreaterThan(3);
+    // No "Show all" toggle any more: nothing is hidden.
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+  });
+});
+
 describe('Home: Engineer (board HomeEngineer)', () => {
   it('shows tiles, my runs and waiting items without question text', async () => {
     renderApp('/', { user: 'engineer' });
-    await findH1('Welcome back');
+    await findH1('Good to see you, Avery');
     expect(await screen.findByText('1 question · 1 approval')).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'My runs' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'My recent runs' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Open open-questions.md' }).length).toBe(1);
     expect(await screen.findByText('Skills for your role · Developer')).toBeInTheDocument();
   });
@@ -204,9 +292,16 @@ describe('Home: Engineer (board HomeEngineer)', () => {
 describe('Pods', () => {
   it('Pod builder is the static Phase 3 notice with no API call', async () => {
     renderApp('/pods/builder', { user: 'viewer' });
-    await findH1('Build a pod');
+    await findH1('Build your own pod');
     expect(screen.getByText(/Phase 3 preview, not in Release 1/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save pod/ })).toBeNull();
+  });
+
+  it('Pod builder in the Engineer view is the same static notice', async () => {
+    renderApp('/pods/builder', { user: 'engineer' });
+    await findH1('Build a pod');
+    expect(screen.getByText(/Phase 3 preview, not in Release 1/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to pods' })).toHaveAttribute('href', '/pods');
   });
 
   it('a pilot pod one-pager prints the internal-only label', async () => {
@@ -227,10 +322,90 @@ describe('Pods', () => {
 
   it('the shared capability map never shows pilot skills', async () => {
     renderApp('/insights/capability-map/share', { user: 'viewer' });
-    await findH1('Capability map');
+    await findH1('What Truminds AI delivers');
     expect(
       await screen.findByRole('table', { name: /Production skills by role/ }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/pilot/i)).toBeNull();
+  });
+});
+
+describe('Insights > Engineering > Skill performance: search on skill and version', () => {
+  const ALL = [
+    'requirement-review',
+    'design',
+    'implement',
+    'unit-test',
+    'threat-model',
+    'test-automation',
+  ];
+  const skillsShown = () =>
+    within(screen.getByRole('table'))
+      .queryAllByRole('link')
+      .map((a) => a.textContent)
+      .filter((t) => t && !/open/.test(t));
+  const searchBox = () => screen.findByRole('searchbox', { name: 'Search by skill or version' });
+
+  it('filters the table by skill and by version as you type, and keeps it in the URL', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/insights/engineering/skills', {
+      user: 'lead',
+      view: 'engineer',
+    });
+    const box = await searchBox();
+    await screen.findByRole('link', { name: 'design' });
+    expect(skillsShown()).toEqual(ALL);
+
+    await user.type(box, 'design');
+    expect(skillsShown()).toEqual(['design']);
+    expect(screen.getByText('Showing 1 of 6 skill versions')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe('?skill_q=design'));
+
+    await user.clear(box);
+    await user.type(box, '0.9');
+    expect(skillsShown()).toEqual(['test-automation']);
+
+    await user.clear(box);
+    await user.type(box, 'test');
+    expect(skillsShown()).toEqual(['unit-test', 'test-automation']);
+    await user.type(box, ' 1');
+    expect(skillsShown()).toEqual(['unit-test']);
+
+    await user.clear(box);
+    await user.type(box, 'review@^1.2');
+    expect(skillsShown()).toEqual(['requirement-review']);
+  });
+
+  it('follows the URL when it changes from elsewhere (back, forward, a link)', async () => {
+    const { router } = renderApp('/insights/engineering/skills', {
+      user: 'lead',
+      view: 'engineer',
+    });
+    const box = await searchBox();
+    await screen.findByRole('link', { name: 'design' });
+    await act(() => router.navigate('/insights/engineering/skills?skill_q=unit'));
+    await waitFor(() => expect(box).toHaveValue('unit'));
+    expect(skillsShown()).toEqual(['unit-test']);
+  });
+
+  it('opens with the search from the URL', async () => {
+    renderApp('/insights/engineering/skills?skill_q=1.0', { user: 'lead', view: 'engineer' });
+    expect(await searchBox()).toHaveValue('1.0');
+    await screen.findByRole('link', { name: 'threat-model' });
+    expect(skillsShown()).toEqual(['implement', 'unit-test', 'threat-model']);
+  });
+
+  it('says when nothing matches and Clear search brings every row back', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/insights/engineering/skills?skill_q=deploy', {
+      user: 'lead',
+      view: 'engineer',
+    });
+    expect(await screen.findByText(/No skill or version matches “deploy”/)).toBeInTheDocument();
+    expect(screen.getByText('Showing 0 of 6 skill versions')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(await searchBox()).toHaveFocus();
+    expect(skillsShown()).toEqual(ALL);
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 });

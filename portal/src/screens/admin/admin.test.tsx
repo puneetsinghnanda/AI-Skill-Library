@@ -208,7 +208,7 @@ describe('destructive actions ask for confirmation', () => {
     expect(adminAudit().map((a) => a.action)).toEqual(['key_revoke', 'user_deactivate']);
   });
 
-  it('Escape closes the dialog without sending', async () => {
+  it('Escape closes the dialog without sending; the page scroll is locked while open', async () => {
     const user = userEvent.setup();
     renderApp('/admin/roles', { user: 'admin' });
     await findH1('Role grants');
@@ -218,11 +218,36 @@ describe('destructive actions ask for confirmation', () => {
       '6b0f2a7e-1c4d-4e8a-9b21-0d5c3e7f9a01',
     );
     await user.type(within(card).getByLabelText('Reason'), 'Moved team');
+    expect(document.body.style.overflow).toBe('');
     await user.click(within(card).getByRole('button', { name: 'Revoke grant…' }));
     await screen.findByRole('alertdialog', { name: 'Revoke this role grant?' });
+    // The page behind is locked while the dialog is open.
+    expect(document.body.style.overflow).toBe('hidden');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('a backdrop click cancels without sending; a click inside does not', async () => {
+    const user = userEvent.setup();
+    renderApp('/admin/clients', { user: 'admin' });
+    await findH1('Clients and consent');
+    const card = screen.getByRole('region', { name: 'Withdraw consent' });
+    await user.type(within(card).getByLabelText('Client code'), 'CL-DEMO');
+    const open = within(card).getByRole('button', { name: 'Withdraw consent…' });
+    await user.click(open);
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Withdraw consent for CL-DEMO?',
+    });
+    await user.click(
+      within(dialog).getByRole('heading', { name: 'Withdraw consent for CL-DEMO?' }),
+    );
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await user.click(dialog.parentElement as HTMLElement);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(open).toHaveFocus();
   });
 
   it.each([

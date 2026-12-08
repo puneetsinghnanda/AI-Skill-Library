@@ -5,7 +5,8 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ApiError } from '../../api/client';
-import { PageTitle } from '../../components/Heading';
+import { useView } from '../../app/ViewContext';
+import { TitleBand } from '../../components/TitleBand';
 
 export const ADMIN_NAV = [
   { to: '/admin', label: 'Overview' },
@@ -25,24 +26,25 @@ export function AdminPage({
   children: ReactNode;
 }) {
   const { pathname } = useLocation();
+  const { view } = useView();
   return (
-    <section className="tm-wrap pt-32 pb-56">
-      <p className="tm-eyebrow">Admin</p>
-      <PageTitle title={`${title} · Admin`}>{title}</PageTitle>
-      <p className="tm-sub">{sub}</p>
-      <nav aria-label="Admin sections" className="admin-subnav">
-        {ADMIN_NAV.map((n) => (
-          <Link key={n.to} to={n.to} aria-current={pathname === n.to ? 'page' : undefined}>
-            {n.label}
-          </Link>
-        ))}
-      </nav>
-      <p className="xsmall text-2 mt-12">
-        Every action here is checked and written to the audit log by the insights service. Codes
-        only: never type a client name except in the client form.
-      </p>
-      <div className="mt-24">{children}</div>
-    </section>
+    <>
+      <TitleBand docTitle={`${title} · Admin`} title={title} sub={sub} />
+      <div className={`page-body admin-body${view === 'engineer' ? '' : ' admin-overlap'}`}>
+        <nav aria-label="Admin sections" className="admin-subnav">
+          {ADMIN_NAV.map((n) => (
+            <Link key={n.to} to={n.to} aria-current={pathname === n.to ? 'page' : undefined}>
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="admin-note">
+          Every action here is checked and written to the audit log by the insights service. Codes
+          only: never type a client name except in the client form.
+        </p>
+        <div>{children}</div>
+      </div>
+    </>
   );
 }
 
@@ -56,8 +58,8 @@ export function FormCard({
   children: ReactNode;
 }) {
   return (
-    <section className="tm-card" aria-labelledby={id} style={{ padding: 20 }}>
-      <h2 className="tm-h2" id={id} style={{ fontSize: 18 }}>
+    <section className="tm-card form-card" aria-labelledby={id}>
+      <h2 className="card-title" id={id}>
         {title}
       </h2>
       <div className="mt-12">{children}</div>
@@ -207,7 +209,7 @@ export function SubmitRow({
 /** Success panel: what the service did, in words, plus the identifiers it returned. */
 export function Result({ children }: { children: ReactNode }) {
   return (
-    <div className="tm-card result-card mt-12" role="status" style={{ padding: 14 }}>
+    <div className="tm-card result-card mt-12" role="status">
       {children}
       <p className="xsmall m-0 mt-4">Recorded in the audit log.</p>
     </div>
@@ -230,7 +232,7 @@ export function ActionError({ error }: { error: unknown }) {
               ? 'The service did not accept these values.'
               : 'The action did not complete.';
   return (
-    <div className="tm-card error-card mt-12" role="alert" style={{ padding: 14 }}>
+    <div className="tm-card error-card mt-12" role="alert">
       <p className="m-0 strong">{title}</p>
       {e?.detail ? <p className="body text-2 m-0 mt-4">{e.detail}</p> : null}
       {e ? (

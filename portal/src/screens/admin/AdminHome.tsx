@@ -21,16 +21,19 @@ export default function AdminHome() {
       <ul className="plain-list grid g-220">
         {ADMIN_NAV.filter((n) => n.to !== '/admin').map((n) => (
           <li key={n.to}>
-            <Link to={n.to} className="tm-card card-link" style={{ padding: 18 }}>
-              <span className="strong">{n.label}</span>
+            <Link to={n.to} className="tm-card card-link admin-card">
+              <span className="card-title">{n.label}</span>
               <span className="small text-2">{WHAT[n.to]}</span>
+              <span className="tm-link mt-auto" aria-hidden="true">
+                Open
+              </span>
             </Link>
           </li>
         ))}
       </ul>
-      <div className="tm-card soft mt-24" style={{ padding: 18 }}>
-        <p className="m-0 strong">Before you start</p>
-        <ul className="small text-2">
+      <div className="tm-card mt-24 admin-before">
+        <p className="m-0 card-title">Before you start</p>
+        <ul className="body">
           <li>
             Your browser asks the service for admin permission (scope{' '}
             <span className="mono">Portal.Write</span>) only when you submit an action here.
