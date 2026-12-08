@@ -29,9 +29,9 @@ import {
   duration,
   percent,
   relativeTime,
-  shortRunId,
   usd,
 } from '../lib/format';
+import { RunId } from '../components/RunId';
 import { matchesSkillSearch } from '../lib/skillSearch';
 import { bandStatus, packStatus } from '../lib/status';
 
@@ -159,7 +159,7 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
                       <tr key={r.run_id}>
                         <td>
                           <Link className="tm-link mono" to={`/runs/${r.run_id}`} title={r.run_id}>
-                            {shortRunId(r.run_id)}
+                            <RunId id={r.run_id} short />
                           </Link>
                         </td>
                         <td className="mono">{r.system ?? '—'}</td>

@@ -761,7 +761,7 @@ Params: `project`, `system`, `status` (`open`, `RUNNING`, `PAUSED_INPUT`, `PAUSE
 | `COMPLETED`, `cancelled` | Cancelled | "Run cancelled"; no command. Not counted as completed |
 | `COMPLETED`, `aborted` | Aborted | "Run aborted: <end_code>"; no command |
 
-The SPA shortens ids for display (`run_01J9..CD`) and copies the full id (Doc 4 §6.3).
+The SPA shortens ids for display (`run_01J9..6R0VWYCD`), emphasises the last 8 characters of every run id, short or full, and copies the full id (Doc 4 §6.3).
 
 #### 5.6.13 E22 `GET /v1/runs/{run_id}`
 

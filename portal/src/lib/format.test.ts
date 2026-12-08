@@ -10,12 +10,25 @@ import {
   percent,
   relativeTime,
   shortRunId,
+  splitRunId,
 } from './format';
 
 describe('format', () => {
   it('shortens run ids as Doc 4 §6.3 shows them', () => {
-    expect(shortRunId('run_01J9ZK2M4Q8X7T3B5N6R0VWYCD')).toBe('run_01J9..CD');
+    expect(shortRunId('run_01J9ZK2M4Q8X7T3B5N6R0VWYCD')).toBe('run_01J9..6R0VWYCD');
     expect(shortRunId('not-a-run')).toBe('not-a-run');
+  });
+
+  it('splits run ids so the last 8 characters can be emphasised', () => {
+    expect(splitRunId('run_01J9ZK2M4Q8X7T3B5N6R0VWYCD')).toEqual({
+      head: 'run_01J9ZK2M4Q8X7T3B5N',
+      tail: '6R0VWYCD',
+    });
+    expect(splitRunId('run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', true)).toEqual({
+      head: 'run_01J9..',
+      tail: '6R0VWYCD',
+    });
+    expect(splitRunId('not-a-run')).toEqual({ head: 'not-a-run', tail: '' });
   });
 
   it('formats fractions as percent and keeps null as null (No data yet)', () => {

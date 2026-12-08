@@ -5,7 +5,8 @@ import { StatTile } from '../components/StatTile';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
-import { count, decimal, localDate, percent, shortRunId } from '../lib/format';
+import { count, decimal, localDate, percent } from '../lib/format';
+import { RunId } from '../components/RunId';
 import { BackLink } from '../components/TitleBand';
 import { flagStatus } from '../lib/status';
 
@@ -156,7 +157,7 @@ export default function ImprovementReport() {
                           {c.references.map((ref) => (
                             <li key={`${ref.run_id}-${ref.step}-${ref.attempt}`} className="small">
                               <Link to={`/runs/${ref.run_id}`} title={ref.run_id}>
-                                {shortRunId(ref.run_id)}
+                                <RunId id={ref.run_id} short />
                               </Link>{' '}
                               <span className="mono">
                                 {ref.system ?? ''} · {ref.step} #{ref.attempt}

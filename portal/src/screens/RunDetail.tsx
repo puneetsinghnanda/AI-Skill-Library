@@ -6,6 +6,7 @@ import { useView } from '../app/ViewContext';
 import { CodeChip, CopyButton } from '../components/CodeChip';
 import { ToneIcon } from '../components/Icons';
 import { IndeterminateBar, LiveDot } from '../components/Motion';
+import { RunId } from '../components/RunId';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { Badge, RunStatusPill, StatusBadge } from '../components/StatusBadge';
 import { TableCard } from '../components/TableCard';
@@ -350,7 +351,7 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
       <TitleBand
         docTitle={`Run ${r.run_id}`}
         titleClassName="page-h1 mono run-h1"
-        title={r.run_id}
+        title={<RunId id={r.run_id} />}
         back={<BackLink to="/insights">Monitoring</BackLink>}
         sub={[
           r.ticket_ref,
