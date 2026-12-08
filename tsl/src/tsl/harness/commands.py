@@ -126,8 +126,9 @@ def bash_allowed(cmd: str, allowed: list[str], agent_type: str = "", strict: boo
     if (runner or strict) and not _strict_ok(cmd, body):
         return False
     body = strip_safe_env(body) or body
-    # strict: tsl verify (STEP_BASH) and the declared patterns, not every tsl command.
-    tsl = list(STEP_RUNNER_TSL) if runner else (["tsl verify *"] if strict else ["tsl *"])
+    # The main session runs any tsl command (PowerShell too, so `tsl next --take-over` works
+    # while a step is open); the step runner only its own.
+    tsl = list(STEP_RUNNER_TSL) if runner else ["tsl *"]
     pats = [a[5:-1] for a in allowed if a.startswith("Bash(") and a.endswith(")")] + tsl
     return any(fnmatch.fnmatch(body, p) for p in pats)
 

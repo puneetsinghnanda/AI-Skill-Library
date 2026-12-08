@@ -113,11 +113,7 @@ def _off_step(ctx: Ctx, cmd: str, open_step: tuple[str, list[str]]) -> str | Non
             return f"step {skill} reads files with Read, Grep or Glob, not shell commands"
         if runner:
             return _RUNNER_BASH
-        if tool == "PowerShell":
-            return (
-                f"PowerShell command is not in step {skill}'s tools; only its tsl verify runs here"
-            )
-        return f"Bash command is not in step {skill}'s tools; only tsl commands run here"
+        return f"{tool} command is not in step {skill}'s tools; only tsl commands run here"
     if tool in HANDBACK_TOOLS:
         return None  # a forked step must always be able to hand its result back
     if tool in allowed or (tool in RUN_LOOP_TOOLS and not runner):

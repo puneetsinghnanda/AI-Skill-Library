@@ -227,7 +227,6 @@ def test_only_the_pre_tool_refusal_logs_deny_e_pol_06() -> None:
         ("tsl verify a/b.md --json; tsl decide x", False),
         ("tsl verify a/b.md --json | Out-Null", False),
         ("tsl verify $env:X", False),
-        ("tsl next x", False),
         ("tsl verify a/b.md --gates H3,H4 --json", True),
         ('cd "C:/dev/comp" && tsl verify a/b.md', True),
         # PowerShell runs (...), @(...) and a,(...) arguments as commands
@@ -257,3 +256,14 @@ def test_powershell_uses_the_step_patterns_strictly(cmd: str, ok: bool) -> None:
     assert bash_allowed(cmd, ["Bash(tsl verify *)"], strict=True) is ok
     # the step runner gets the same checks under Bash
     assert bash_allowed(cmd, [], agent_type="truminds:step-runner") is ok
+
+
+def test_powershell_main_session_runs_any_tsl_command() -> None:
+    # The wait message offers `tsl next <run> --take-over`; PowerShell must be able to run it.
+    from tsl.harness.commands import bash_allowed
+
+    for cmd in ("tsl next r1 --take-over", "tsl next r1 --json", "tsl decide a.md --json"):
+        assert bash_allowed(cmd, ["Bash(tsl verify *)"], strict=True)
+        assert not bash_allowed(cmd, [], agent_type="truminds:step-runner")
+    for cmd in ("tsl next r1; rm x", "tsl next $(rm x)", "tsl next (rm x)", "tsl next r1 | x"):
+        assert not bash_allowed(cmd, [], strict=True)

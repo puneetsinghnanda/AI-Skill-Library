@@ -26,8 +26,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import FIRST_EXCEPTION, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -457,12 +458,45 @@ def _kill_tree(p: subprocess.Popen[bytes]) -> None:
         p.kill()
 
 
+class Children:
+    """The process trees a verify round has running, so an error or Ctrl+C can kill them all.
+    After stop(), a check that starts late is killed as soon as it starts."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._live: set[subprocess.Popen[bytes]] = set()
+        self._stopped = False
+
+    def add(self, p: subprocess.Popen[bytes]) -> None:
+        with self._lock:
+            self._live.add(p)
+            stopped = self._stopped
+        if stopped:
+            _kill_tree(p)
+
+    def discard(self, p: subprocess.Popen[bytes]) -> None:
+        with self._lock:
+            self._live.discard(p)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            live = list(self._live)
+        for p in live:
+            _kill_tree(p)
+
+
 def run_tree(
-    cmd: list[str], cwd: Path, timeout: int, env: dict[str, str] | None = None
+    cmd: list[str],
+    cwd: Path,
+    timeout: int,
+    env: dict[str, str] | None = None,
+    children: Children | None = None,
 ) -> tuple[int | None, bytes, bytes]:
     """Run `cmd`; on timeout kill the whole process tree. Output goes through temp files (a
     grandchild holding a pipe would block the read). Returns (code or None on timeout, out, err),
-    each the last LOG_MAX_BYTES. Raises VerifierUnavailable (E-H3-07) when it cannot start."""
+    each the last LOG_MAX_BYTES. Raises VerifierUnavailable (E-H3-07) when it cannot start.
+    `children` tracks the running process so the round can kill it early."""
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         try:
             p = subprocess.Popen(
@@ -479,6 +513,8 @@ def run_tree(
                 f"could not start {Path(cmd[0]).name}: {exc}", "E-H3-07"
             ) from exc
         code: int | None
+        if children is not None:
+            children.add(p)
         try:
             code = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -486,6 +522,9 @@ def run_tree(
             with contextlib.suppress(subprocess.TimeoutExpired):
                 p.wait(timeout=15)
             code = None
+        finally:
+            if children is not None:
+                children.discard(p)
         return code, _tail(fo), _tail(fe)
 
 
@@ -497,12 +536,13 @@ class LocalVerifier:
     def __init__(self, cache_dir: Path | None = None) -> None:
         self.warnings: list[str] = []
         self.cache_dir = cache_dir
+        self.children = Children()
 
     def available(self) -> bool:
         return True  # per-step tools are checked when they are needed (E-H3-07 names the tool)
 
     def _run(self, cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, bytes, bytes]:
-        return run_tree(cmd, cwd, timeout)
+        return run_tree(cmd, cwd, timeout, children=self.children)
 
     def prepare(self, profile: dict[str, Any], w: Path, out_dir: Path, timeout: int) -> None:
         kind = _kind(profile)
@@ -545,6 +585,7 @@ class LocalVerifier:
         steps: dict[str, Any] = profile["steps"]
         out_dir.mkdir(parents=True, exist_ok=True)
         kind = _kind(profile)
+        self.children = Children()
         sync_workspace(worktree, w)
         if "prepare" in steps:
             self.prepare(profile, w, out_dir, int(steps["prepare"]["timeout_s"]))
@@ -573,16 +614,21 @@ class LocalVerifier:
                 )
                 continue
             plan.append((name, spec, cmd, worktree if scan else w))
-        # Dependencies. Everything that reads or writes the workspace waits for the build: a node
-        # test/coverage reads dist/ and is skipped when the build fails; node lint reads the files
-        # the build rewrites; python's test and compileall write the same __pycache__ files (on
-        # Windows a .pyc in use cannot be replaced). The scans read the worktree and run beside
-        # the build. Coverage re-runs the tests in the same workspace, so it goes last.
-        waits = {"test", "coverage"} | ({"lint"} if kind == "node" else set())
+        # Dependencies. Everything that reads or writes the workspace waits for what writes it: a
+        # node test reads dist/ and is skipped when the build fails; node lint scans the files
+        # the build and the tests write (dist/, emitted .js, coverage/), so it runs after both;
+        # python's test and compileall write the same __pycache__ files (on Windows a .pyc in use
+        # cannot be replaced). The scans read the worktree and run beside the build. Coverage
+        # re-runs the tests in the same workspace, so it goes last.
+        deps: dict[str, list[str]] = {"test": ["build"]}
+        if kind == "node":
+            deps["lint"] = ["build", "test"]
         needs_build = {"test", "coverage"} if kind == "node" else set()
         main = [p for p in plan if p[0] != "coverage"]
         late = [p for p in plan if p[0] == "coverage"]
-        main.sort(key=lambda p: p[0] != "build")  # the build takes the first worker
+        # The build takes the first worker and the scans the next; a check that waits is
+        # submitted after what it waits for, so it never holds a worker its dependency needs.
+        main.sort(key=lambda p: (p[0] != "build", p[0] in deps))
 
         def one(item: tuple[str, dict[str, Any], list[str], Path]) -> StepResult:
             name, spec, cmd, cwd = item
@@ -595,24 +641,31 @@ class LocalVerifier:
                 )
             return one(item)
 
-        def after(item: Any, build: Future[StepResult] | None) -> StepResult:
-            return gated(item, build.result() if build is not None else None)
+        def after(item: Any, first: dict[str, Future[StepResult]]) -> StepResult:
+            got = {n: f.result() for n, f in first.items()}
+            return gated(item, got.get("build"))
 
         if main:
             # A few at a time: the per-step timeouts were sized for one check at a time, and
-            # semgrep is heavy. The build is submitted first, so a waiting check never holds
-            # the only worker.
+            # semgrep is heavy.
             pool = ThreadPoolExecutor(max_workers=min(len(main), MAX_PARALLEL_CHECKS))
             try:
-                futs: dict[str, Any] = {}
+                futs: dict[str, Future[StepResult]] = {}
                 for item in main:
-                    b = futs.get("build") if item[0] in waits else None
-                    futs[item[0]] = pool.submit(after, item, b)
+                    first = {n: futs[n] for n in deps.get(item[0], []) if n in futs}
+                    futs[item[0]] = pool.submit(after, item, first)
+                # The first error comes back at once, not after the checks submitted before it.
+                wait(futs.values(), return_when=FIRST_EXCEPTION)
+                failed = [f for f in futs.values() if f.done() and f.exception() is not None]
+                if failed:
+                    failed[0].result()  # raises it
                 for name, fut in futs.items():
                     done[name] = fut.result()
             except BaseException:
-                # An error or Ctrl+C comes back now; checks not yet started never start.
+                # An error or Ctrl+C comes back now: checks not yet started never start, and
+                # the running process trees are killed.
                 pool.shutdown(wait=False, cancel_futures=True)
+                self.children.stop()
                 raise
             pool.shutdown()
         for item in late:
