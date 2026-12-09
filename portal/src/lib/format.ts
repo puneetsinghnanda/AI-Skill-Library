@@ -3,10 +3,24 @@
  * (SDD-09 §1.3). Times show in the viewer's local time with ISO in a tooltip (Doc 4 §6.3).
  */
 
-/** `run_01J9ZK2M4Q8X7T3B5N6R0VWYCD` -> `run_01J9..CD` (Doc 4 §6.3). */
+/**
+ * Run ids are ULIDs: the leading characters are a timestamp and look alike across runs, so the
+ * last 8 characters tell runs apart. They match the PR branch suffix `tsl pr` uses (Doc 4 §6.3).
+ */
+export const RUN_ID_TAIL = 8;
+
+/** Splits a run id into its quiet head and its distinguishing tail. Non-run ids have no tail. */
+export function splitRunId(id: string, short = false): { head: string; tail: string } {
+  const m = new RegExp(`^(run_)(.*)(.{${RUN_ID_TAIL}})$`).exec(id);
+  if (!m) return { head: id, tail: '' };
+  const [, prefix = '', middle = '', tail = ''] = m;
+  return { head: short ? `${prefix}${middle.slice(0, 4)}..` : `${prefix}${middle}`, tail };
+}
+
+/** `run_01J9ZK2M4Q8X7T3B5N6R0VWYCD` -> `run_01J9..6R0VWYCD` (Doc 4 §6.3). */
 export function shortRunId(id: string): string {
-  const m = /^run_(.{4}).*(.{2})$/.exec(id);
-  return m ? `run_${m[1]}..${m[2]}` : id;
+  const { head, tail } = splitRunId(id, true);
+  return head + tail;
 }
 
 /** Fraction 0-1 -> "82%". Null -> null so the caller shows "No data yet". */

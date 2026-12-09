@@ -1,11 +1,11 @@
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useBusiness, usePods, useSummary } from '../api/queries';
 import type { PodCard } from '../api/types';
 import { PageTitle } from '../components/Heading';
 import team from '../assets/photos/team.jpg';
 import testing from '../assets/photos/testing.jpg';
-import { CheckIcon, SearchIcon } from '../components/Icons';
+import { CheckIcon } from '../components/Icons';
 import { MkCtaBand, MkPhoto, initials } from '../components/Marketing';
 import { CountUp, Reveal, reducedMotion } from '../components/Motion';
 import { Section, SkeletonGrid } from '../components/States';
@@ -76,8 +76,14 @@ function RotatingWord() {
   return (
     <p className="mk-rotate">
       Checked at every step: <span className="sr-only">{ROTATING.join(', ')}</span>
-      <span className="mk-rotate-word" aria-hidden="true" key={i}>
-        {ROTATING[i]}
+      {/* Every word sits in one grid cell, so the slot is as wide as the longest
+          word and the prefix stays put when the word changes. */}
+      <span className="mk-rotate-slot" aria-hidden="true">
+        {ROTATING.map((w, n) => (
+          <span key={n === i ? `on-${i}` : w} className="mk-rotate-word" hidden={n !== i}>
+            {w}
+          </span>
+        ))}
       </span>
     </p>
   );
@@ -248,20 +254,13 @@ function BigStat({ value, label, tone }: { value: string | null; label: string; 
  * Class A data only, from the same three queries as before.
  */
 export default function HomeBusiness() {
-  const navigate = useNavigate();
   const summary = useSummary();
   const business = useBusiness('90d');
   const pods = usePods({ limit: 3, sort: 'featured' });
-  const [q, setQ] = useState('');
   const pilot = pilotHref('Request a pilot: AI-augmented pod');
   // "Book a demo" has no target of its own: the pilot contact if configured, else Get started.
   const demo = pilotHref('Book a demo: AI-augmented pod');
   const talk = (p: PodCard) => pilotHref(`About the ${p.title}`) ?? '/get-started';
-
-  function search(e: FormEvent) {
-    e.preventDefault();
-    navigate(q.trim() ? `/skills?q=${encodeURIComponent(q.trim())}` : '/skills');
-  }
 
   const demoBtn = (cls: string) =>
     demo ? (
@@ -504,37 +503,18 @@ export default function HomeBusiness() {
         </div>
       </section>
 
-      {/* Find skills by role (kept: search, role tiles, domains) */}
+      {/* Find skills by role (role tiles, domains) */}
       <section className="mk-section mk-tint" aria-labelledby="mk-roles">
         <div className="tm-wrap">
           <p className="kicker">Explore</p>
           <h2 className="mk-h2" id="mk-roles">
             Find skills by role
           </h2>
-          <p className="mk-sub">
-            Pick a role to see its skills, or search by task, SDLC phase or domain.
-          </p>
-          <form
-            role="search"
-            aria-label="Search skills by task"
-            onSubmit={search}
-            className="mt-24"
-          >
-            <label className="search-large">
-              <SearchIcon size={18} />
-              <span className="sr-only">Search skills</span>
-              <input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder='Try "threat model", "test plan", "QA", "estimate"'
-              />
-            </label>
-          </form>
+          <p className="mk-sub">Pick a role to see its skills.</p>
           <Section query={summary} skeleton={<SkeletonGrid count={8} height={72} cls="g-260" />}>
             {(s) => (
               <>
-                <ul className="plain-list grid g-260 mt-16">
+                <ul className="plain-list grid g-260 mt-24">
                   {s.data.roles.map((r) => (
                     <li key={r.id}>
                       <Link

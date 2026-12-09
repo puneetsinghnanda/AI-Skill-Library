@@ -1720,6 +1720,23 @@ fieldset.form-field {
   overflow-wrap: anywhere;
 }
 
+/* Run ids (Doc 4 §6.3): the ULID head is a timestamp shared by nearby runs, so it stays quiet
+   and the last 8 characters carry the weight. Weight only, never a lighter colour, so contrast
+   stays AA on light and dark backgrounds. */
+.run-id {
+  font-family: var(--tm-mono);
+  white-space: nowrap;
+}
+.run-h1 .run-id {
+  white-space: normal;
+}
+.run-id-head {
+  font-weight: 400;
+}
+.run-id-tail {
+  font-weight: 800;
+}
+
 .text-ink {
   color: var(--tm-ink);
 }

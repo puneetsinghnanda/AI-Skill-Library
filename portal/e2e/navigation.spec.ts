@@ -48,7 +48,7 @@ test.describe('TC-POR-001 top bar and navigation map', () => {
 
   test('Home links lead to Skills, Pods and Run detail', async ({ page }) => {
     await open(page, '/', 'engineer');
-    await page.getByRole('link', { name: 'run_01J9..CD' }).first().click();
+    await page.getByRole('link', { name: 'run_01J9..6R0VWYCD' }).first().click();
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'run_01J9ZK2M4Q8X7T3B5N6R0VWYCD',
     );

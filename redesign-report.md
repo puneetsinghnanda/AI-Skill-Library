@@ -56,7 +56,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 | F-70 | Home Business hero | H1 "Reusable AI skills…", "See how it works", "Explore pods", example check card | H1 "AI that delivers. People who decide.", "Book a demo", "See how it works", illustrative pipeline card | **changed** | roles.test, a11y.spec |
 | F-71 | Impact numbers | 4 tiles | the same 4 values as count-up results | same | screenshot |
 | F-72 | Four building blocks (static) | section | replaced by the design's Problem / Four moves / Trust sections | **changed** | — |
-| F-73 | Skill search form, role tiles, domains | yes | yes, unchanged markup | same | screens.test |
+| F-73 | Skill search form, role tiles, domains | yes | role tiles and domains unchanged; the search form is removed at the owner's request (the top-bar search and the Skills page search remain) | **changed** | screens.test |
 | F-74 | Featured pods (≤3) | cards | tab switcher over the same ≤3 pods; "View pod", "All pods"; same empty text | same (layout) | screenshot |
 | F-75 | CTA band | Open capability map; Request a pilot if configured | same, plus "Book a demo" | same | — |
 | F-80, F-81 | Skills search, chips, count, cards | yes | yes | same | screens.test |
@@ -66,7 +66,7 @@ IDs refer to `docs/redesign/functional-inventory.md`. "Tests" means the Vitest s
 | F-91 | Pod detail | back "← All pods" | back "All pods"; Running rows use the live pill | **changed** (name) | — |
 | F-92 | One-pager | "← Back to the pod" | "Back to the pod" | **changed** (name) | — |
 | F-93 | Builder | static notice | same notice on the title band; back "All pods" | **changed** (name) | — |
-| F-100 | Insights Business | yes | yes | same | screens.test |
+| F-100 | Insights Business | yes | yes; the "Share with a client" button in the capability map head is removed at the owner's request ("Share capability map" in the hero still opens the share page) | **changed** | screens.test |
 | F-101 | Share page | "← Insights" | "Insights" | **changed** (name) | — |
 | F-102 | Monitoring filters, tabs, Show names | yes | yes; filters sit under the band | same | screens.test, a11y.spec |
 | F-103 | Runs tab tiles, outcomes bar, table, Load more | yes | yes; the outcomes legend is a coloured list; Running pill has the live dot | same | screens.test |

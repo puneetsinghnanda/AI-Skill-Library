@@ -484,7 +484,7 @@ The portal uses the Backstage (MUI) theme. Truminds brand colours are not yet su
 | --- | --- |
 | Client and system shown by **code**; names only in Admin | Portal, PR body, events |
 | Users shown by pseudonym (e.g. `eng-4f2a`); real names only for `eng_lead` of that team and admin | Portal, records |
-| Run ids shortened in lists (`run_01J9..K2`), full on hover/copy | Portal, CLI |
+| Run ids shortened in lists (`run_01J9..6R0VWYCD`), the last 8 characters emphasised everywhere (they tell runs apart and match the PR branch suffix); full on hover/copy | Portal, CLI |
 | Dates in ISO 8601, UTC in files; viewer's local time in the portal | All |
 | No sample or invented numbers on screens; "no data yet" until real data | Portal, sales map |
 | Plain words: "needs input", "needs approval"; no internal jargon in user-facing text | All |

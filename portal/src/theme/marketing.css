@@ -97,10 +97,24 @@
   color: var(--tm-on-dark-body);
 }
 
+.mk-rotate-slot {
+  display: inline-grid;
+  text-align: left;
+  vertical-align: bottom;
+}
+
 .mk-rotate-word {
+  grid-area: 1 / 1;
   display: inline-block;
   font-weight: 700;
   color: var(--tm-on-dark-kicker);
+}
+
+/* Hidden words keep their width in the slot but are not shown. */
+.mk-rotate-word[hidden] {
+  display: inline-block;
+  visibility: hidden;
+  animation: none;
 }
 
 .mk-btn-lg {

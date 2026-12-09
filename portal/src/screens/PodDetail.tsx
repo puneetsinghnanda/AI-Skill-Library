@@ -16,7 +16,8 @@ import { WorkflowStrip } from '../components/WorkflowStrip';
 import { pilotHref } from '../config/env';
 import { runCommand } from '../content/commands';
 import { POD_KIND } from '../content/labels';
-import { percent, shortRunId } from '../lib/format';
+import { percent } from '../lib/format';
+import { RunId } from '../components/RunId';
 import { BackLink } from '../components/TitleBand';
 import { fitStatus, podStatus } from '../lib/status';
 
@@ -424,7 +425,7 @@ export default function PodDetail() {
                                 to={`/runs/${x.run_id}`}
                                 title={x.run_id}
                               >
-                                {shortRunId(x.run_id)}
+                                <RunId id={x.run_id} short />
                               </Link>
                             </td>
                             <td className="mono">{x.system ?? '—'}</td>

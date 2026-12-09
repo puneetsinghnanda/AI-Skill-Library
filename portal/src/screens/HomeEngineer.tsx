@@ -13,7 +13,8 @@ import { TitleBand } from '../components/TitleBand';
 import { env } from '../config/env';
 import { RUN_TEMPLATE } from '../content/commands';
 import { askRoleLabel, signalLabel } from '../content/labels';
-import { browserTimeZone, count, daysAgo, percent, relativeTime, shortRunId } from '../lib/format';
+import { browserTimeZone, count, daysAgo, percent, relativeTime } from '../lib/format';
+import { RunId } from '../components/RunId';
 import { packStatus, type StatusWord } from '../lib/status';
 
 type HomeSystem = HomeData['systems'][number];
@@ -26,7 +27,7 @@ function WaitingCard({ w }: { w: WaitingItem }) {
         <div className="stack gap-4 min-w-0">
           <p className="m-0 body strong">
             <Link to={`/runs/${w.run_id}`}>
-              {w.item} · {w.ticket_ref ?? shortRunId(w.run_id)}
+              {w.item} · {w.ticket_ref ?? <RunId id={w.run_id} short />}
             </Link>
           </p>
           <p className="m-0 xsmall text-2">
@@ -49,7 +50,7 @@ function WaitingCard({ w }: { w: WaitingItem }) {
       <div className="stack gap-4 min-w-0">
         <p className="m-0 body strong">
           <Link to={`/runs/${w.run_id}`}>
-            {w.item} · {w.ticket_ref ?? shortRunId(w.run_id)}
+            {w.item} · {w.ticket_ref ?? <RunId id={w.run_id} short />}
           </Link>
         </p>
         <p className="m-0 xsmall text-2">
@@ -208,7 +209,7 @@ export default function HomeEngineer() {
                       <tr key={r.run_id}>
                         <td>
                           <Link className="tm-link mono" to={`/runs/${r.run_id}`} title={r.run_id}>
-                            {shortRunId(r.run_id)}
+                            <RunId id={r.run_id} short />
                           </Link>
                         </td>
                         <td className="nowrap">{r.ticket_ref ?? '—'}</td>
@@ -333,7 +334,7 @@ export default function HomeEngineer() {
                 </div>
                 <p className="m-0 small text-2">
                   <Link className="mono" to={`/runs/${latest.run_id}`} title={latest.run_id}>
-                    {shortRunId(latest.run_id)}
+                    <RunId id={latest.run_id} short />
                   </Link>
                   {[latest.ticket_ref, latest.workflow]
                     .filter(Boolean)
