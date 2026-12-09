@@ -32,9 +32,14 @@ class RevConflict(Exception):
 if sys.platform == "win32":
     import msvcrt
 
+    # A Windows byte-range lock is mandatory: any handle reading the locked bytes fails. Lock a
+    # byte far past the end of the (empty) file, as SQLite does, so reading the file never
+    # touches it. Locking past the end of a file is allowed.
+    _LOCK_OFFSET = 1 << 30
+
     def _try_lock(fd: int) -> bool:
-        """Take the exclusive lock on byte 0 without waiting; False when someone holds it."""
-        os.lseek(fd, 0, os.SEEK_SET)
+        """Take the exclusive lock on one byte without waiting; False when someone holds it."""
+        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
         try:
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # locking past the end of the file is allowed
         except OSError as e:
@@ -44,7 +49,7 @@ if sys.platform == "win32":
         return True
 
     def _unlock(fd: int) -> None:
-        os.lseek(fd, 0, os.SEEK_SET)
+        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
         msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
 
 else:

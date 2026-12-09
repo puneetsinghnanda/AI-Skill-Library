@@ -67,7 +67,9 @@ def test_a_killed_sync_is_repaired_and_keeps_every_file(tmp_path: Path) -> None:
     # tsl wrote while the sync was half-finished: a rebase --abort alone would drop these.
     (work / "runs" / "state.json").write_text('{"rev": 2}\n', encoding="utf-8")
     (work / "runs" / "new.json").write_text("{}\n", encoding="utf-8")
-    (work / "runs" / ".local.lock").write_text("123", encoding="utf-8")  # held by a process
+    (work / "runs" / ".local.lock").write_text(
+        "123", encoding="utf-8"
+    )  # content is irrelevant: repair must leave the file alone
     done = Git(work).repair("main")
     assert [d["what"] for d in done] == ["rebase"]
     assert Git(work).leftovers()["rebase"] is None
