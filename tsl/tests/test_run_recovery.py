@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from e2e_steps import SESSION, hook, next_action, start_run
-from helpers import World, git
+from helpers import World, git, held_lock
 from tsl.approvals import ide_questions
 from tsl.core.clock import iso
 from tsl.gitops.git import REPAIR_HINT, STALE_GIT_LOCK_S, Git, GitError
@@ -400,10 +400,9 @@ def test_a_run_whose_verifier_is_running_is_not_stuck(world: World) -> None:
     next_action(world, run_id)
     world.clock.advance(minutes=45)
     lock = world.companion / f"runs/{run_id}/.local.lock"
-    lock.write_text(str(os.getpid()), encoding="utf-8")  # tsl verify holds it while it runs
-    assert _progress(world)["stuck"] is None
-    lock.write_text("999999", encoding="utf-8")  # a dead process: no longer busy
-    assert _progress(world)["stuck"] is not None
+    with held_lock(lock):  # tsl verify holds it while it runs
+        assert _progress(world)["stuck"] is None
+    assert _progress(world)["stuck"] is not None  # released (or its process died): not busy
 
 
 # ---------------------------------------------------------- live review of #78 (Yash, 27 Nov)

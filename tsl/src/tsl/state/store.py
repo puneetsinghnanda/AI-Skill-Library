@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -27,18 +29,38 @@ class RevConflict(Exception):
     pass
 
 
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
+if sys.platform == "win32":
+    import msvcrt
+
+    def _try_lock(fd: int) -> bool:
+        """Take the exclusive lock on byte 0 without waiting; False when someone holds it."""
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # locking past the end of the file is allowed
+        except OSError as e:
+            if e.errno in (errno.EACCES, errno.EDEADLK):
+                return False
+            raise
         return True
-    except OSError:
-        return False
-    return True
+
+    def _unlock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _try_lock(fd: int) -> bool:
+        """flock is per open file description, so two threads with their own fd exclude each
+        other (fcntl.lockf is per process and would not)."""
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True
+
+    def _unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 class RunStore:
@@ -119,22 +141,26 @@ class RunStore:
         raise TslError("E-RUN-11", run_id=self.run_id)
 
     def local_lock(self) -> contextlib.AbstractContextManager[None]:
-        """runs/<run_id>/.local.lock with O_CREAT|O_EXCL; wait up to LOCAL_WAIT_S; dead pid
-        removed. Re-entrant within one process."""
+        """An OS lock on runs/<run_id>/.local.lock; waits up to LOCAL_WAIT_S. Re-entrant per
+        thread."""
         return file_lock(
             self.comp.path(f"runs/{self.run_id}/.local.lock"),
             lambda: TslError("E-RUN-11", run_id=self.run_id),
         )
 
 
-# Lock files this process holds, by thread, with their depth (re-entrant).
+# Lock files this thread holds, with their depth (re-entrant).
 _HELD: dict[tuple[str, int], int] = {}
 
 
 @contextlib.contextmanager
 def file_lock(p: Path, busy: Callable[[], Exception], wait: float | None = None) -> Iterator[None]:
-    """A lock file with O_CREAT|O_EXCL holding our pid; a dead holder's file is removed.
-    Waits up to `wait` seconds (LOCAL_WAIT_S), then raises busy(). Re-entrant per process."""
+    """An OS lock (flock on POSIX, LockFileEx on Windows) on a lock file that is never deleted.
+    The OS drops the lock when the holder ends or dies, so there is no pid to check and no stale
+    file to clear, and nothing is unlinked (a Windows reader holding the file open made the old
+    pid file's unlink fail, leaving a lock nobody could release). Waits up to `wait` seconds
+    (LOCAL_WAIT_S), then raises busy(). Re-entrant per thread. The fd is not inherited by child
+    processes (PEP 446), so a child that outlives the holder cannot keep the lock."""
     key = (os.path.normcase(str(p)), threading.get_ident())
     if _HELD.get(key):
         _HELD[key] += 1
@@ -145,43 +171,35 @@ def file_lock(p: Path, busy: Callable[[], Exception], wait: float | None = None)
         return
     p.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + (LOCAL_WAIT_S if wait is None else wait)
-    while True:
-        try:
-            fd = os.open(str(p), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            os.write(fd, str(os.getpid()).encode())
-            os.close(fd)
-            break
-        except PermissionError:
-            # Windows: the holder is deleting the file right now (delete pending). Try again.
+    fd = os.open(str(p), os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        while not _try_lock(fd):
             if time.monotonic() >= deadline:
                 raise busy() from None
             time.sleep(0.05)
-            continue
-        except FileExistsError:
-            try:
-                text = p.read_text().strip()
-                pid = int(text or "0")
-                fresh = not text and time.time() - p.stat().st_mtime < 2.0
-            except ValueError:
-                pid, fresh = 0, False
-            except OSError:  # gone or being deleted: try again
-                pid, fresh = 0, True
-            if fresh:  # just created, its pid not written yet: the holder is alive
-                pid = os.getpid()
-            if not _pid_alive(pid):
-                with contextlib.suppress(OSError):
-                    p.unlink()
-                continue
-            if time.monotonic() >= deadline:
-                raise busy() from None
-            time.sleep(0.1)
-    _HELD[key] = 1
-    try:
-        yield
+        _HELD[key] = 1
+        try:
+            yield
+        finally:
+            _HELD.pop(key, None)
+            _unlock(fd)  # explicit: Windows frees a lock on close only later
     finally:
-        _HELD.pop(key, None)
-        with contextlib.suppress(OSError):
-            p.unlink()
+        os.close(fd)
+
+
+def lock_busy(p: Path) -> bool:
+    """Another thread or process holds p's lock right now (False when p does not exist)."""
+    try:
+        fd = os.open(str(p), os.O_RDWR | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return False
+    try:
+        if _try_lock(fd):
+            _unlock(fd)
+            return False
+        return True
+    finally:
+        os.close(fd)
 
 
 def git_lock(comp: Companion) -> contextlib.AbstractContextManager[None]:

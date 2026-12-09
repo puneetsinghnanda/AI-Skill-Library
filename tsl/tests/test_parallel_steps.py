@@ -151,11 +151,7 @@ def test_decide_refuses_a_step_that_is_not_open(world: World) -> None:
     assert code != 0 and env is not None and env["code"] == "E-RUN-09"
 
 
-def test_concurrent_store_updates_lose_nothing(world: World, monkeypatch: Any) -> None:
-    from tsl.state import store
-
-    # Correctness, not timing: under a loaded test machine a waiter may wait past 60 s.
-    monkeypatch.setattr(store, "LOCAL_WAIT_S", 600.0)
+def test_concurrent_store_updates_lose_nothing(world: World) -> None:
     run_id = str(_start(world)["run_id"])
     rev0 = int(_state(world, run_id)["rev"])
     rt = world.rt("eng", SESSION)

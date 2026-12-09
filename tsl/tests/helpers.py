@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -789,3 +790,20 @@ def review_json(
         "questions": questions or [],
     }
     return "Here is my review:\n```json\n" + json.dumps(obj) + "\n```\n"
+
+
+@contextlib.contextmanager
+def held_lock(path: Path) -> Iterator[None]:
+    """Hold the OS lock on `path` from a separate fd, as another tsl process would."""
+    from tsl.state.store import _try_lock, _unlock
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        assert _try_lock(fd), "the lock is already held"
+        try:
+            yield
+        finally:
+            _unlock(fd)
+    finally:
+        os.close(fd)

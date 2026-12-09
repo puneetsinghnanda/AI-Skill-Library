@@ -61,13 +61,9 @@ def _last_tool(root: Path, run_id: str) -> dt.datetime | None:
 def _tsl_busy(root: Path, run_id: str) -> bool:
     """A live tsl process holds the run's .local.lock: tsl verify holds it for the whole
     verifier run, which writes no tool-log line until it ends."""
-    from tsl.state.store import _pid_alive
+    from tsl.state.store import lock_busy
 
-    try:
-        pid = int((Path(root) / "runs" / run_id / ".local.lock").read_text().strip() or "0")
-    except (OSError, ValueError):
-        return False
-    return _pid_alive(pid)
+    return lock_busy(Path(root) / "runs" / run_id / ".local.lock")
 
 
 def last_activity(root: Path, run_id: str, state: dict[str, Any]) -> dt.datetime | None:

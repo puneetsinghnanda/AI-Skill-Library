@@ -180,18 +180,49 @@ def test_local_lock_busy(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
 
     run_id = start_run(world)
     monkeypatch.setattr(store, "LOCAL_WAIT_S", 0.2)
-    (world.companion / f"runs/{run_id}/.local.lock").write_text(str(os.getppid()))
-    with (
-        world.using() as rt,
-        pytest.raises(TslError) as e,
-        store.RunStore(rt, Companion(world.companion), run_id).local_lock(),
-    ):
-        pass
-    assert e.value.code == "E-RUN-11"
-    # a dead holder is cleared
-    (world.companion / f"runs/{run_id}/.local.lock").write_text("999999")
-    with world.using() as rt, store.RunStore(rt, Companion(world.companion), run_id).local_lock():
-        pass
+    lock = world.companion / f"runs/{run_id}/.local.lock"
+    with world.using() as rt:
+        rs = store.RunStore(rt, Companion(world.companion), run_id)
+        with helpers.held_lock(lock), pytest.raises(TslError) as e, rs.local_lock():
+            pass
+        assert e.value.code == "E-RUN-11"
+        # released: the next caller gets it at once
+        with rs.local_lock():
+            pass
+
+
+def test_local_lock_ignores_a_stale_pid_in_the_file(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tsl.state import store
+
+    # The lock is the OS lock, not the file's content or existence: a file left behind (even one
+    # naming a live pid) never blocks, and a dead holder needs no clearing.
+    run_id = start_run(world)
+    monkeypatch.setattr(store, "LOCAL_WAIT_S", 0.2)
+    lock = world.companion / f"runs/{run_id}/.local.lock"
+    for pid in (os.getpid(), os.getppid(), 999999):
+        lock.write_text(str(pid))
+        with (
+            world.using() as rt,
+            store.RunStore(rt, Companion(world.companion), run_id).local_lock(),
+        ):
+            pass
+
+
+def test_local_lock_survives_a_reader_of_the_lock_file(world: World) -> None:
+    from tsl.state import store
+
+    # A thread (or process) reading the lock file while the holder leaves used to make the
+    # holder's unlink fail on Windows and leave the lock held for good.
+    run_id = start_run(world)
+    lock = world.companion / f"runs/{run_id}/.local.lock"
+    with world.using() as rt:
+        rs = store.RunStore(rt, Companion(world.companion), run_id)
+        for _ in range(20):
+            with rs.local_lock(), lock.open("rb") as fh:
+                fh.read()
+        assert not store.lock_busy(lock)
 
 
 def test_start_preconditions(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
