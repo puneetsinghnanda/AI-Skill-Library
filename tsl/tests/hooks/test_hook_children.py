@@ -22,7 +22,8 @@ from tsl.core import proc
 
 
 class Stalled:
-    def __init__(self) -> None:
+    def __init__(self, connected: Path | None = None) -> None:
+        self.connected = connected  # a file created when the first client connects
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(16)
@@ -37,6 +38,8 @@ class Stalled:
             except OSError:
                 return
             self.conns.append(c)
+            if self.connected is not None:
+                self.connected.write_text("1")
 
     def wait_connected(self, seconds: float = 10) -> None:
         end = time.monotonic() + seconds
@@ -73,8 +76,8 @@ def fresh_proc(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def server() -> Iterator[Stalled]:
-    s = Stalled()
+def server(tmp_path: Path) -> Iterator[Stalled]:
+    s = Stalled(connected=tmp_path / "client-connected")
     yield s
     s.close()
 
@@ -100,10 +103,24 @@ def test_watchdog_leaves_no_git_process_behind(
     Without containment git push and its helpers keep the connection open (the item 11 leak)."""
     repo = repo_with_stalled_remote(tmp_path, server.port)
     code = textwrap.dedent(f"""
+        import threading, time
         from pathlib import Path
         from tsl.core import proc
         from tsl.gitops.git import Git
         from tsl.hooks.entry import guarded
+
+        # The test is about what the watchdog leaves behind once git is connected, not about how
+        # fast a cold runner starts git: the 1 s budget starts counting when the server has seen
+        # the client (the cap only keeps a git that never connects from hanging the test).
+        class GatedTimer(threading.Timer):
+            def run(self):
+                gate = Path({str(server.connected)!r})
+                end = time.monotonic() + 20
+                while not gate.exists() and time.monotonic() < end:
+                    time.sleep(0.02)
+                super().run()
+
+        threading.Timer = GatedTimer
 
         if {contained!r}:
             proc.contain()  # what `tsl hook-run` does first
@@ -118,7 +135,7 @@ def test_watchdog_leaves_no_git_process_behind(
     t0 = time.monotonic()
     cp = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert cp.returncode == 0, cp.stderr
-    assert time.monotonic() - t0 < 10, "the watchdog ends the hook"
+    assert time.monotonic() - t0 < 30, "the watchdog ends the hook"
     server.wait_connected()
     assert server.open_connections() == (0 if contained else 1)
 
