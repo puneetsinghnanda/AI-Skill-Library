@@ -26,7 +26,13 @@ EVENTS = ("session-start", "pre-tool", "pre-mcp", "post-write", "session-end", "
 # hook.decision's hook enum (schemas/events/hook.decision.v1.json): the service rejects any other.
 DECISION_EVENTS = EVENTS[:5]
 HOOK_NAME = {"pre-tool": "PreToolUse", "pre-mcp": "PreToolUse", "session-start": "SessionStart"}
-TOOL_KIND = {"Write": "write", "Edit": "edit", "NotebookEdit": "edit", "Bash": "bash"}
+TOOL_KIND = {
+    "Write": "write",
+    "Edit": "edit",
+    "NotebookEdit": "edit",
+    "Bash": "bash",
+    "PowerShell": "bash",
+}
 
 
 class Ctx:
@@ -297,6 +303,7 @@ def log_tool(
     decision: str,
     code: str | None,
     read_only: bool | None = None,
+    strict_ok: bool | None = None,
 ) -> None:
     """Append one line to the run's tool log.
 
@@ -316,6 +323,8 @@ def log_tool(
     }
     if read_only is not None:
         line["read_only"] = read_only
+    if strict_ok is not None:
+        line["strict_ok"] = strict_ok
     if ctx.agent_type:
         line["agent_type"] = ctx.agent_type
     p = Path(idx["companion"]) / "runs" / idx["run_id"] / "tool-log.jsonl"

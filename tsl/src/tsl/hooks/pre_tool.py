@@ -32,7 +32,8 @@ BIND_WINDOW_S = 600
 RUN_LOOP_TOOLS = frozenset({"Skill", "Agent", "Task", "ToolSearch", "AskUserQuestion", "TodoWrite"})
 # Claude Code tools a forked step uses to report back to the main session; never step work.
 HANDBACK_TOOLS = frozenset({"SubagentHandback"})
-LOGGED = ("Write", "Edit", "NotebookEdit", "Bash")
+LOGGED = ("Write", "Edit", "NotebookEdit", "Bash", "PowerShell")
+SHELLS = ("Bash", "PowerShell")
 WRITE_TOOLS = ("Write", "Edit", "NotebookEdit")
 # Written by tsl only: artifacts cite the answers, and the wait time is the engineer's.
 TSL_ONLY = {
@@ -103,24 +104,24 @@ def _off_step(ctx: Ctx, cmd: str, open_step: tuple[str, list[str]]) -> str | Non
     skill, allowed = open_step
     tool = ctx.tool
     runner = is_step_runner(ctx.agent_type)
-    if tool == "Bash":
+    if tool in SHELLS:
         from tsl.harness.commands import bash_allowed, is_read_only
 
-        if bash_allowed(cmd, allowed, ctx.agent_type):
+        if bash_allowed(cmd, allowed, ctx.agent_type, strict=tool == "PowerShell"):
             return None
-        if is_read_only(cmd) or cmd.strip().startswith(("sed ", "awk ", "type ")):
+        if is_read_only(cmd, powershell=tool == "PowerShell") or cmd.strip().startswith(
+            ("sed ", "awk ", "type ")
+        ):
             return f"step {skill} reads files with Read, Grep or Glob, not shell commands"
         if runner:
             return _RUNNER_BASH
-        return f"Bash command is not in step {skill}'s tools; only tsl commands run here"
+        return f"{tool} command is not in step {skill}'s tools; only tsl commands run here"
     if tool in HANDBACK_TOOLS:
         return None  # a forked step must always be able to hand its result back
     if tool in allowed or (tool in RUN_LOOP_TOOLS and not runner):
         return None
     if tool == "NotebookEdit" and "Edit" in allowed:
         return None
-    if tool == "PowerShell":
-        return f"step {skill} runs tsl through the Bash tool, not PowerShell"
     return f"tool {tool} is not in step {skill}'s tools ({', '.join(allowed)})"
 
 
@@ -138,9 +139,10 @@ def _runner_bash_refused(ctx: Ctx, cmd: str) -> str | None:
     declare no Bash(...) tool of their own."""
     from tsl.harness.commands import bash_allowed, is_step_runner
 
-    if ctx.tool != "Bash" or not is_step_runner(ctx.agent_type):
+    if ctx.tool not in SHELLS or not is_step_runner(ctx.agent_type):
         return None
-    return None if bash_allowed(cmd, [], ctx.agent_type) else _RUNNER_BASH
+    ok = bash_allowed(cmd, [], ctx.agent_type, strict=ctx.tool == "PowerShell")
+    return None if ok else _RUNNER_BASH
 
 
 READ_TOOLS = ("Read", "Grep", "Glob")
@@ -446,7 +448,7 @@ def handle(ctx: Ctx) -> tuple[str, int]:
             why = _other_run_read(ctx, idx, ti)
             if why is not None:
                 return _refuse(ctx, idx, f"Refused: {why}")
-        if ctx.tool == "Bash":
+        if ctx.tool in SHELLS:
             why = _other_run_bash(str(ti.get("command") or ""), str(idx["run_id"]))
             if why is not None:
                 return _refuse(ctx, idx, f"Refused: {why}")
@@ -465,7 +467,7 @@ def handle(ctx: Ctx) -> tuple[str, int]:
                 return deny(ctx, "E-POL-01", f"Blocked: write outside allowed paths {target}")
             log_tool(idx, ctx, target, "allow", None)
             return allow(ctx)
-        if ctx.tool == "Bash":
+        if ctx.tool in SHELLS:
             cmd = str(ti.get("command") or "")
             for pat in pol.get("bash_deny", []):
                 if pat in cmd:
@@ -476,14 +478,23 @@ def handle(ctx: Ctx) -> tuple[str, int]:
                         f"Blocked: '{pat}' is not allowed inside a run (tsl pr does pushes)",
                     )
             for tok in cmd.split():
-                tok = tok.strip("'\"")
+                tok = tok.strip("'\"").replace("\\", "/")  # PowerShell paths use \
                 base = tok.rsplit("/", 1)[-1]
                 if any(_sensitive(tok, base, g) for g in pol.get("read_deny", [])):
                     log_tool(idx, ctx, cmd[:80], "deny", "E-POL-02")
                     return deny(ctx, "E-POL-02", f"Blocked: read of sensitive file {base}")
-            from tsl.harness.commands import is_read_only, strip_cd
+            from tsl.harness.commands import is_read_only, strict_ok, strip_cd
 
-            log_tool(idx, ctx, strip_cd(cmd)[:80], "allow", None, read_only=is_read_only(cmd))
+            log_tool(
+                idx,
+                ctx,
+                strip_cd(cmd)[:80],
+                "allow",
+                None,
+                read_only=is_read_only(cmd, powershell=ctx.tool == "PowerShell"),
+                # on the whole command: H7 only sees the cut target (review of #102)
+                strict_ok=strict_ok(cmd),
+            )
             return allow(ctx)
         return allow(ctx)
     except Exception:

@@ -26,7 +26,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import FIRST_EXCEPTION, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,8 @@ from tsl.harness.verifier import (
 )
 
 HASH_FILE = ".tsl-lock-hash"
+# Checks that run at the same time on the engineer's machine.
+MAX_PARALLEL_CHECKS = 3
 
 
 def _which(name: str) -> str | None:
@@ -454,12 +458,45 @@ def _kill_tree(p: subprocess.Popen[bytes]) -> None:
         p.kill()
 
 
+class Children:
+    """The process trees a verify round has running, so an error or Ctrl+C can kill them all.
+    After stop(), a check that starts late is killed as soon as it starts."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._live: set[subprocess.Popen[bytes]] = set()
+        self._stopped = False
+
+    def add(self, p: subprocess.Popen[bytes]) -> None:
+        with self._lock:
+            self._live.add(p)
+            stopped = self._stopped
+        if stopped:
+            _kill_tree(p)
+
+    def discard(self, p: subprocess.Popen[bytes]) -> None:
+        with self._lock:
+            self._live.discard(p)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            live = list(self._live)
+        for p in live:
+            _kill_tree(p)
+
+
 def run_tree(
-    cmd: list[str], cwd: Path, timeout: int, env: dict[str, str] | None = None
+    cmd: list[str],
+    cwd: Path,
+    timeout: int,
+    env: dict[str, str] | None = None,
+    children: Children | None = None,
 ) -> tuple[int | None, bytes, bytes]:
     """Run `cmd`; on timeout kill the whole process tree. Output goes through temp files (a
     grandchild holding a pipe would block the read). Returns (code or None on timeout, out, err),
-    each the last LOG_MAX_BYTES. Raises VerifierUnavailable (E-H3-07) when it cannot start."""
+    each the last LOG_MAX_BYTES. Raises VerifierUnavailable (E-H3-07) when it cannot start.
+    `children` tracks the running process so the round can kill it early."""
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         try:
             p = subprocess.Popen(
@@ -476,6 +513,8 @@ def run_tree(
                 f"could not start {Path(cmd[0]).name}: {exc}", "E-H3-07"
             ) from exc
         code: int | None
+        if children is not None:
+            children.add(p)
         try:
             code = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -483,6 +522,9 @@ def run_tree(
             with contextlib.suppress(subprocess.TimeoutExpired):
                 p.wait(timeout=15)
             code = None
+        finally:
+            if children is not None:
+                children.discard(p)
         return code, _tail(fo), _tail(fe)
 
 
@@ -494,12 +536,13 @@ class LocalVerifier:
     def __init__(self, cache_dir: Path | None = None) -> None:
         self.warnings: list[str] = []
         self.cache_dir = cache_dir
+        self.children = Children()
 
     def available(self) -> bool:
         return True  # per-step tools are checked when they are needed (E-H3-07 names the tool)
 
     def _run(self, cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, bytes, bytes]:
-        return run_tree(cmd, cwd, timeout)
+        return run_tree(cmd, cwd, timeout, children=self.children)
 
     def prepare(self, profile: dict[str, Any], w: Path, out_dir: Path, timeout: int) -> None:
         kind = _kind(profile)
@@ -542,9 +585,14 @@ class LocalVerifier:
         steps: dict[str, Any] = profile["steps"]
         out_dir.mkdir(parents=True, exist_ok=True)
         kind = _kind(profile)
+        self.children = Children()
         sync_workspace(worktree, w)
         if "prepare" in steps:
             self.prepare(profile, w, out_dir, int(steps["prepare"]["timeout_s"]))
+        # Plan every step first (in STEP_ORDER, so reports are deterministic; missing tools raise
+        # here, before anything runs), then run the independent ones at the same time.
+        plan: list[tuple[str, dict[str, Any], list[str], Path]] = []
+        done: dict[str, StepResult] = {}
         for name in [s for s in STEP_ORDER if s in steps]:
             if name == "coverage" and not with_coverage:
                 continue
@@ -554,50 +602,111 @@ class LocalVerifier:
                 with contextlib.suppress(OSError):
                     (out_dir / report).unlink(missing_ok=True)
             if name == "coverage" and kind == "node" and not _has_script(w, "coverage"):
-                res.steps.append(
-                    StepResult(
-                        name, "skip", SKIP_EXIT, 0, None, None, "project has no coverage script"
-                    )
+                done[name] = StepResult(
+                    name, "skip", SKIP_EXIT, 0, None, None, "project has no coverage script"
                 )
                 continue
             scan = name in ("sast", "secrets")
             cmd = local_commands(profile, name, worktree if scan else w, out_dir)
             if cmd is None:  # a step with no local command; sast/secrets raise instead
-                res.steps.append(
-                    StepResult(
-                        name, "skip", None, 0, None, None, f"{name} tool not installed locally"
-                    )
+                done[name] = StepResult(
+                    name, "skip", None, 0, None, None, f"{name} tool not installed locally"
                 )
                 continue
-            cwd = worktree if name in ("sast", "secrets") else w
-            t0 = time.monotonic()
-            code, so, se = self._run(cmd, cwd, int(spec["timeout_s"]))
-            if name == "coverage" and code == 0:
-                code = self._finish_coverage(kind, w, out_dir, cmd, int(spec["timeout_s"]))
-            if name == "lint":
-                self._finish_lint(out_dir, [w, worktree])
-            if name == "sast" and report and (out_dir / report).is_file():
-                # Semgrep reports the absolute paths it scanned: made repo-relative like lint's,
-                # so H3 (verify._sast_in_change) and reviewers' cites read the paths Docker gives.
-                relativise_sarif(out_dir / report, [worktree])
-            ms = int((time.monotonic() - t0) * 1000)
-            log = _write_log(out_dir, name, so, se, attempt=_attempt_of(out_dir))
-            rep = out_dir / report if report else None
-            if rep and spec.get("parse") == "sarif" and rep.exists():
-                compact_sarif(rep)
-            rsha = sha256_file(rep) if rep and rep.exists() else None
-            if code is None:
-                res.steps.append(
-                    StepResult(name, "fail", None, ms, rsha, "E-H3-06", f"{name} timed out", log)
+            plan.append((name, spec, cmd, worktree if scan else w))
+        # Dependencies. Everything that reads or writes the workspace waits for what writes it: a
+        # node test reads dist/ and is skipped when the build fails; node lint scans the files
+        # the build and the tests write (dist/, emitted .js, coverage/), so it runs after both;
+        # python's test and compileall write the same __pycache__ files (on Windows a .pyc in use
+        # cannot be replaced). The scans read the worktree and run beside the build. Coverage
+        # re-runs the tests in the same workspace, so it goes last.
+        deps: dict[str, list[str]] = {"test": ["build"]}
+        if kind == "node":
+            deps["lint"] = ["build", "test"]
+        needs_build = {"test", "coverage"} if kind == "node" else set()
+        main = [p for p in plan if p[0] != "coverage"]
+        late = [p for p in plan if p[0] == "coverage"]
+        # The build takes the first worker and the scans the next; a check that waits is
+        # submitted after what it waits for, so it never holds a worker its dependency needs.
+        main.sort(key=lambda p: (p[0] != "build", p[0] in deps))
+
+        def one(item: tuple[str, dict[str, Any], list[str], Path]) -> StepResult:
+            name, spec, cmd, cwd = item
+            return self._run_step(name, spec, cmd, cwd, kind, w, worktree, out_dir)
+
+        def gated(item: Any, build: StepResult | None) -> StepResult:
+            if build is not None and build.status == "fail" and item[0] in needs_build:
+                return StepResult(
+                    item[0], "skip", None, 0, None, None, "skipped because build failed"
                 )
-            elif code == 0:
-                res.steps.append(StepResult(name, "pass", code, ms, rsha, log=log))
-            else:
-                err = "E-SEC-01" if name == "secrets" else STEP_CODE.get(name, "E-H3-01")
-                res.steps.append(
-                    StepResult(name, "fail", code, ms, rsha, err, f"{name} exit {code}", log)
-                )
+            return one(item)
+
+        def after(item: Any, first: dict[str, Future[StepResult]]) -> StepResult:
+            got = {n: f.result() for n, f in first.items()}
+            return gated(item, got.get("build"))
+
+        if main:
+            # A few at a time: the per-step timeouts were sized for one check at a time, and
+            # semgrep is heavy.
+            pool = ThreadPoolExecutor(max_workers=min(len(main), MAX_PARALLEL_CHECKS))
+            try:
+                futs: dict[str, Future[StepResult]] = {}
+                for item in main:
+                    first = {n: futs[n] for n in deps.get(item[0], []) if n in futs}
+                    futs[item[0]] = pool.submit(after, item, first)
+                # The first error comes back at once, not after the checks submitted before it.
+                wait(futs.values(), return_when=FIRST_EXCEPTION)
+                failed = [f for f in futs.values() if f.done() and f.exception() is not None]
+                if failed:
+                    failed[0].result()  # raises it
+                for name, fut in futs.items():
+                    done[name] = fut.result()
+            except BaseException:
+                # An error or Ctrl+C comes back now: checks not yet started never start, and
+                # the running process trees are killed.
+                pool.shutdown(wait=False, cancel_futures=True)
+                self.children.stop()
+                raise
+            pool.shutdown()
+        for item in late:
+            done[item[0]] = gated(item, done.get("build"))
+        res.steps = [done[n] for n in STEP_ORDER if n in done]
         return res
+
+    def _run_step(
+        self,
+        name: str,
+        spec: dict[str, Any],
+        cmd: list[str],
+        cwd: Path,
+        kind: str,
+        w: Path,
+        worktree: Path,
+        out_dir: Path,
+    ) -> StepResult:
+        report = spec.get("report")
+        t0 = time.monotonic()
+        code, so, se = self._run(cmd, cwd, int(spec["timeout_s"]))
+        if name == "coverage" and code == 0:
+            code = self._finish_coverage(kind, w, out_dir, cmd, int(spec["timeout_s"]))
+        if name == "lint":
+            self._finish_lint(out_dir, [w, worktree])
+        if name == "sast" and report and (out_dir / report).is_file():
+            # Semgrep reports the absolute paths it scanned: made repo-relative like lint's,
+            # so H3 (verify._sast_in_change) and reviewers' cites read the paths Docker gives.
+            relativise_sarif(out_dir / report, [worktree])
+        ms = int((time.monotonic() - t0) * 1000)
+        log = _write_log(out_dir, name, so, se, attempt=_attempt_of(out_dir))
+        rep = out_dir / report if report else None
+        if rep and spec.get("parse") == "sarif" and rep.exists():
+            compact_sarif(rep)
+        rsha = sha256_file(rep) if rep and rep.exists() else None
+        if code is None:
+            return StepResult(name, "fail", None, ms, rsha, "E-H3-06", f"{name} timed out", log)
+        if code == 0:
+            return StepResult(name, "pass", code, ms, rsha, log=log)
+        err = "E-SEC-01" if name == "secrets" else STEP_CODE.get(name, "E-H3-01")
+        return StepResult(name, "fail", code, ms, rsha, err, f"{name} exit {code}", log)
 
     def _finish_lint(self, out_dir: Path, roots: list[Path]) -> None:
         """eslint JSON -> SARIF (no formatter), then absolute paths -> repo-relative."""

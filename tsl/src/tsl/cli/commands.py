@@ -768,7 +768,10 @@ def pr(
     from tsl.services.pr import open_prs
 
     data = open_prs(rt(), comp(), run_id, draft, repo)
-    return emit_ok(f"{len(data['prs'])} pull request(s) opened", data)
+    links = ", ".join(f"#{p['number']} {p['url']}" for p in data["prs"])
+    return emit_ok(
+        f"{len(data['prs'])} pull request(s) opened" + (f" ({links})" if links else ""), data
+    )
 
 
 @app.command("pr-sync")

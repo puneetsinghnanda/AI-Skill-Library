@@ -1,5 +1,21 @@
 # Changelog: change-plan
 
+## 1.1.0
+- New optional input `conventions` (context/conventions.md): the brief already listed the
+  `conventions` section, but the file was not a declared input, so the H4 value check rejected a
+  value taken from it (E-CHK-01, for example "20 per page"). Reading list and value check now agree.
+- Rule 11: an "unchanged" criterion lists the requirement's partitions first, then one concrete AC
+  each, citing the product file and line for the existing behaviour (<repo>:<path>#L<n>); no vague
+  "unchanged" and no uncited screen text. Rubric Major trigger updated so writer and reviewer judge
+  the same way. H4's value check now also searches the product lines an item cites as
+  <repo>:<path>#L<n> (on the AC or on a REQ it traces to, string or {ref, quote} cites), read at
+  the pinned commit like the citation check, so a value quoted from the cited code is not an
+  invented value.
+- MINOR: new optional input; same output schema.
+- Known gap: no eval case covers rule 11 yet. It needs a fixture with product code (an
+  "unchanged" requirement whose existing behaviour is cited from the product); left for the
+  signed-eval work.
+
 ## 1.0.0
 - New skill: one planning step for small changes (brownfield-small), replacing the three steps
   requirement-review, story-split and design in that workflow. Those skills are unchanged and

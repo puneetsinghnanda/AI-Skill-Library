@@ -76,12 +76,17 @@ Every command skill sets `disable-model-invocation: true`, so only a person typi
 | `/tsl-gate [run_id [decision] [comment]]` | Runs `tsl gate`; `tsl` decides, signs and pushes |
 | Progress panel, `/tsl-panel` | A pane, "Truminds run", for the run of this session: each step with its band (High, Medium, Low), the current step and attempt, what a paused run waits on with the command to type, and the open questions. It opens by itself when a run starts in a terminal at least 144 columns wide; `/tsl-panel` opens it at any width. It reads `tsl state show --progress --json` (local, read only) after each `tsl` command, each turn and each `/tsl-gate`, and every 30 s while the run waits for an approval. When `tsl` is slow or missing it keeps the last answer, marked "as of", and never holds up the session |
 
+Step driver: by default (`skill`) every step runs in the session. `TSL_DRIVER=mod`, set before
+`tsl state start`, lets the Mod run the forked steps in the background instead; it is opt-in
+and needs Mods on. Without the Mod such a run waits at the first forked step until you run
+`tsl next <run> --take-over`.
+
 ## SDLC skills (SDD-01 §12)
 
 | Skill | Code | Role | Phase | Output | Version | Status | Eval cases |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `requirement-review` (reference, SDD-01 §13) | RR | business-analyst | requirements | `intent.v1` | 1.2.0 | draft | 13 |
-| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.0.0 | draft | 14 |
+| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.1.0 | draft | 14 |
 | `story-split` | SS | business-analyst | requirements | `stories.v1` | 1.2.0 | production | 15 |
 | `impact-analysis` | IA | solution-architect | design | `impact.v1` | 1.3.0 | production | 14 |
 | `design` | DS | solution-architect | design | `design.v1` | 1.7.0 | production | 15 |

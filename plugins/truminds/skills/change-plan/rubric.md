@@ -29,6 +29,7 @@ severity_triggers:
   - Criterion cannot fail under the likeliest wrong implementation
   - Boundary case from the checklist missing where the requirement calls for it
   - Value in a criterion not found in the ticket, baseline or answers and not derived inline from a cited value
+  - Unchanged-requirement criterion that is vague or has no product-code cite, or a partition of it without a criterion
   - Endpoint clash marked new
   - Component on a module that does not exist
   - New or changed field without a type and a format
@@ -75,6 +76,7 @@ them. `tsl` computes S3 as the weighted mean, rounded to one decimal. You never 
 | Major | Known or assumed REQ without a criterion, or criterion not served by a component |
 | Major | Criterion not testable, or one that cannot fail under the likeliest wrong implementation (for example a time-zone criterion whose instant has the same local and UTC date) |
 | Major | Boundary case missing where the requirement calls for it (time zone, limit, exclusion, each partition of an unchanged requirement) |
+| Major | Unchanged-requirement criterion that is vague ("is unchanged") or has no product-code cite for the existing behaviour, or a partition of it without a criterion. Literal text quoted from product code with a #L<n> cite is not an invented value; literal text with no cite is |
 | Major | Value in a criterion not found in the ticket, baseline or answers and not derived inline from a cited value |
 | Major | Endpoint clash marked new; component on a module that does not exist; new or changed field without a type and a format |
 | Minor | Wording, ordering, a missing Out-of-scope reason, glossary inconsistency, missing trade-off line |

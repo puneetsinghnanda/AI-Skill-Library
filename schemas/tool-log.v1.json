@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.truminds.internal/tool-log.v1.json",
   "title": "runs/<run_id>/tool-log.jsonl line (tool-log.v1)",
-  "description": "One JSON line per Write, Edit, NotebookEdit, Bash or MCP call seen by the pre-tool and pre-mcp hooks, and per call of any tool the pre-tool hook refused before it ran (decision deny, code E-POL-06). Append-only; H7 checks it. target never leaves the companion repo: a refused path outside it is logged by its file name only.",
+  "description": "One JSON line per Write, Edit, NotebookEdit, Bash, PowerShell or MCP call seen by the pre-tool and pre-mcp hooks, and per call of any tool the pre-tool hook refused before it ran (decision deny, code E-POL-06). Append-only; H7 checks it. target never leaves the companion repo: a refused path outside it is logged by its file name only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -34,7 +34,7 @@
     "tool": {
       "type": "string",
       "pattern": "^([A-Z][A-Za-z]{0,63}|mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)$",
-      "description": "The tool name. An allowed call is Write, Edit, NotebookEdit, Bash or an MCP tool; a refused one (deny) may be any tool, such as Read or WebFetch refused before it ran (E-POL-06)."
+      "description": "The tool name. An allowed call is Write, Edit, NotebookEdit, Bash, PowerShell or an MCP tool; a refused one (deny) may be any tool, such as Read or WebFetch refused before it ran (E-POL-06)."
     },
     "target": {
       "type": "string",
@@ -58,7 +58,11 @@
     },
     "read_only": {
       "type": "boolean",
-      "description": "Bash only: the pre-tool hook found the whole command read-only (H7 retries instead of aborting)."
+      "description": "Bash or PowerShell only: the pre-tool hook found the whole command read-only (H7 retries instead of aborting)."
+    },
+    "strict_ok": {
+      "type": "boolean",
+      "description": "Bash or PowerShell only: the pre-tool hook found the whole command free of chaining, pipes, redirects, substitution, variables and PowerShell argument-mode commands. H7 uses it instead of re-checking the target, which is cut."
     },
     "agent_type": {
       "type": "string",
@@ -82,7 +86,7 @@
       "then": {
         "properties": {
           "tool": {
-            "pattern": "^(Write|Edit|NotebookEdit|Bash|mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)$"
+            "pattern": "^(Write|Edit|NotebookEdit|Bash|PowerShell|mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)$"
           }
         }
       }

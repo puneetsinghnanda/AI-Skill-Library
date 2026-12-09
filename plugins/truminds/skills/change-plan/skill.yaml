@@ -2,7 +2,7 @@
 # Replaces requirement-review + story-split + design in brownfield-small only; the three skills stay for the other workflows.
 schema: skill-metadata.v1
 id: change-plan
-version: 1.0.0
+version: 1.1.0
 agent: business-analyst
 status: draft
 owner: skill-owner-7a1c
@@ -26,6 +26,10 @@ inputs:
   source: context
   path: context/architecture.md
   required: true
+- name: conventions
+  source: context
+  path: context/conventions.md
+  required: false
 - name: module_map
   source: context
   path: context/generated/module-map.json

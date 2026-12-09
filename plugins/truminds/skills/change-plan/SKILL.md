@@ -29,6 +29,7 @@ do not estimate or write code.
 - data.inputs[name=architecture]: components, jobs and authentication, with anchors.
 - data.inputs[name=module_map]: generated module facts; existing modules come only from here.
 - data.inputs[name=api_inventory]: generated routes; a new endpoint must not clash with one listed here.
+- data.inputs[name=conventions]: naming, paging and style rules. It may be missing.
 - data.context.sections: read these sections first, using data.context.index to find them.
   When a fact needs it, you may also read other generated facts and the product code at the
   pinned SHA (data.envelope.pack_sha; read the file in its product repo and cite it as
@@ -88,7 +89,7 @@ do not estimate or write code.
     - Time zone or local date: at least one AC whose instant has a local date different from its UTC date, saying which side of midnight it falls on (for UTC+05:30, local 00:00 to 05:29).
     - Size or page limit: a case just over the limit.
     - Exclusion ("never shown"): a case where the excluded item is the most recent or most tempting one.
-    - "Unchanged" or regression: one case per relevant partition (for example with and without an upcoming item).
+    - "Unchanged" or regression: first list the partitions of the requirement (for example with and without an upcoming item) in the claim or Overview, then write one AC per partition. State the existing behaviour concretely, not "is unchanged": read the product code and cite the file and line that shows it (<repo>:<path>#L<n>) in the AC's own cites or in the cites of a REQ it traces to (tsl reads the cited line at the pinned commit; a cite on a claim C<n> alone does not count for the value). Quote existing on-screen text only if that cited line, the ticket or the baseline holds it; otherwise describe the behaviour without a literal string. Never quote screen text from memory.
     - No two ACs share the same Given and Then.
 12. Put every component on a module from the module map, or mark it new and say where it lives.
     Give each component an id CO-n and list in serves the REQ and AC ids it serves. Every known or
