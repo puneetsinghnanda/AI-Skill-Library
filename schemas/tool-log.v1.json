@@ -60,6 +60,10 @@
       "type": "boolean",
       "description": "Bash or PowerShell only: the pre-tool hook found the whole command read-only (H7 retries instead of aborting)."
     },
+    "strict_ok": {
+      "type": "boolean",
+      "description": "Bash or PowerShell only: the pre-tool hook found the whole command free of chaining, pipes, redirects, substitution, variables and PowerShell argument-mode commands. H7 uses it instead of re-checking the target, which is cut."
+    },
     "agent_type": {
       "type": "string",
       "minLength": 1,

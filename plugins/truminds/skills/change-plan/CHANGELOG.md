@@ -8,7 +8,9 @@
   each, citing the product file and line for the existing behaviour (<repo>:<path>#L<n>); no vague
   "unchanged" and no uncited screen text. Rubric Major trigger updated so writer and reviewer judge
   the same way. H4's value check now also searches the product lines an item cites as
-  <repo>:<path>#L<n>, so a value quoted from the cited code is not an invented value.
+  <repo>:<path>#L<n> (on the AC or on a REQ it traces to, string or {ref, quote} cites), read at
+  the pinned commit like the citation check, so a value quoted from the cited code is not an
+  invented value.
 - MINOR: new optional input; same output schema.
 - Known gap: no eval case covers rule 11 yet. It needs a fixture with product code (an
   "unchanged" requirement whose existing behaviour is cited from the product); left for the

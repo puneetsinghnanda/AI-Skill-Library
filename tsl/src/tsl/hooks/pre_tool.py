@@ -109,7 +109,9 @@ def _off_step(ctx: Ctx, cmd: str, open_step: tuple[str, list[str]]) -> str | Non
 
         if bash_allowed(cmd, allowed, ctx.agent_type, strict=tool == "PowerShell"):
             return None
-        if is_read_only(cmd) or cmd.strip().startswith(("sed ", "awk ", "type ")):
+        if is_read_only(cmd, powershell=tool == "PowerShell") or cmd.strip().startswith(
+            ("sed ", "awk ", "type ")
+        ):
             return f"step {skill} reads files with Read, Grep or Glob, not shell commands"
         if runner:
             return _RUNNER_BASH
@@ -481,9 +483,18 @@ def handle(ctx: Ctx) -> tuple[str, int]:
                 if any(_sensitive(tok, base, g) for g in pol.get("read_deny", [])):
                     log_tool(idx, ctx, cmd[:80], "deny", "E-POL-02")
                     return deny(ctx, "E-POL-02", f"Blocked: read of sensitive file {base}")
-            from tsl.harness.commands import is_read_only, strip_cd
+            from tsl.harness.commands import is_read_only, strict_ok, strip_cd
 
-            log_tool(idx, ctx, strip_cd(cmd)[:80], "allow", None, read_only=is_read_only(cmd))
+            log_tool(
+                idx,
+                ctx,
+                strip_cd(cmd)[:80],
+                "allow",
+                None,
+                read_only=is_read_only(cmd, powershell=ctx.tool == "PowerShell"),
+                # on the whole command: H7 only sees the cut target (review of #102)
+                strict_ok=strict_ok(cmd),
+            )
             return allow(ctx)
         return allow(ctx)
     except Exception:

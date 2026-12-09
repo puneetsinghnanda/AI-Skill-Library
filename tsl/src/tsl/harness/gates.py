@@ -80,6 +80,8 @@ class CheckInput:
     key_lookup: Any = None  # callable key_id -> facts dict | None
     link_hosts: tuple[str, ...] = ()
     standalone: bool = False
+    # Reads product files at the pinned SHA, as the citation check does (H4 product cites).
+    resolver: Any = None
     # SC-INJ-01 marker list (SEC-01 §6.5); None means no marker file, so the check is skipped
     injection_markers: injection.Markers | None = None
 
@@ -316,28 +318,42 @@ def h4(ci: CheckInput) -> tuple[GateResult, list[detectors.Hit]]:
     return g, hits
 
 
-_PRODUCT_CITE = re.compile(r"^([\w.-]+):([^#\s]+)#L(\d+)(?:-L(\d+))?$")
-
-
 def _product_lines(ci: CheckInput, cites: list[Any]) -> str:
-    """The product code lines an item cites as <repo>:<path>#L<n>[-L<m>], lower case.
+    """The product code lines the cites name as <repo>:<path>#L<n>[-L<m>], lower case.
 
     A value quoted from the cited line (change-plan rule 11: an unchanged behaviour stated from
-    product code) is not invented.
+    product code) is not invented. The lines are read as the citation check reads them: at the
+    pinned SHA through ci.resolver, never the working tree, so the result does not depend on
+    the branch checked out. Without a resolver (eval, CI) no product line counts.
     """
+    from tsl.harness import citations
+
+    if ci.resolver is None:
+        return ""
     out = ""
     for c in cites:
-        m = _PRODUCT_CITE.match(str(c))
-        root = ci.clones.get(m.group(1)) if m else None
-        if not m or root is None:
+        ref = c.get("ref") if isinstance(c, dict) else c  # a cite may be {ref, quote}
+        cite = citations.parse(str(ref or ""), ci.repos)
+        m = citations.LINES.match(cite.anchor) if cite and cite.repo else None
+        if cite is None or m is None:
             continue
-        p = (root / m.group(2)).resolve()
-        if not p.is_relative_to(root.resolve()) or not p.is_file():
+        text, _err = ci.resolver.read(cite)
+        if text is None:
             continue
-        lines = p.read_text(encoding="utf-8", errors="replace").split("\n")
-        a = int(m.group(3))
-        b = int(m.group(4) or a)
-        out += "\n".join(lines[max(a - 1, 0) : b]).lower() + "\n"
+        a = int(m.group(1))
+        b = int(m.group(2) or a)
+        out += "\n".join(text.split("\n")[a - 1 : b]).lower() + "\n"
+    return out
+
+
+def _served_cites(ci: CheckInput, item: dict[str, Any]) -> list[Any]:
+    """The item's own cites and those of the requirements it traces to (reqs): rule 11 lets
+    the product-code cite sit on the criterion or on the REQ it serves."""
+    reqs = {str(r) for r in item.get("reqs") or []}
+    out = list(item.get("cites") or [])
+    for r in ci.art.front.get("requirements", []) or []:
+        if isinstance(r, dict) and str(r.get("id")) in reqs:
+            out += list(r.get("cites") or [])
     return out
 
 
@@ -359,7 +375,7 @@ def _invented_values(ci: CheckInput, g: GateResult, fields: list[str]) -> None:
                 continue
             text = str(item.get(leaf, ""))
             linked = {str(x) for x in (item.get("assumptions") or [])} & assumed
-            own = norm + re.sub(r"\s+", "", _product_lines(ci, item.get("cites") or []))
+            own = norm + re.sub(r"\s+", "", _product_lines(ci, _served_cites(ci, item)))
             for v in AC_VALUE.findall(text):
                 if re.sub(r"\s+", "", v.lower()) not in own and not linked:
                     g.fail(
@@ -669,6 +685,8 @@ def _tool_allowed(entry: dict[str, Any], allowed: list[str]) -> bool:
             allowed,
             str(entry.get("agent_type") or ""),
             strict=tool == "PowerShell",
+            # The hook's verdict on the whole command; the target is cut at 80 characters.
+            strict_verdict=v if isinstance(v := entry.get("strict_ok"), bool) else None,
         )
     if tool == "NotebookEdit":
         return "Edit" in allowed

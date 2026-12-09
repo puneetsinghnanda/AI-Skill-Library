@@ -248,6 +248,10 @@ def test_only_the_pre_tool_refusal_logs_deny_e_pol_06() -> None:
         ("tsl verify C:/Users/a@b/x.md", True),
         ('tsl verify "C:/Project (2)/a.md" --json', True),
         ('tsl verify "a.md', False),
+        # PowerShell's typographic quotes close an ASCII-quoted string (review of #102)
+        ('tsl verify "x\u201d (Remove-Item -Recurse -Force C:/repo) \u201cz"', False),
+        ("tsl verify 'x\u2019 (rm x) \u2018z'", False),
+        ('tsl verify "x\u201e (rm x) z"', False),
     ],
 )
 def test_powershell_uses_the_step_patterns_strictly(cmd: str, ok: bool) -> None:
@@ -267,3 +271,34 @@ def test_powershell_main_session_runs_any_tsl_command() -> None:
         assert not bash_allowed(cmd, [], agent_type="truminds:step-runner")
     for cmd in ("tsl next r1; rm x", "tsl next $(rm x)", "tsl next (rm x)", "tsl next r1 | x"):
         assert not bash_allowed(cmd, [], strict=True)
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    ["ls (Remove-Item -Recurse src)", "cat @(rm x)", "ls {rm x}", 'cat "a\u201d (rm x) \u201cb"'],
+)
+def test_powershell_argument_mode_command_is_not_read_only(cmd: str) -> None:
+    assert not is_read_only(cmd, powershell=True)
+
+
+def test_powershell_plain_read_is_still_read_only() -> None:
+    assert is_read_only("cat context/glossary.md", powershell=True)
+    assert is_read_only('cat "C:/P (x86)/a.md"', powershell=True)
+
+
+def test_h7_uses_the_logged_strict_verdict_not_the_cut_target() -> None:
+    allowed = ["Read", "Bash(tsl verify *)"]
+    full = (
+        'tsl verify "runs/run_ABCDEFGH12345678/../artifacts/TCK-1234/'
+        'run_ABCDEFGH12345678/change-plan.md" --self-check'
+    )
+    cut = full[:80]
+    runner = "truminds:step-runner"
+    # The cut target alone looks unbalanced; the hook's verdict on the whole command passes it.
+    assert not _tool_allowed({"tool": "Bash", "target": cut, "agent_type": runner}, allowed)
+    entry = {"tool": "Bash", "target": cut, "agent_type": runner, "strict_ok": True}
+    assert _tool_allowed(entry, allowed)
+    ps = {"tool": "PowerShell", "target": cut, "strict_ok": True}
+    assert _tool_allowed(ps, allowed)
+    # A refused verdict stays refused.
+    assert not _tool_allowed({**ps, "strict_ok": False}, allowed)

@@ -443,7 +443,20 @@ def build_input(
         key_lookup=lambda k: public_key(rt, k, online=False),
         link_hosts=tuple(cfg.harness.get("link_hosts", [])) or rt.org.link_hosts,
         injection_markers=_markers(rt),
+        resolver=_resolver(ctx, rel, art.front, changes),
     )
+
+
+def _resolver(
+    ctx: RunCtx, rel: str, front: dict[str, Any], changes: list[dict[str, Any]] | None
+) -> Any:
+    """The citation resolver (product files at the pinned SHA), or None when it cannot be built."""
+    from tsl.harness.decide_service import citation_resolver
+
+    try:
+        return citation_resolver(ctx, ctx.comp, rel, front, {"product_changes": changes or []})[0]
+    except (TslError, ValueError, OSError, KeyError):
+        return None
 
 
 def compute(
