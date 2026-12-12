@@ -1,5 +1,17 @@
 # Changelog: requirement-review
 
+## 1.7.0
+- 0.1.8 runs (7): `req` retried once (HMS-41), on a compound requirement that Rule 5 did not
+  catch: one verb over a list ("no medical history, and no contact details, on other pages").
+  Earlier team runs also had known requirements with an added condition, and proposed defaults
+  that contradicted a known requirement.
+- Rule 5: one verb over a list of separately checkable items is split, one requirement each.
+- Method 9: before writing, reread every requirement (one checkable thing; nothing beyond its
+  cites; no default contradicting a known requirement).
+- EC-14: invented shipping-label ticket with two lists that must each be split.
+- MINOR: changed instruction, same tools, inputs, output schema, checks and rubric. Needs a signed
+  eval result for this version before any status change (SKL-V13).
+
 ## 1.6.0
 - Roadmap 25-27 Nov, B (each step knows its tools): the step was never told its allowed
   tools and learned them from pre-tool refusals (E-POL-06), even for a read-only `grep`.

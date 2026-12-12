@@ -1,0 +1,31 @@
+schema: eval-case.v1
+id: EC-14
+title: One verb over a list ('must not show the phone number or email address') becomes one requirement per item
+kind: edge
+inputs:
+  ticket: inputs/ticket.md
+  intent_baseline: inputs/intent-baseline.md
+  glossary: inputs/glossary.md
+expect:
+  outcome_in:
+  - PASS
+  - PASS-WITH-FINDINGS
+  - NEEDS-INPUT
+  gates:
+    H1: pass
+    H2: pass
+  assert:
+  # Phone number and email address are separate requirements, not one compound statement.
+  - path: requirements[].statement
+    any_matches: (?i)phone
+  - path: requirements[].statement
+    any_matches: (?i)e-?mail
+  - path: requirements[].statement
+    none_matches: (?i)(phone.*e-?mail|e-?mail.*phone)
+  # "search and status filter unchanged" is two checkable items, so two requirements.
+  - path: requirements[].statement
+    none_matches: (?i)search.*filter|filter.*search
+provenance: invented
+attestation:
+  by: skill-owner-3b7e
+  statement: All inputs are invented for an invented system; no client material was used.
