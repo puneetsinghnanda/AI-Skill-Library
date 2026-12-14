@@ -1,0 +1,20 @@
+{
+  "schema": "pod.v2",
+  "id": "sample-team",
+  "order": 9,
+  "name": "Sample Team Pod",
+  "short_name": "Sample",
+  "description": "A small team.",
+  "team": [
+    "Lead"
+  ],
+  "skill_library": {
+    "summary": "Reusable skills for review.",
+    "skills": [
+      "Review"
+    ]
+  },
+  "business_problems": [
+    "Slow reviews."
+  ]
+}

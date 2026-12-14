@@ -132,7 +132,7 @@ def parse_semver(v: str) -> tuple[int, int, int]:
 
 
 def satisfies(version: str, rng: str) -> bool:
-    """SemVer range check for the forms used in workflow.v1 and pod.v1: ^x[.y[.z]], ~x[.y[.z]], x[.y[.z]]."""
+    """SemVer range check for the forms used in workflow.v1: ^x[.y[.z]], ~x[.y[.z]], x[.y[.z]]."""
     v = parse_semver(version)
     op = rng[0] if rng[0] in "^~" else ""
     parts = [int(x) for x in rng.lstrip("^~").split(".")]

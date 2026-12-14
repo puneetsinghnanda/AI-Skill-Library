@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.truminds.internal/role-pack.v1.json",
   "title": "plugins/truminds/role-packs/<role>/role-pack.yaml (role-pack.v1)",
-  "description": "Role pack for one agent role: the skills the role owns, the rubric of each, and the role's default workflows. Pods reference it through agents[].role. Proposed (GAP-04); Puneet to confirm it is still wanted.",
+  "description": "Role pack for one agent role: the skills the role owns, the rubric of each, and the role's default workflows. Proposed (GAP-04); Puneet to confirm it is still wanted.",
   "x-status": "proposed",
   "type": "object",
   "additionalProperties": false,

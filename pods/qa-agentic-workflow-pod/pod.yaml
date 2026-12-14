@@ -1,0 +1,32 @@
+# SDD-10 §3. Copy is word for word from docs/pods-change/pods.json; do not reword it.
+schema: pod.v2
+id: qa-agentic-workflow-pod
+order: 5
+name: QA Agentic Workflow Pod
+short_name: QA Agentic Workflow
+description: A forward-deployed engineering team that uses AI agents and intelligent automation to plan, generate, execute and continuously improve software testing and quality engineering.
+team:
+- Forward Deployed Engineering (FDE) Lead
+- QA Solution Architect
+- Agentic AI Engineer
+- AI Test Automation Engineer
+- AI Evaluation Engineer
+- Performance Engineer
+- AI Platform Engineer
+skill_library:
+  summary: Reusable skills for requirement analysis, test case generation, UI/API automation, regression testing, defect analysis and release validation — embedded into the team's engineering workflows.
+  skills:
+  - Requirement analysis
+  - Test case generation
+  - UI/API automation
+  - Regression testing
+  - Defect analysis
+  - Release validation
+business_problems:
+- Manual testing slowing down software releases.
+- High effort involved in creating and maintaining test cases.
+- Insufficient automated test coverage across applications.
+- Time-consuming regression testing after every release.
+- Late discovery of defects in production.
+- Complex testing across web, mobile, API and multiple environments.
+- Challenges validating AI applications for accuracy, reliability and safety.

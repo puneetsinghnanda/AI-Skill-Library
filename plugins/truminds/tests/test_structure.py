@@ -120,9 +120,9 @@ def test_contract_files_carry_the_right_schema(pattern: str, schema_id: str) -> 
 
 
 def test_pods_carry_pod_schema() -> None:
-    assert pods()
+    assert len(pods()) == 5  # the five forward-deployed pods (SDD-10 §4)
     for name, doc in pods().items():
-        assert doc["schema"] == "pod.v1", name
+        assert doc["schema"] == "pod.v2", name
 
 
 # ------------------------------------------------------------------------------------------ plugin package
@@ -610,44 +610,25 @@ def test_workflow_status_not_above_its_skills(name: str) -> None:  # SDD-01 §7
 
 # ------------------------------------------------------------------------------------------ pods
 @pytest.mark.parametrize("pod_id", sorted(pods()))
-def test_pod_references_existing_skills_and_workflows(pod_id: str) -> None:
+def test_pod_folder_holds_one_definition(pod_id: str) -> None:  # SDD-10 §9
     pod = pods()[pod_id]
     folder = PODS / pod_id
     assert pod["id"] == pod_id  # POD-V01
-    assert (folder / pod["one_pager"]).is_file() and (folder / "CHANGELOG.md").is_file()  # POD-V11
-    keys = [a["key"] for a in pod["agents"]]
-    assert len(keys) == len(set(keys)) and 1 <= len(keys) <= 8  # POD-V10
-    assigned: set[str] = set()
-    statuses = [STATUS_RANK[pod["status"]]]
-    for agent in pod["agents"]:
-        cross = {c["skill"] for c in agent.get("cross_role_skills", [])}
-        for ref in agent["skills"]:
-            skill, rng = split_ref(ref)
-            assert skill in skill_meta(), f"POD-V03 {ref}"
-            meta = skill_meta()[skill]
-            assert meta["status"] != "deprecated" and satisfies(meta["version"], rng), f"POD-V03 {ref}"
-            assigned.add(skill)
-            statuses.append(STATUS_RANK[meta["status"]])
-            if meta["agent"] != agent["role"]:
-                assert skill in cross, f"POD-V08 {skill} on {agent['key']}"
-    gates: set[str] = set()
-    for ref in pod["workflows"]:
-        wid, rng = split_ref(ref)
-        assert wid in workflows(), f"POD-V04 {ref}"
-        wf = workflows()[wid]
-        assert satisfies(wf["version"], rng), f"POD-V04 {ref}"
-        statuses.append(STATUS_RANK[wf["status"]])
-        for s in wf["steps"]:
-            if "skill" in s:
-                assert split_ref(s["skill"])[0] in assigned, f"POD-V05 {s['skill']} in {wid}"
-            if "gate" in s:
-                gates.add(s["gate"])
-    assert STATUS_RANK[pod["status"]] <= min(statuses[1:]), "POD-V07"
-    people_gates = {g for p in pod["people"] for g in p.get("gates", [])}
-    assert any(p.get("platform_role") == "tech_lead" for p in pod["people"]), "POD-V09"
-    assert gates <= people_gates and "escalate" in people_gates, "POD-V09"
-    text = (folder / "pod.yaml").read_text(encoding="utf-8") + (folder / pod["one_pager"]).read_text(encoding="utf-8")
-    assert not re.search(r"\d+ ?%|\d+ PRs", text), "POD-V12: no hand-written metrics"
+    assert sorted(f.name for f in folder.iterdir()) == ["pod.yaml"]  # POD-V02
+    text = (folder / "pod.yaml").read_text(encoding="utf-8")
+    assert not re.search(r"\d+ ?%|\d+ PRs", text), "POD-V03: no hand-written metrics"
+
+
+def test_pod_order_is_unique() -> None:  # POD-V04
+    orders = [p["order"] for p in pods().values()]
+    assert len(orders) == len(set(orders))
+
+
+def test_pod_skill_areas_appear_in_the_summary() -> None:  # POD-V05: chips split the summary sentence
+    for pod_id, pod in pods().items():
+        summary = pod["skill_library"]["summary"].lower()
+        for area in pod["skill_library"]["skills"]:
+            assert area.lower() in summary, f"{pod_id}: {area!r} is not in the summary"
 
 
 # ------------------------------------------------------------------------------------------ versions

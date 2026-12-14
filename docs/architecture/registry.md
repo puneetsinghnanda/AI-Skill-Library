@@ -372,7 +372,7 @@ Every file schema is `schemas/<name>.v<N>.json` in the skill-library repo (Doc 5
 | `context-section.v1` | `schemas/context-section.v1.json` | SDD-06 §3.3 |
 | `context-facts.v1` | `schemas/context-facts.v1.json` | SDD-06 §4.3 |
 | `pack-signature.v1` | `schemas/pack-signature.v1.json` | SDD-06 §4.2, signing SDD-07 §6.5 |
-| `pod.v1` | `schemas/pod.v1.json` | SDD-10 §3 |
+| `pod.v2` (`pod.v1` removed) | `schemas/pod.v2.json` | SDD-10 §3 |
 | `role-pack.v1` (proposed, Puneet to confirm still wanted; GAP-04) | `schemas/role-pack.v1.json` | SDD-01 §11.3 |
 | `improvement.v1` | `schemas/improvement.v1.json` | SDD-11 §6.2 |
 | `consent-record.v1` | `schemas/consent-record.v1.json` | LEG-01 §13.1 |

@@ -1,0 +1,31 @@
+# SDD-10 §3. Copy is word for word from docs/pods-change/pods.json; do not reword it.
+schema: pod.v2
+id: enterprise-ai-engineering-pod
+order: 2
+name: Enterprise AI Engineering Pod
+short_name: Enterprise AI Engineering
+description: A forward-deployed engineering team that builds and integrates enterprise AI solutions, supported by reusable AI engineering skills.
+team:
+- Forward Deployed Engineering (FDE) Lead
+- FDE Solution Architect
+- AI Engineer
+- AI Application Engineer
+- AI Data Engineer
+- AI Evaluation Engineer
+- AI Platform & MLOps Engineer
+skill_library:
+  summary: Reusable skills for AI solution design, knowledge retrieval, model integration, application development, evaluation and deployment — embedded into the team's engineering workflows.
+  skills:
+  - AI solution design
+  - Knowledge retrieval
+  - Model integration
+  - Application development
+  - Evaluation
+  - Deployment
+business_problems:
+- Concerns around AI accuracy, security, scalability and governance.
+- Challenges integrating LLMs with enterprise applications and data.
+- Existing applications lacking intelligent AI capabilities.
+- Manual information retrieval and repetitive knowledge-intensive tasks.
+- Enterprise knowledge scattered across documents and business systems.
+- AI proof-of-concepts that fail to transition into production.

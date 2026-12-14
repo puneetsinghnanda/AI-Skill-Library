@@ -1,0 +1,31 @@
+# SDD-10 §3. Copy is word for word from docs/pods-change/pods.json; do not reword it.
+schema: pod.v2
+id: embedding-agentic-workflow-pod
+order: 3
+name: Embedding Agentic Workflow Pod
+short_name: Agentic Workflow
+description: A forward-deployed engineering team that embeds AI agents into enterprise workflows to automate multi-step processes and coordinate actions across business systems.
+team:
+- Forward Deployed Engineering (FDE) Lead
+- FDE Solution Architect
+- Agentic AI Engineer
+- AI Application Engineer
+- AI Data Engineer
+- Workflow Automation Engineer
+- AI Evaluation Engineer
+skill_library:
+  summary: Reusable skills for workflow discovery, process analysis, agent development, system integration, approval handling and workflow validation — embedded into the team's engineering workflows.
+  skills:
+  - Workflow discovery
+  - Process analysis
+  - Agent development
+  - System integration
+  - Approval handling
+  - Workflow validation
+business_problems:
+- Repetitive business processes requiring significant manual effort.
+- Employees coordinating tasks across disconnected applications.
+- Complex workflows involving multiple steps, approvals and handoffs.
+- Manual document processing, data extraction and validation.
+- Limited integration between enterprise systems and business workflows.
+- Lack of visibility, monitoring and control over automated processes.

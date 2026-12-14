@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 import yaml
 
-from conftest import PLUGIN, STATUS_RANK, errors, pods, satisfies, skill_meta, split_ref, workflows
+from conftest import PLUGIN, STATUS_RANK, errors, satisfies, skill_meta, split_ref, workflows
 
 ROLE_PACKS = PLUGIN / "role-packs"
 ROLES = {  # SDD-01 §11.1: role id -> (display name, persona)
@@ -102,20 +102,6 @@ def test_role_pack_status_not_above_its_parts(role: str) -> None:  # RP-V05
         assert pack.get("deprecated_by")
     else:
         assert STATUS_RANK[pack["status"]] <= min(ranks)
-
-
-@pytest.mark.parametrize("pod_id", sorted(pods()))
-def test_pod_agents_match_their_role_packs(pod_id: str) -> None:  # RP-V06: pods reference role packs by role id
-    for agent in pods()[pod_id]["agents"]:
-        pack = packs().get(agent["role"])
-        assert pack is not None, f"{pod_id}.{agent['key']}: no role pack for {agent['role']}"
-        in_pack = {split_ref(r)[0] for r in pack["skills"]}
-        cross = {c["skill"] for c in agent.get("cross_role_skills", [])}
-        for ref in agent["skills"]:
-            skill = split_ref(ref)[0]
-            where = f"{pod_id}.{agent['key']}"
-            assert skill in in_pack or skill in cross, f"{where}: {skill} not in role pack {agent['role']}"
-        assert not (cross & in_pack), f"{pod_id}.{agent['key']}: {cross & in_pack} is not cross-role"
 
 
 def test_role_packs_are_not_loaded_as_skills() -> None:

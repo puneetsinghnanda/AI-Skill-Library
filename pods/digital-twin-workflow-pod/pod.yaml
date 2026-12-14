@@ -1,0 +1,32 @@
+# SDD-10 §3. Copy is word for word from docs/pods-change/pods.json; do not reword it.
+schema: pod.v2
+id: digital-twin-workflow-pod
+order: 4
+name: Digital Twin Workflow Pod
+short_name: Digital Twin
+description: A forward-deployed engineering team that builds digital representations of physical assets and operational processes using IoT, real-time telemetry, data engineering and AI.
+team:
+- Forward Deployed Engineering (FDE) Lead
+- Digital Twin Solution Architect
+- IoT & Edge AI Engineer
+- AI/ML Engineer
+- AI Data Engineer
+- AI Application Engineer
+- AI Platform Engineer
+- QA / Validation Engineer
+skill_library:
+  summary: Reusable skills for asset modelling, IoT integration, telemetry processing, anomaly detection, simulation and data validation — embedded into the team's engineering workflows.
+  skills:
+  - Asset modelling
+  - IoT integration
+  - Telemetry processing
+  - Anomaly detection
+  - Simulation
+  - Data validation
+business_problems:
+- Lack of unified visibility into physical assets and operations.
+- Device and sensor data distributed across multiple systems.
+- Delayed detection of equipment issues and operational anomalies.
+- Limited ability to simulate real-world operating conditions.
+- Reactive maintenance and inefficient asset utilization.
+- Disconnected physical infrastructure and digital monitoring systems.

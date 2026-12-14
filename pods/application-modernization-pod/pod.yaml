@@ -1,0 +1,30 @@
+# SDD-10 §3. Copy is word for word from docs/pods-change/pods.json; do not reword it.
+schema: pod.v2
+id: application-modernization-pod
+order: 1
+name: Enterprise Application Modernization Pod
+short_name: Application Modernization
+description: A forward-deployed engineering team supported by reusable AI engineering skills.
+team:
+- Forward Deployed Engineering (FDE) Lead
+- FDE Solution Architect
+- AI Modernization Engineer
+- AI Application Engineer
+- AI Platform Engineer
+- QA Engineer
+skill_library:
+  summary: Reusable skills for assessment, architecture, code modernization, development, deployment and validation — embedded into the team's engineering workflows.
+  skills:
+  - Assessment
+  - Architecture
+  - Code modernization
+  - Development
+  - Deployment
+  - Validation
+business_problems:
+- Legacy applications built on outdated technologies and frameworks.
+- Monolithic architectures that are difficult to scale and maintain.
+- High technical debt and increasing application maintenance costs.
+- Slow software development and release cycles.
+- Challenges migrating applications to cloud platforms.
+- Difficulty integrating legacy applications with modern enterprise systems.
