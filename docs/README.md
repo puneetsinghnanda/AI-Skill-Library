@@ -8,6 +8,7 @@ Every document lives here and changes by pull request (GOV-01). The earlier Clau
 | 1 | Product Requirements | [product/01-prd.md](product/01-prd.md) |
 | 2 | Personas and Stories | [product/02-personas-and-stories.md](product/02-personas-and-stories.md) |
 | 6 | Constraints and Out-of-Scope | [product/06-constraints.md](product/06-constraints.md) |
+| — | Coming-soon skill catalogue (50 proposed skills) | [product/coming-soon-skills.md](product/coming-soon-skills.md) |
 
 ## Architecture
 | # | Document | Path |
