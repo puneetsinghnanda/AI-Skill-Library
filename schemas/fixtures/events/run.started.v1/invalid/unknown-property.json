@@ -8,7 +8,7 @@
     "design": "1.4.0"
   },
   "session_id": "6b0e-0001",
-  "pod": "brownfield-change-pod",
+  "pod": "application-modernization-pod",
   "pack_fresh": true,
   "x_unexpected": 1
 }

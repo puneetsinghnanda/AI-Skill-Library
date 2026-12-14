@@ -23,7 +23,7 @@
 | Topic | Where |
 | --- | --- |
 | Tables, views, metric definitions (M-01 to M-32), write endpoints | [SDD-08](SDD-08-telemetry-insights.md) |
-| Pod fields and pod metrics rules | [SDD-10](SDD-10-pods.md) §6 (this document implements its endpoints) |
+| Pod fields and pod endpoints | [SDD-10](SDD-10-pods.md) §6 (this document implements its endpoints) |
 | Improvement report content | [SDD-11](SDD-11-improvement-loop.md) §4.4, §5.4 |
 | Admin operations, their checks and audit actions (users, roles, clients, consent) | [SDD-13](SDD-13-onboarding-admin.md) §7.2. The admin **screens** are specified here, §4.16 |
 | Hosting platform, region, ingress | OPS-01 (blocked on OQ-02) |
@@ -144,7 +144,7 @@ portal/
 | `/auth/callback` | MSAL redirect target | — | — |
 | `*` | Not found | both | — |
 
-`/pods/builder` is matched before `/pods/:podId`. Pod ids may not be `builder` (add to SDD-10 POD-V rules). "Any grant" means at least one active `role_grants` row. A signed-in user with no grant sees a page "You do not have access yet. Ask an admin." and nothing else.
+`/pods/builder` is matched before `/pods/:podId`. Pod ids may not be `builder`; the `-pod` suffix of the pod id pattern (SDD-10 §3.1) prevents it. "Any grant" means at least one active `role_grants` row. A signed-in user with no grant sees a page "You do not have access yet. Ask an admin." and nothing else.
 
 ### 3.4 Sign-in
 
@@ -225,7 +225,7 @@ Each screen below lists its route, who sees it, each data element, and its sourc
 
 ### 4.3 Home: Business (board HomeBusiness)
 
-Route `/`, Business view. Calls `GET /v1/catalogue/summary`, `GET /v1/insights/business?period=90d`, `GET /v1/catalogue/pods?limit=3&sort=featured`.
+Route `/`, Business view. Calls `GET /v1/catalogue/summary`, `GET /v1/insights/business?period=90d`, `GET /v1/catalogue/pods?limit=5`.
 
 | Element | Field | Metric |
 | --- | --- | --- |
@@ -238,8 +238,8 @@ Route `/`, Business view. Calls `GET /v1/catalogue/summary`, `GET /v1/insights/b
 | Search skills input | Navigates to `/skills?q=` | — |
 | 8 role tiles: code, role, "N skills" | `summary.roles[]{code,label,skills_production,skills_pilot}` | — |
 | Domain chips | `summary.domains[]` (union of production skills' `domains`); row hidden if empty | — |
-| 3 featured pods: title, status, summary, agents | `pods.items[]` | — |
-| Open capability map, Request a pilot | `/insights`; `mailto:` from `VITE_PILOT_MAILTO` (SDD-10 §6.4) | — |
+| Pod tabs (`short_name`), catalogue order: team, skill-library line, first 3 problems and "+ N more" | `pods.items[]` (`GET /v1/catalogue/pods?limit=5`) | — |
+| Open capability map, Talk to us | `/insights`; `mailto:` from `VITE_PILOT_MAILTO`, else `/get-started` | — |
 
 ### 4.4 Home: Engineer (board HomeEngineer)
 
@@ -294,7 +294,6 @@ Route `/skills/:skillId`. Calls `GET /v1/catalogue/skills/{id}`; the Quality tab
 | High confidence | `skill.quality.band_mix.high` | M-15 | Both |
 | Signed eval pass rate, version, cases | `skill.eval{pass_rate, cases, version}` | M-29 | Both |
 | Why clients care; What the client receives | `skill.portal.why_clients_care[]`, `client_receives[]` | — | Business |
-| Offer it: pods that include it, See the pod | `skill.pods[]{id,title}` | — | Business |
 | Download one-pager | Print view of this page (`print.css`) | — | Business |
 | Run command, SKILL.md on GitHub, Install plugin | Static template; `VITE_MARKETPLACE_REPO_URL` + `release_tag` | — | Engineer |
 | Tab Inputs and outputs | `skill.current.inputs[]`, `outputs[]`, `context_sections[]`, `size_budget_tokens`, `allowed_tools[]` | — | Engineer |
@@ -310,36 +309,30 @@ Route `/get-started`, both views. Calls `GET /v1/catalogue/releases?limit=1` to 
 
 ### 4.9 Pods (board Pods)
 
-Route `/pods`, both views. Calls `GET /v1/catalogue/pods`.
+Route `/pods`, both views. Calls `GET /v1/catalogue/pods` (catalogue order). Pod copy comes from `pod.v2` (SDD-10 §3); accent colours and photos come from `content/pods.ts`, keyed by pod id. Design: [BizPods](../pods-change/design/BizPods.html), [EngPods](../pods-change/design/EngPods.html).
 
 | Element | Field | Who |
 | --- | --- | --- |
-| Persona explainer strip | Static | Both |
-| Card: title, status badge, summary, agents | `items[]{title,status,summary,agents[]}` | Both |
-| Best for, first-try pass | `items[].best_for`, `items[].metrics.first_try_pass` (SDD-10 §6.2 minimum: 5 completed runs) | Business |
-| Workflows, skill count | `items[].workflows[]`, `skill_count` | Engineer |
-| People accountable | `items[].people[]` | Both |
+| Tile: photo, team avatars, name, description | `items[]{id,name,description,team[]}` | Business |
+| "Team: N roles · Solves: N business problems" | `team.length`, `business_problems.length` | Business |
+| Card: name, description, team chips, skill-area chips | `items[]{name,description,team[],skill_library.skills[]}` | Engineer |
 | "Build your own pod" card → `/pods/builder` | Static | Both |
 
 ### 4.10 Pod detail (board PodDetail)
 
-Route `/pods/:podId`. Calls `GET /v1/pods/{id}`, `GET /v1/pods/{id}/metrics?period=all`; Engineer view adds `GET /v1/pods/{id}/runs?status=open`.
+Route `/pods/:podId`. Calls `GET /v1/pods/{id}`; Engineer view adds `GET /v1/pods/{id}/runs?status=open`. Design: `BizPod*.html`, `EngPod*.html` and `BizPodOnePager*.html` in [the pod designs](../pods-change/design/index.html).
 
 | Element | Field | Who |
 | --- | --- | --- |
-| Kind, status, title, summary | `pod.*` | Both |
-| Download one-pager → `/pods/:podId/one-pager`; Request a pilot (`mailto:`) | `GET /v1/pods/{id}/one-pager` | Business |
-| Run command | `/truminds:run <pod.workflows[0]> <ticket>` | Engineer |
-| Who is in the pod: agent code, role, job | `pod.agents[]{code,role,job}` | Both |
-| Skills per agent | `pod.agents[].skills[]` | Engineer |
-| People accountable and what they decide | `pod.people_accountable[]{role,decides}` | Both |
-| Workflow strip (skills white, gates dashed) | `pod.flow[]{label, kind, who, step_id}`; ids Engineer only | Both |
-| What the client gets, Good fit when | `pod.client_gets[]`, `pod.good_fit[]` | Business |
-| Track record: first-try pass, systems served, PRs merged | `metrics.{first_try_pass, systems_served, prs_merged}` or `status:"no_data"` | Business |
-| Active runs: run, system, ticket, step "N of M", status | `runs.items[]` | Engineer |
-| Fit check for a chosen system | `GET /v1/pods/{id}/fit?system=` (SDD-10 §6.3) | Engineer |
+| Name, description | `pod.{name,description}` | Both |
+| "Talk to us about this pod" (`mailto:` or `/get-started`); Download one-pager → `/pods/:podId/one-pager` | Static | Business |
+| Who is in the pod: role cards with initials; the first is "Leads the pod" | `pod.team[]` | Both |
+| Truminds AI Skill Library: summary and skill-area chips; "Browse skills" → `/skills` (Engineer) | `pod.skill_library` | Both |
+| What business problems does it solve: numbered 01–N | `pod.business_problems[]` | Both |
+| Active runs: run, system, ticket, step "N of M", status; empty "None in your systems." | `runs.items[]` | Engineer |
+| Fit check for a chosen system | `GET /v1/pods/{id}/fit?system=` (SDD-10 §6.2); no checks → "This pod declares no requirements." | Engineer |
 
-The one-pager print view renders the pod's `one-pager.md` text with the current metrics. A pilot pod prints the label "Pilot · internal only" (SDD-10 §6.4).
+The one-pager print view renders the team, skill-library summary and business problems from `GET /v1/pods/{id}`, always labelled "Internal only", with the footer "Truminds Software Systems · <date>".
 
 ### 4.11 Pod builder (board PodBuilder)
 
@@ -492,13 +485,13 @@ Errors use `application/problem+json` (RFC 9457):
 | --- | --- |
 | `/v1/runs`, `/v1/pods/{id}/runs` | `updated_at DESC, id DESC` |
 | `/v1/catalogue/skills` | `agent_role, title, id` (or `first_try_pass DESC NULLS LAST, id` with `sort=first_try`) |
-| `/v1/catalogue/pods` | `status rank, title, id` (`sort=featured`: status rank, M-10 desc, id) |
+| `/v1/catalogue/pods` | `sort_order, id` (`sort=featured`: M-10 desc, `sort_order`, id) |
 | `/v1/catalogue/releases` | `released_at DESC, tag` |
 | `/v1/insights/engineering/skills` | `skill_id, version DESC` |
 
 #### 5.1.6 Nulls
 
-A ratio with denominator 0 is `null` with `"reason": "no_data"` (SDD-08 §10.4). Pod metrics below 5 completed runs return `{"status": "no_data"}` (SDD-10 §6.2). Numbers are JSON numbers; rates are fractions 0–1 (the SPA formats percent).
+A ratio with denominator 0 is `null` with `"reason": "no_data"` (SDD-08 §10.4). Numbers are JSON numbers; rates are fractions 0–1 (the SPA formats percent).
 
 ### 5.2 Scope resolution (`app/auth/scope.py`)
 
@@ -554,7 +547,7 @@ Class A = org-wide aggregates and catalogue: no run ids, tickets, repos, system 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/v1/me`, `/v1/status` | — | Yes | Yes | Yes | Yes | Yes | Yes |
 | `/v1/catalogue/*`, `/v1/capability-map` | A | Yes | Yes | Yes | Yes | Yes | Yes |
-| `/v1/catalogue/pods`, `/v1/pods/{id}`, `/metrics`, `/one-pager` | A | Yes (fields per SDD-10 §6.1) | Yes | Yes | Yes | Yes | Yes |
+| `/v1/catalogue/pods`, `/v1/pods/{id}` | A | Yes | Yes | Yes | Yes | Yes | Yes |
 | `/v1/insights/business` | A | Yes | Yes | Yes | Yes | Yes | Yes |
 | `/v1/catalogue/skills/{id}/quality` | B | 403 | Scope | Scope | Own skills org-wide | Scope | All |
 | `/v1/me/home` | B | 403 | Own | Own | 403 unless engineer-family | Own | Own |
@@ -564,7 +557,7 @@ Class A = org-wide aggregates and catalogue: no run ids, tickets, repos, system 
 | `/v1/pods/{id}/fit` | B | 403 | Systems in scope | Same | 403 | Same | All |
 | `/v1/improvement/*` | B | SDD-11 §5.4 | | | | | |
 
-Field filtering for pods follows SDD-10 §6.1 by role: `viewer`-only callers do not receive `agents[].skills`, `workflows` or `skill_count`.
+Pods carry no per-role fields: every caller receives the same `pod.v2` content (SDD-10 §6.3).
 
 ### 5.5 Endpoint catalogue
 
@@ -577,12 +570,12 @@ Field filtering for pods follows SDD-10 §6.1 by role: `viewer`-only callers do 
 | E05 | `GET /v1/catalogue/skills/{skill_id}` | **New** | Skill detail |
 | E06 | `GET /v1/catalogue/skills/{skill_id}/quality` | **New** | Skill detail (Quality tab) |
 | E07 | `GET /v1/catalogue/releases` | **New** | Home: Engineer, Get started |
-| E08 | `GET /v1/catalogue/pods` | SDD-10 §6.6 | Pods, Home: Business |
-| E09 | `GET /v1/pods/{pod_id}` | SDD-10 §6.6 | Pod detail |
-| E10 | `GET /v1/pods/{pod_id}/metrics` | SDD-10 §6.6 | Pod detail, Pods |
-| E11 | `GET /v1/pods/{pod_id}/runs` | SDD-10 §6.6 | Pod detail (Engineer) |
-| E12 | `GET /v1/pods/{pod_id}/fit` | SDD-10 §6.6 | Pod detail (Engineer) |
-| E13 | `GET /v1/pods/{pod_id}/one-pager` | **New** | One-pager print view |
+| E08 | `GET /v1/catalogue/pods` | SDD-10 §6.3 | Pods, Home: Business |
+| E09 | `GET /v1/pods/{pod_id}` | SDD-10 §6.3 | Pod detail, one-pager |
+| E10 | Removed with `pod.v1` (pod metrics) | — | — |
+| E11 | `GET /v1/pods/{pod_id}/runs` | SDD-10 §6.3 | Pod detail (Engineer) |
+| E12 | `GET /v1/pods/{pod_id}/fit` | SDD-10 §6.3 | Pod detail (Engineer) |
+| E13 | Removed with `pod.v1` (one-pager markdown) | — | — |
 | E14 | `GET /v1/capability-map` | **New** | Insights: Business, share view |
 | E15 | `GET /v1/insights/business` | **New** (tracker Q10) | Insights: Business, Home: Business |
 | E16 | `GET /v1/me/home` | **New** | Home: Engineer |
@@ -624,7 +617,7 @@ Field types follow the generated OpenAPI. `?` marks a nullable field. Every obje
 #### 5.6.3 E03 `GET /v1/catalogue/summary`
 
 ```json
-{"data": {"skills_in_production": 18, "roles_covered": 8, "phases_covered": 5, "pods_ready": 4,
+{"data": {"skills_in_production": 18, "roles_covered": 8, "phases_covered": 5, "pods_ready": 5,
   "roles": [{"id": "business-analyst", "code": "BA", "label": "Business Analyst", "skills_production": 2, "skills_pilot": 0}],
   "phases": [{"id": "requirements", "label": "Requirements"}],
   "domains": ["digital", "embedded"],
@@ -661,11 +654,10 @@ Params: `q` (≤ 60 chars; matches id, title, summary, role label, phase, output
   "quality": {"period": "90d", "runs": 64, "first_try_pass": 0.83, "band_mix": {"high": 0.71, "medium": 0.22, "low": 0.07}},
   "eval": {"version": "1.0.0", "pass_rate": 0.94, "cases": 18, "recorded_at": "..."},
   "versions": [{"version": "1.0.0", "status": "production", "eval_pass_rate": 0.94, "changelog": "First production release", "published_at": "..."}],
-  "pods": [{"id": "quality-security-pod", "title": "Quality and Security Pod"}],
   "workflows": [{"workflow_id": "brownfield-change", "version": "1.3.0", "position": 6, "step_count": 11, "after_gate": "G-design"}]}}
 ```
 
-Sources: `skills`, `skill_versions`, `mv_skill_daily` (org-wide), `pod_versions.definition`, `workflow_steps` of each workflow's `current_version` (`position` = rank by `seq`; `after_gate` = nearest earlier step with `kind='gate'`). Unknown id or `draft` skill for a `viewer` → `E-API-04`.
+Sources: `skills`, `skill_versions`, `mv_skill_daily` (org-wide), `workflow_steps` of each workflow's `current_version` (`position` = rank by `seq`; `after_gate` = nearest earlier step with `kind='gate'`). Unknown id or `draft` skill for a `viewer` → `E-API-04`.
 
 #### 5.6.6 E06 `GET /v1/catalogue/skills/{skill_id}/quality`
 
@@ -685,18 +677,9 @@ Source `mv_cause_daily`, top 5 by `n`, labels from `cause_labels`. `scope_level`
   "notes": [{"kind": "skill", "id": "design", "version": "1.4.0", "text": "Checks data-retention rules from the context pack."}]}]}}
 ```
 
-#### 5.6.8 E08–E13 Pods
+#### 5.6.8 E08–E12 Pods
 
-E08, E09, E10, E11 and E12 return the shapes in SDD-10 §6.6 with these additions: E08 items carry `code` (two-letter agent codes per agent) and E09 carries `flow[]`:
-
-```json
-{"flow": [{"seq": 5, "kind": "gate", "step_id": "G-design", "label": "Design approval", "who": "Tech lead"},
-          {"seq": 6, "kind": "skill", "step_id": "threat", "label": "Threat model", "who": "Security skill"}]}
-```
-
-`label` for a skill step is `skills.title`; `who` is the pod agent whose `skills[]` holds the skill, else "<role> skill". `step_id` is omitted for `viewer`-only callers. E11 items use the E21 item shape. E13 returns `{"data": {"pod_id": "...", "status": "pilot", "markdown": "<one-pager.md text>", "metrics": {...E10...}, "internal_only": true}}`; the markdown is rendered with a safe renderer (no raw HTML, SEC-01 §5.11). The text comes from `pod_versions.definition.one_pager_md`, which the catalogue sync must store (≤ 20 KB; change to SDD-08 §6.4).
-
-Pod status vocabulary follows SDD-10 (`draft|pilot|production|deprecated`), which SDD-08 also stores in `pods` and `pod_versions`; no mapping is needed (registry §10).
+E08, E09, E11 and E12 return the shapes in SDD-10 §6.3. E08 items add `engagements` (runs attributed to the pod, all time) and accept `sort=order|featured` and `limit`. E11 items use the E21 item shape. E12 returns `{"data": {"pod_id": "...", "system": "...", "checks": []}}` because `pod.v2` declares no requirements. E10 (metrics) and E13 (one-pager markdown) were removed with `pod.v1`; the one-pager renders from E09.
 
 #### 5.6.9 E14 `GET /v1/capability-map` — see §6.
 
@@ -712,7 +695,7 @@ Params: `period` (`90d`, `12m`, `all`).
   "engineers_using": {"value": 48},
   "active_pods": {"value": 9},
   "prs_by_month": [{"month": "2026-04", "merged": 9}],
-  "most_used_pods": [{"pod_id": "brownfield-change-pod", "title": "Brownfield Change Pod", "engagements": 5}]}}
+  "most_used_pods": [{"pod_id": "application-modernization-pod", "title": "Enterprise Application Modernization Pod", "engagements": 5}]}}
 ```
 
 `prs_by_month` covers the last 6 calendar months for `90d`, 12 for `12m`, and every month with data (max 36) for `all`; older months come from `agg_monthly`. No client, project, system, run, ticket or person identifiers appear in this response; pod ids are catalogue ids (TC-POR-002).
@@ -742,7 +725,7 @@ Params: `project`, `system`, `status` (`open`, `RUNNING`, `PAUSED_INPUT`, `PAUSE
 ```json
 {"data": {"items": [{
   "run_id": "run_01J9ZK2M4Q8X7T3B5N6R0VWYCD", "project": "PRJ-07", "system": "SYS-ORD", "ticket_ref": "ABC-142",
-  "workflow": "brownfield-change", "workflow_version": "1.3.0", "pod": "brownfield-change-pod?",
+  "workflow": "brownfield-change", "workflow_version": "1.3.0", "pod": "application-modernization-pod?",
   "current_step": {"step_id": "design", "position": 4, "step_count": 11},
   "status": "PAUSED_INPUT", "end_reason": null, "end_code": null, "status_label": "Needs input",
   "lowest_band": null, "engineer": {"pseudonym": "eng-4f2a", "display_name": null}, "is_mine": true,
@@ -907,8 +890,6 @@ Baselines and targets are TBD by Puneet (tracker Q35, PLN-01 R1-10). The portal 
 | M-37 | Systems with a fresh pack | Systems in scope with `pack_status='fresh'` | `systems` |
 | M-38 | Evidence-backed cells | Capability cells whose production skills have Σ`step_instances` ≥ 5, all time | `v_capability_map`, `mv_skill_daily` |
 
-Pod first-try pass (SDD-10 §6.2) needs `pod_id` in `mv_skill_daily`'s grouping (`coalesce(r.pod_id,'')`, added to the unique index). This is a change to SDD-08 §10.3.
-
 ## 8. Accessibility (WCAG 2.2 AA)
 
 Target is WCAG 2.2 AA. It includes 2.1 AA, so NFR-15 (2.1 AA) is met and should be raised to 2.2 (§12).
@@ -980,14 +961,14 @@ Gates: `@axe-core/playwright` on every screen in both views with zero serious or
 | Document | Change |
 | --- | --- |
 | SDD-08 §3.1, §10.2 | Read routes under `app/api/v1/read/`; new index `event_ids (received_at)`; new DB role `insights_reveal` (§5.3) |
-| SDD-08 §6.4 | Catalogue sync stores each pod's `one-pager.md` text as `pod_versions.definition.one_pager_md` (≤ 20 KB) |
+| SDD-08 §6.4 | Catalogue sync stores each validated `pod.yaml` (`pod.v2`) as `pods.definition` (SDD-10 §8) |
 | SDD-08 §10.3 | Add `pod_id` to `mv_skill_daily` grouping and unique index |
 | SDD-08 §10.4 | Add M-33 to M-38 (§7.2) |
 | SDD-08 `GET /v1/me` | Response gains `display_name` (own), `role_label`, `agent_role`, `default_view`, `can_switch_view`, `can_reveal_names`, `scope` |
 | Doc 5 §5.1 | Add the read routes E02–E22 and error codes E-API-01..06; remove the Backstage sentence (ADR 0001) |
 | Doc 4 §1.1, §6.1, §6.2 | Portal is the custom React app, not Backstage; tokens in `tokens.css`; WCAG 2.2 AA |
 | Doc 3 §10 NFR-15 | WCAG 2.1 AA → 2.2 AA |
-| SDD-10 | Pod ids may not be `builder`; API returns SDD-10 status vocabulary |
+| SDD-10 | Pod ids may not be `builder` (the `-pod` suffix already prevents it) |
 | TST-01 | Add TC-POR-011, TC-POR-012, TC-INS-011 |
 
 ## 13. Done criteria
@@ -1009,13 +990,12 @@ Gates: `@axe-core/playwright` on every screen in both views with zero serious or
 | Visibility scope: the brief says engineers see their own **projects**; Doc 2 §2 permission matrix says "own system" for run status and "own runs" for usage. This document implements projects. Confirm (registry §11, RD-2) | new | Puneet |
 | Name rule: the brief says tech leads see names; Doc 4 §1.2, §6.3 and US-19 say only the team's `eng_lead` (and admin). This document lets `tech_lead` of the system see names, opt-in and audited. Confirm and update Doc 4 / Doc 2 (registry §11, RD-1) | new | Puneet |
 | Closed (registry §10): SDD-08 stores the SDD-01 skill status words | SDD-01 O-04 | Gaurav Saini, Abhishek Verma, Ekjot Singh |
-| Closed (registry §10): SDD-08 table names (`pods`, `pod_versions`, …) with SDD-10 status values and `kind` | new | Gaurav Saini, Abhishek Verma, Ekjot Singh |
 | Question text is not in the cloud (X-06), but the prototype shows it on Home: Engineer and Run detail. The portal links to the companion-repo file instead. Confirm prototype change (registry §11, RD-3) | new | UI owner TBD by Puneet |
 | Pod builder ships as a static notice only (X-04) | SDD-10 O-05 | Puneet |
 | Official brand colours, logo and fonts | OQ-13 | TBD by Puneet |
 | Entra app registrations (SPA, API scope `Portal.Read`) and group-to-role mapping | ADR 0002, Q30 | Entra admin, TBD by Puneet |
 | Who receives `viewer` by default (all Truminds staff, or named Business unit groups) | Q30 | Puneet |
-| Delivery inbox for "Request a pilot" (`VITE_PILOT_MAILTO`) | SDD-10 O-06 | TBD by Puneet |
+| Delivery inbox for "Talk to us" (`VITE_PILOT_MAILTO`) | SDD-10 O-06 | TBD by Puneet |
 | Baseline and numeric targets for the PRD §5 measures | Q35 | Puneet |
 | High-band precision column needs the `audit.recorded` event in SDD-08 | TST-01 §3 | Gaurav Saini |
 | Hosting platform and intranet ingress | OQ-02, OPS-01 | TBD by Puneet |

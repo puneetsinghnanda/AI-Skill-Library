@@ -171,7 +171,7 @@ SDD-04 owns the command surface (names, flags, envelope, exit codes). The "Logic
 | `tsl keys list \| rotate \| revoke` | SDD-07 §5.5 | SDD-04 §6.2 |
 | `tsl doctor` | SDD-04 §6.3 | SDD-04 §6.3 |
 | `tsl init` | SDD-12 §5.3 | SDD-04 §6.4 |
-| `tsl validate <path>... [--lock]` (skills, workflows, pods, policy, `tsl.yaml`, `plugins/truminds`) | SDD-01 §14.1, SDD-02 §3.5, SDD-10 §9 | SDD-04 §6.5 |
+| `tsl validate <path>... [--lock]` (skills, workflows, policy, `tsl.yaml`, `plugins/truminds`; pods are checked by the schema and plugin tests, SDD-10 §9) | SDD-01 §14.1, SDD-02 §3.5 | SDD-04 §6.5 |
 | `tsl verify <artifact>` and `verify --inputs` (flags `--fast`, `--gates`, `--detach`, `--status`, `--ci`, `--self-check`, `--local`) | SDD-03 | SDD-04 §6.6 |
 | `tsl state start \| resume \| show \| unlock` | SDD-02 | SDD-04 §6.7 |
 | `tsl state cancel`, `state repair`, `state repin`, `state resume --take-over` | SDD-02 §11–§12 | SDD-04 §6.21 |
@@ -391,7 +391,7 @@ PostgreSQL 16. SDD-08 owns every name and the migration chain. Names are plural.
 | `signature_anchors` | Table | SDD-08 §10.2 (from SDD-07 §7.2) |
 | `devices`, `ingest_tokens`, `github_hooks` | Tables | SDD-08 §10.2 |
 | `catalogue_releases`, `skills`, `skill_versions`, `workflows`, `workflow_versions`, `workflow_steps` | Tables | SDD-08 §10.2 |
-| `pods`, `pod_versions`, `pod_agents`, `pod_agent_skills`, `pod_workflows` | Tables | SDD-08 §10.2 (from SDD-10 §8) |
+| `pods` (`pod_versions`, `pod_agents`, `pod_agent_skills`, `pod_workflows` dropped by migration `0009_pods_v2`) | Table | SDD-08 §10.2 (from SDD-10 §8) |
 | `runs` (+ `pod_id`, `pod_version`), `run_sessions`, `steps` (+ `attempt_cause`), `check_records`, `questions`, `approvals`, `pull_requests`, `ci_checks`, `run_usage` | Tables | SDD-08 §10.2 (`attempt_cause` from SDD-11 §4.2) |
 | `event_ids`, `events_raw`, `otel_events`, `webhook_deliveries` | Tables | SDD-08 §10.2 |
 | `user_daily`, `hook_daily`, `ingest_daily`, `pr_unlinked_daily` | Counter tables | SDD-08 §10.2 |
@@ -410,8 +410,6 @@ Value vocabularies stored in these tables:
 | Column | Values | Owner of the values |
 | --- | --- | --- |
 | `skill_versions.status` | `draft`, `pilot`, `production`, `deprecated` | SDD-01 §7 |
-| `pod_versions.status`, `pods.status` | `draft`, `pilot`, `production`, `deprecated` | SDD-10 §3 |
-| `pods.kind` | `brownfield`, `greenfield`, `quality`, `ux` | SDD-10 §3 |
 | `keys.revoked_reason` | `replaced`, `user_request`, `offboarded`, `admin_other`, `lost_device`, `compromised` | SDD-07 §5.6 |
 | `role_grants.role` | `viewer`, `engineer`, `tech_lead`, `skill_owner`, `stage_approver`, `eng_lead`, `admin` | SDD-07 §3.3 |
 | `runs.status` | `RUNNING`, `PAUSED_INPUT`, `PAUSED_APPROVAL`, `COMPLETED` | Doc 3 §4.1, SDD-02 §5.1 |
@@ -490,7 +488,7 @@ Laptop paths (not in the companion repo): `~/.truminds/` per SDD-04 §7.3 (`conf
 | `SD-01`–`SD-10` | 10 | Retired 2026-12-03 (ADR 0007): seeded defects in the former Order Tracker sample (`SD-10` = order-history retention mismatch); IDs not reused | TST-01 §4.3 |
 | `ABC-142`–`ABC-180` | 8 (142, 150, 158, 163, 170, 171, 175, 180) | Retired 2026-12-03 (ADR 0007): invented Order Tracker change tickets; IDs not reused | TST-01 §4.4 |
 | `SKL-V01`–`SKL-V15` | 15 | Skill validation rules | SDD-01 §14.1 |
-| `POD-V01`–`POD-V15` | 15 | Pod validation rules | SDD-10 §9 |
+| `POD-V01`–`POD-V05` | 5 | Pod validation rules (`pod.v2`; V06–V15 retired with `pod.v1`, not reused) | SDD-10 §9 |
 | `RP-V01`–`RP-V08` | 8 | Role-pack validation rules (proposed) | SDD-01 §11.3 |
 | `H1`–`H7`, `S1`–`S6` | — | Hard gates and signals (not spikes: spikes are always `S-nn` with a hyphen) | Doc 3 §5 |
 | `R-01`–`R-17` | 17 | Rules | Doc 5 §7 |

@@ -18,7 +18,7 @@ harness-evals/        harness-accuracy labelled set scored by `tsl harness eval`
 managed-settings/     managed-settings template for the Claude org admin (SDD-05 §6)
 ops/                  monitoring as code: alerts, recording rules, dashboards, probes (OPS-02)
 plugins/              truminds/: the plugin: skills, agents, hooks, workflows, policy (SDD-01, SDD-05)
-pods/                 Release-1 pod definitions, pod.v1 (SDD-10)
+pods/                 the five forward-deployed pod definitions, pod.v2 (SDD-10)
 portal/               React intranet portal (SDD-09)
 schemas/              JSON Schemas for every contract, with valid and invalid fixtures (Doc 5 §3)
 scripts/              repo checks: links, registry ids, doc control rows, commit messages, backlog.csv

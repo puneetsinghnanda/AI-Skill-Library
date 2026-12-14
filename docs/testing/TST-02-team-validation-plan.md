@@ -124,7 +124,7 @@ Read first: [SDD-01](../design/SDD-01-skill-authoring.md), [SDD-02](../design/SD
 | requirement-review, story-split, estimate-review, impact-analysis, design, implement, unit-test, status-report | test-plan, test-automation, threat-model, secure-code-review, defect-triage, pipeline-review, deployment-failure-analysis, ux-flow-review, accessibility-review |
 | Role packs: business-analyst, solution-architect, developer, delivery-manager | Role packs: qa-engineer, security, devops, ux-designer |
 | Workflows: brownfield-change, greenfield-feature, estimate, defect-fix | Workflows: security-review, quality-uplift, pipeline-check, deploy-failure, ux-review |
-| Pods: brownfield-change-pod, greenfield-feature-pod | Pods: quality-security-pod, ux-review-pod |
+| Pods: application-modernization-pod, enterprise-ai-engineering-pod, embedding-agentic-workflow-pod | Pods: digital-twin-workflow-pod, qa-agentic-workflow-pod |
 
 | ID | Phase | Test | Steps | Expected |
 | --- | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ Read first: [SDD-01](../design/SDD-01-skill-authoring.md), [SDD-02](../design/SD
 | VAL-SKL-05 | A | Author a new skill from the guide only | Follow SDD-01 to write a new skill, e.g. `api-contract-review`, with 10 evals, without copying another skill folder | `tsl validate` passes. Report every place the guide was unclear or missing a step. This is the most important usability test |
 | VAL-SKL-06 | A | Workflow wiring | For each of your workflows check step order, inputs mapping from earlier artifacts, human gates and retry limits against SDD-02. Break one: point a step at a skill that does not exist; run `tsl validate` | Breaks are caught; order and gates make sense for real delivery |
 | VAL-SKL-07 | A | Brownfield flow matches the UX | Compare `brownfield-change.workflow.yaml` with the Run detail screen (`docs/ux/prototype/RunDetail.dc.html`) | Same steps and gates, same order |
-| VAL-SKL-08 | A | Pods and role packs reflect how Truminds works | Review pods and role packs: are the agents, skills per agent and people accountable right for a real engagement? Any role missing (e.g. Business Analyst agent: SDD-10 open item)? | Recommendations in your verdict |
+| VAL-SKL-08 | A | Pods and role packs reflect how Truminds works | Review pods and role packs: are each pod's team roles, skill areas and business problems right for a real engagement? Are the role packs right for each role? | Recommendations in your verdict |
 | VAL-SKL-09 | A | Status consistency | Check `status:` in every `skill.yaml`. SDD-01 says new skills start as `draft`, but most say `production` while `requirement-review` says `draft` | Recommend one rule; raise a finding |
 | VAL-SKL-10 | A | Eval plan | `tsl eval plan requirement-review` (and two of your skills) | Plan lists the cases and what is needed to run them |
 | VAL-SKL-11 | B | Try skills by hand on a seat | In a local Claude Code session in the sample repo, ask Claude to follow `plugins/truminds/skills/requirement-review/SKILL.md` on an `HMS-<n>` ticket file. Repeat for 2 of your skills with a matching ticket | Output follows the skill's template and rubric. Judge: would you accept it from a junior? Note hallucinated facts and missing citations |

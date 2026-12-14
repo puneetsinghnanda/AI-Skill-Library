@@ -1,4 +1,4 @@
-# PROPOSED by SDD-10 §4.2 for the Quality and Security Pod (test-plan -> test-automation). Not in Doc 3 §7.1;
+# PROPOSED for the former Quality and Security Pod (pod.v1, removed; test-plan -> test-automation). Not in Doc 3 §7.1;
 # SDD-02 owns workflow definitions and has not confirmed it (SDD-10 O-03). Kept at draft.
 # req and split are added because test-plan needs stories.v1 and nothing else in the pod produces them.
 schema: workflow.v1

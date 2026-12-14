@@ -300,12 +300,12 @@ For every Business page, open the matching `design/*.html` file and `screens/*.p
 | **Home** (`Main.html`) | 1. Hero (dark, stars, drifting glows): pill "AI-augmented delivery teams from Truminds", H1 "AI that delivers. / People who decide." (second line cyan), lead, "Checked at every step: <rotating word>", CTAs "Book a demo" and "See how it works", tilted product card showing the 6-step pipeline (Requirements → Pull request) lighting in sequence, with floating chips "Threat model checked" and "Question sent to your product owner". 2. Marquee of 12 skill names. 3. The problem: kicker, H2, 3 numbered cards. 4. How it works: 4 numbered step cards. 5. Pods: tab switcher for 4 pods, a dark card with description, agent chips, accountable people, photo and CTA. 6. Trust ("Your code stays under your control"): dark, 3 points. 7. Results ("Measured, not promised"): 4 count-up stats. 8. Built by Truminds: photo collage and capability chips. 9. Gradient-border CTA band. 10. Footer. |
 | How it works (`BizHowItWorks.html`) | Dark hero → 7 steps end to end → "Code decides, not the AI" → "Client code stays where it belongs" → CTA band |
 | Skills (`BizSkills.html`) | Dark hero "16 AI skills, one for every step of delivery" → skill cards grouped by phase → CTA band |
-| Pods (`BizPods.html`) | Dark hero "Ready-made AI delivery teams" → pod cards with photo → "Not sure which pod fits?" CTA |
+| Pods (`BizPods.html`) | Dark hero "Ready-made AI delivery teams" → pod cards with photo → "Not sure which pod fits?" CTA. Superseded for the five forward-deployed pods by the [pods change spec](../pods-change/PODS-CHANGE-SPEC.md) |
 | Impact (`BizInsights.html`) | Dark hero "Results you can share with clients" → count-up stats → PRs per month bar chart (bars grow in view) → most-used pods → capability map by role × phase |
 | Get started (`BizGetStarted.html`) | Dark hero → "Four steps to a running pod" → repository card |
-| Skill detail (`BizSkillDetail.html`) | Dark hero with skill name and "Step 4 of the Brownfield Change Pod" → what it does, results, client value → link to the one-pager |
+| Skill detail (`BizSkillDetail.html`) | Dark hero with skill name and "Step 4 of 11" → what it does, results, client value → link to the one-pager |
 | Skill one-pager (`BizSkillOnePager.html`) | Printable/shareable page with a photo header. Owner-written text placeholders stay as "[To be written by the skill owner]" until real text exists. Do not invent it. |
-| Pod detail (`BizPodDetail.html`) | Hero → agents and accountable people → 10 checked steps → what the client gets → good fit when → track record |
+| Pod detail (`BizPodDetail.html`) | Hero → agents and accountable people → 10 checked steps → what the client gets → good fit when → track record. Superseded by the [pods change spec](../pods-change/PODS-CHANGE-SPEC.md) §2.3 |
 | Pod one-pager (`BizPodOnePager.html`) | Printable/shareable |
 | Pod builder (`BizPodBuilder.html`) | Restyled builder. Same inputs and behaviour as today. |
 | Capability map share (`BizCapabilityMap.html`) | Shareable "What Truminds AI delivers" page |

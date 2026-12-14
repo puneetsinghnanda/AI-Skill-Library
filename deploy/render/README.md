@@ -90,7 +90,7 @@ Keep both for step C.
 8. Open the service → **Logs**. A good start shows, in order:
    - `Running upgrade … 0005_denylist`
    - `runtime role logins set`
-   - `catalogue synced` (`17 skills, 9 workflows, 4 pods` or similar)
+   - `catalogue synced` (`17 skills, 9 workflows, 5 pods` or similar)
    - `identity provider github (interim, ADR 0006); environment=test; …`
    - `Uvicorn running on http://0.0.0.0:10000`
 9. In a browser:

@@ -106,9 +106,9 @@ A pod is a ready-made delivery team: AI agents per role, the workflows they run,
 
 | Screen | Purpose | Business unit sees | Engineers see | Main actions |
 | --- | --- | --- | --- | --- |
-| **Pod catalogue** | Compare pods | Persona explainer strip; 4 pod cards (Brownfield Change, Greenfield Feature, Quality and Security, UX Review) with status, description, AI agents, best for, first-try pass, people accountable | Same cards with workflows and skill count instead of best for and pass rate | View pod · Preview the builder |
-| **Pod detail** (example: Brownfield Change Pod) | Sell or run one pod | Hero with Download one-pager and Request a pilot; Who is in the pod (3 agents + people accountable); How the pod works (11 steps, human gates as dashed amber boxes); What the client gets; Good fit when; Track record | Hero with run command; agents with their skills; same workflow strip; Active runs of this pod (table) | Back to Pods · Run id → Run detail |
-| **Pod builder** (Phase 3 preview, X-04) | Assemble a custom pod | Banner "Phase 3 preview, not in Release 1"; agent list with Add/Remove; Your pod; What comes with it (skill count, suggested workflow, people accountable); Save disabled | Same | Add/Remove agent (works in prototype) |
+| **Pod catalogue** | Compare pods | 5 pod tiles (Enterprise Application Modernization, Enterprise AI Engineering, Embedding Agentic Workflow, Digital Twin Workflow, QA Agentic Workflow) with photo, team avatars, description, role and problem counts | Cards with team chips and skill-area chips | View pod · Preview the builder |
+| **Pod detail** (example: QA Agentic Workflow Pod) | Sell or understand one pod | Hero with Talk to us and Download one-pager; Who is in the pod (role cards, first leads the pod); Truminds AI Skill Library (summary and skill areas); business problems; call to action | Role grid; skill library card with Browse skills; problems; Active runs of this pod; Fit check | Back to Pods · Run id → Run detail |
+| **Pod builder** (Phase 3 preview, X-04) | Assemble roles and skills into a custom pod | Static notice "Phase 3 preview, not in Release 1" | Same | Back to Pods |
 
 Pods in the design are examples; the Release-1 pod list and each pod's composition need sign-off (OQ-16).
 

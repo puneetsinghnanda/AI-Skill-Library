@@ -149,8 +149,9 @@ RP-V08.
 
 `brownfield-change` is SDD-02 §4 verbatim plus the `status` field that registry §10 row 24 made required. A
 workflow's status is never above the lowest status of its skills (SDD-01 §7), so the two workflows that start with
-`requirement-review` are `draft`. The four proposed workflows exist so the Quality and Security Pod resolves
-(POD-V04); SDD-02 has not confirmed them (SDD-10 O-03).
+`requirement-review` are `draft`. The four proposed workflows were written for the
+former Quality and Security Pod (`pod.v1`, removed); they stay as workflows, and SDD-02 has not confirmed them
+(SDD-10 O-03).
 
 ## Choosing a workflow: brownfield-change or brownfield-small
 

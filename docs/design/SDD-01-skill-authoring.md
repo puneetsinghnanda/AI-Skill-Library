@@ -545,12 +545,12 @@ deprecated_by: null                 # req when status = deprecated
 
 | Field | Rule |
 | --- | --- |
-| `skills[]` | Exactly the skills whose `skill.yaml` `agent` equals `id` and that are not deprecated, as `id@range`. A skill belongs to one role pack only. A skill from another role is never added here; a pod lends it to an agent through `cross_role_skills` ([SDD-10 §3.4](SDD-10-pods.md)) |
+| `skills[]` | Exactly the skills whose `skill.yaml` `agent` equals `id` and that are not deprecated, as `id@range`. A skill belongs to one role pack only. A skill from another role is never added here; another role pack holds it |
 | `rubrics[]` | One entry per skill in `skills[]`. `path` is the skill's `skill.yaml` `rubric`, under `skills/<id>/`. The role pack does not add or override rubric criteria; the reviewer always scores with the skill's own rubric (§8) |
 | `default_workflows[]` | Workflows that start or mostly run this role's skills. Each must use at least one skill in `skills[]`. The portal and `tsl` may suggest them to an engineer of this role; they never restrict which workflows the engineer can run |
-| `status` | Never above the lowest status of its skills and default workflows (same rule as §7 for workflows and POD-V07 for pods) |
+| `status` | Never above the lowest status of its skills and default workflows (same rule as §7 for workflows) |
 
-**How pods use role packs.** A pod agent is built from one role ([SDD-10 §3.4](SDD-10-pods.md)). The role pack of that agent is the one whose `id` equals `agents[].role`. `pod.v1` is closed and has no field that names a role pack. So the link is through the role id, and no pod file changes. Rule RP-V06 keeps the two files consistent: every skill on a pod agent is either in that agent's role pack or listed in the agent's `cross_role_skills`. An explicit, version-pinned reference (`agents[].role_pack: developer@^1.0`) needs a `pod.v1` change that SDD-10 owns; see O-12.
+**Pods and role packs.** Pods (`pod.v2`, [SDD-10](SDD-10-pods.md)) are teams of people with skill areas as display text. They name no role, skill id or role pack, so role packs and pods are not linked.
 
 ```mermaid
 erDiagram
@@ -558,8 +558,6 @@ erDiagram
   ROLE_PACK ||--|{ SKILL : "skills (agent = role)"
   ROLE_PACK ||--|{ RUBRIC : "rubric of each skill"
   ROLE_PACK }o--o{ WORKFLOW : "default_workflows"
-  POD_AGENT }o--|| ROLE : "agents[].role"
-  POD_AGENT }o--o{ SKILL : "cross_role_skills (other role packs)"
 ```
 
 **Versioning.** MAJOR when a skill or default workflow is removed or its range moves to a new major. MINOR when a skill or default workflow is added, or a range is narrowed. PATCH for `summary` or `title` wording. Every bump needs a CHANGELOG entry. Adding a skill to the catalogue under a role means a MINOR bump of that role's pack in the same pull request (RP-V02 fails otherwise).
@@ -573,7 +571,7 @@ erDiagram
 | RP-V03 | `rubrics[]` has one entry per skill; each `path` is that skill's `rubric` file and exists | Error |
 | RP-V04 | Every `default_workflows[]` entry resolves to a `workflow.v1` file in range and uses at least one skill in `skills[]` | Error |
 | RP-V05 | Status ≤ the lowest status of its skills and default workflows; `deprecated_by` set when deprecated | Error |
-| RP-V06 | For every pod agent: the role has a role pack, and every agent skill not in `cross_role_skills` is in that role pack | Error |
+| RP-V06 | Retired with `pod.v1`: pods no longer have agents to check against role packs | — |
 | RP-V07 | Version bumped vs `main` when content changed; bump class matches the rule above; CHANGELOG entry present | Error |
 | RP-V08 | No forbidden content (H4 detector); text limits: title ≤ 40, summary ≤ 200 characters | Error |
 
@@ -916,6 +914,6 @@ Failures exit 2 with a list of rule ids (US-15).
 | O-09 | Stage approvers who can promote to production | OQ-07 | Puneet |
 | O-10 | Secret scanner configuration that treats `FAKE-KEY-*` as test data only inside `evals/**` | Q12 | Shubham Bansal, SEC-01 |
 | O-11 | Role packs (§11.3, `role-pack.v1`) are a proposal written to close traceability GAP-04. Confirm they are still wanted; if not, delete `plugins/truminds/role-packs/`, the schema and RP-V rules, and mark FR-AGT-02's role-pack clause dropped in Doc 1 | PRD FR-AGT-02; PLN-01 ST-05.5 | Puneet |
-| O-12 | `pod.v1` agents cannot name a role pack (closed schema). Pods link to role packs through `agents[].role` only (RP-V06). An explicit pinned `agents[].role_pack` field is an additive `pod.v1` change that SDD-10 must accept | SDD-10 §3.3 | Abhishek Verma, Ekjot Singh (SDD-10) |
+| O-12 | Closed: `pod.v1` was removed. `pod.v2` pods name no role or role pack (SDD-10 §2) | SDD-10 §2 | — |
 | O-13 | FR-AGT-02 says the plugin "installs one role pack per agent". SDD-05 force-enables one plugin with every skill, so a role pack cannot limit installation. Accept "ships" in place of "installs", or ask for one plugin per role (a change to SDD-05 §6) | PRD FR-AGT-02; SDD-05 §6 | Puneet |
 | O-14 | `status-report` is in no workflow, so the Delivery Manager role pack lists only `estimate` as a default workflow | §11.3; SDD-02 | SDD-02 owners |

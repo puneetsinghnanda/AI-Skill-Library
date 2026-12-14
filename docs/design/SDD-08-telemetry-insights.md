@@ -138,7 +138,7 @@ This is the full list of routes the service serves. Write routes are specified i
 | GET | `/v1/status` | `Portal.Read` | Any | SDD-09 E02 |
 | GET | `/v1/catalogue/summary`, `/v1/catalogue/skills`, `/v1/catalogue/skills/{skill_id}`, `/v1/catalogue/releases`, `/v1/catalogue/pods` | `Portal.Read` | Any (class A) | SDD-09 E03–E05, E07, E08 |
 | GET | `/v1/catalogue/skills/{skill_id}/quality` | `Portal.Read` | Engineer family (scope); skill owners | SDD-09 E06 |
-| GET | `/v1/pods/{pod_id}`, `/metrics`, `/one-pager` | `Portal.Read` | Any (fields by role) | SDD-09 E09, E10, E13 |
+| GET | `/v1/pods/{pod_id}` | `Portal.Read` | Any (class A) | SDD-09 E09 |
 | GET | `/v1/pods/{pod_id}/runs`, `/v1/pods/{pod_id}/fit` | `Portal.Read` | Engineer family (scope) | SDD-09 E11, E12 |
 | GET | `/v1/capability-map` | `Portal.Read` | Any (class A) | SDD-09 E14 |
 | GET | `/v1/insights/business` | `Portal.Read` | Any (class A) | SDD-09 E15 |
@@ -354,9 +354,9 @@ SDD-07 owns the key lifecycle. This is the wire contract the service implements.
 Tracker Q10 asked whether the portal reads the marketplace repo directly or syncs it. **Decision: sync into the database.** The read API then needs no GitHub token, and catalogue rows can be joined to run data.
 
 - Trigger: `release` webhook (action `published`) from the marketplace repo, plus an hourly poll of the latest `vX.Y.Z` tag as a fallback.
-- Source: the release tag's tree, read with a read-only token: `plugins/truminds/skills/*/skill.yaml` (schema `skill-metadata.v1`), `plugins/truminds/workflows/*.yaml`, `pods/*.yaml` (SDD-10) and `CHANGELOG.md`.
+- Source: the release tag's tree, read with a read-only token: `plugins/truminds/skills/*/skill.yaml` (schema `skill-metadata.v1`), `plugins/truminds/workflows/*.yaml`, `pods/*/pod.yaml` (`pod.v2`, SDD-10) and `CHANGELOG.md`.
 - Each file is validated against its schema. A bad file skips that item and raises alert AL-19 (OPS-02); the rest still sync.
-- Writes `catalogue_releases`, `skills`, `skill_versions`, `workflows`, `workflow_versions`, `workflow_steps`, `pods`, `pod_versions` in one transaction. Old versions are kept.
+- Writes `catalogue_releases`, `skills`, `skill_versions`, `workflows`, `workflow_versions`, `workflow_steps` and `pods` in one transaction. Old skill and workflow versions are kept; pods are upserted, and a pod that left the repo is deleted when no run references it (SDD-10 §8.2).
 
 The portal needs fields that `skill-metadata.v1` does not have yet: `title`, `summary`, `phase`, `domains[]`, and a `portal` block (`why_clients_care[]`, `client_receives[]`). SDD-01 must add them (§13).
 
@@ -541,7 +541,6 @@ erDiagram
   skills ||--o{ skill_versions : has
   workflows ||--o{ workflow_versions : has
   workflow_versions ||--o{ workflow_steps : defines
-  pods ||--o{ pod_versions : has
   pods ||--o{ runs : "tagged on"
   runs ||--o{ steps : has
   skill_versions ||--o{ steps : "used by"
@@ -701,38 +700,20 @@ CREATE TABLE workflow_steps (
   PRIMARY KEY (workflow_id, version, seq),
   FOREIGN KEY (workflow_id, version) REFERENCES workflow_versions);
 
-CREATE TABLE pods (                                        -- table names: this document; values: SDD-10 §3
-  id text PRIMARY KEY, title text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('brownfield','greenfield','quality','ux')),
-  status text NOT NULL CHECK (status IN ('draft','pilot','production','deprecated')),   -- status of current_version
-  owner_pseudonym text,
-  current_version text);
-CREATE TABLE pod_versions (
-  pod_id text NOT NULL REFERENCES pods, version text NOT NULL,
-  status text NOT NULL CHECK (status IN ('draft','pilot','production','deprecated')),
-  definition jsonb NOT NULL,      -- the validated pod.yaml (pod.v1, SDD-10 §3) plus one_pager_md (≤ 20 KB, SDD-09 §12)
-  source_sha text NOT NULL,       -- skill-library commit of the release tag
-  published_at timestamptz, PRIMARY KEY (pod_id, version));
-CREATE TABLE pod_agents (
-  pod_id text NOT NULL, version text NOT NULL, agent_key text NOT NULL,
-  role text NOT NULL, display_name text NOT NULL, engineers int NOT NULL,
-  PRIMARY KEY (pod_id, version, agent_key),
-  FOREIGN KEY (pod_id, version) REFERENCES pod_versions);
-CREATE TABLE pod_agent_skills (
-  pod_id text NOT NULL, version text NOT NULL, agent_key text NOT NULL, skill_id text NOT NULL REFERENCES skills,
-  skill_range text NOT NULL, cross_role boolean NOT NULL DEFAULT false,
-  PRIMARY KEY (pod_id, version, agent_key, skill_id),
-  FOREIGN KEY (pod_id, version, agent_key) REFERENCES pod_agents);
-CREATE TABLE pod_workflows (
-  pod_id text NOT NULL, version text NOT NULL, workflow_id text NOT NULL, workflow_range text NOT NULL,
-  PRIMARY KEY (pod_id, version, workflow_id),
-  FOREIGN KEY (pod_id, version) REFERENCES pod_versions);
+-- Pods as migration 0009_pods_v2 leaves them (SDD-10 §8). 0001 created pods with kind, status,
+-- owner_pseudonym and current_version, plus pod_versions, pod_agents, pod_agent_skills and
+-- pod_workflows for pod.v1; 0009 drops all of that.
+CREATE TABLE pods (
+  id text PRIMARY KEY, title text NOT NULL,          -- title = pod.v2 name
+  sort_order int NOT NULL DEFAULT 99,                -- pod.v2 order
+  definition jsonb NOT NULL DEFAULT '{}',            -- the validated pod.yaml (pod.v2)
+  source_sha text);
 
 -- ===== Runs (projected from events) =====
 CREATE TABLE runs (
   id text PRIMARY KEY CHECK (id ~ '^run_[0-9A-HJKMNP-TV-Z]{26}$'),
   system_id uuid REFERENCES systems, project_id uuid REFERENCES projects,   -- project denormalised for filters
-  workflow_id text, workflow_version text, pod_id text REFERENCES pods, pod_version text,   -- pod pinned at start (SDD-10 §5)
+  workflow_id text, workflow_version text, pod_id text REFERENCES pods, pod_version text,   -- pod from run.started (SDD-10 §5); pod_version unused since pod.v2
   ticket_ref text, user_id uuid REFERENCES users,
   status text CHECK (status IN ('RUNNING','PAUSED_INPUT','PAUSED_APPROVAL','COMPLETED')),
   end_reason text CHECK (end_reason IN ('pr_opened','completed','aborted','rejected','cancelled','lock_released','archived')),  -- SDD-02 §5.1, SDD-12 §8.2
@@ -1015,7 +996,7 @@ SDD-09 refers to these ids. "Period" is the filter the screen applies. Every rat
 | M-08 | Engineers using the library | Distinct `user_id` with `runs_started > 0` | `user_daily`, `agg_user_month` |
 | M-09 | Active pods | Distinct `(pod_id, system_id)` with `last_activity_at` in period | `mv_pod_engagement` |
 | M-10 | Most-used pods | M-09 grouped by `pod_id` | `mv_pod_engagement` |
-| M-11 | Ready-made pods | Pods with `status IN ('production','pilot')` | `pods` |
+| M-11 | Ready-made pods | Count of pods (pods have no status since `pod.v2`) | `pods` |
 | M-12 | Runs by status | Count of runs per `status`; aborted = `end_reason='aborted'`, broken down by `end_code` label | `runs` |
 | M-13 | Oldest wait | `now() - min(since)` over `v_run_waiting` where kind = question | `v_run_waiting` |
 | M-14 | Step outcomes | Σ `o_*` ÷ Σ`decisions`; total = Σ`decisions` ("harness decisions") | `mv_skill_daily` |
@@ -1117,7 +1098,7 @@ Admin steps, in order: create `otel` token (§9.3) → put it in managed setting
 | SDD-01 | Add `title`, `summary`, `phase`, `domains[]`, `portal{}` to `skill-metadata.v1` |
 | SDD-04 | `tsl` sends `session.*`, `step.started`, new fields; keeps E-ING-02 events queued; derives `device_id` |
 | SDD-05 | New spike S-10 (OTel names and attributes) |
-| SDD-10 | `pod.v1` fields listed in `pod_versions.definition`; `run.started.pod` (from `tsl.yaml` or a run flag) |
+| SDD-10 | `pod.v2` stored in `pods.definition`; `run.started.pod` (from `tsl state start --pod`) |
 
 ## 14. Done criteria
 
@@ -1140,7 +1121,7 @@ Admin steps, in order: create `otel` token (§9.3) → put it in managed setting
 | OTel metric and event names and attributes (unverified) | new, spike S-10 | Shubham Bansal |
 | Whether `session_id` reaches `tsl` (U-06) | SDD-05 S-08 | Shubham Bansal |
 | PRD §5 "first-pass acceptance" uses `artifact_edited.changed_ratio`, which no event carries; PRD and stories use event names (`run_started`, `skill_finished`) that differ from Doc 5 (`run.started`, `step.decided`) | new | TBD by Puneet |
-| Closed by the [registry](../architecture/registry.md) §10: skill and pod status use SDD-01 / SDD-10 words `draft/pilot/production/deprecated`; pod tables use this document's names | new | Abhishek Verma, Ekjot Singh |
+| Closed by the [registry](../architecture/registry.md) §10: skill status uses the SDD-01 words `draft/pilot/production/deprecated`; pods have no status since `pod.v2` | new | Abhishek Verma, Ekjot Singh |
 | How a run is tagged with a pod (`tsl.yaml` default or a run flag) | OQ-16 | Abhishek Verma, Ekjot Singh |
 | Who creates `systems`, `system_repos` and role grants (admin flow) | Q30 | TBD by Puneet (SDD-13) |
 | Postgres row-level security as a second guard behind app-level scope filtering | new | Gaurav Saini |

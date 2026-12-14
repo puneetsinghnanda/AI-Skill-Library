@@ -112,14 +112,15 @@ Phase 1 holds 10 skills because `brownfield-change` (Doc 5 §3.3) cannot run end
 | `ux-review` | 2 | Figma MCP, read-only |
 | `estimate` | 2 | Read-only |
 
-**Pods** (Doc 4 §2.0.3; the list and composition need sign-off, OQ-16)
+**Pods** (SDD-10 §4; the five forward-deployed pods from the [pods change spec](../pods-change/PODS-CHANGE-SPEC.md); sign-off OQ-16)
 
-| Pod (example names from Doc 4) | Phase | Built from |
+| Pod | Phase | Built from |
 | --- | --- | --- |
-| Brownfield Change | 2 | `brownfield-change` |
-| Greenfield Feature | 2 | `greenfield-feature` |
-| Quality and Security | 2 | `test-plan`, `test-automation`, `threat-model`, `secure-code-review` |
-| UX Review | 2 | `ux-review` |
+| Enterprise Application Modernization | 2 | `pods/application-modernization-pod/pod.yaml` |
+| Enterprise AI Engineering | 2 | `pods/enterprise-ai-engineering-pod/pod.yaml` |
+| Embedding Agentic Workflow | 2 | `pods/embedding-agentic-workflow-pod/pod.yaml` |
+| Digital Twin Workflow | 2 | `pods/digital-twin-workflow-pod/pod.yaml` |
+| QA Agentic Workflow | 2 | `pods/qa-agentic-workflow-pod/pod.yaml` |
 | Pod builder | 3 | X-04, US-22 |
 
 ### 2.4 Open questions by phase (Q18)
@@ -269,7 +270,7 @@ A contract is a file in `schemas/` (JSON Schema 2020-12) or an OpenAPI file. The
 | Events | Event body schemas v1 (Doc 5 §5.3) | TL | HX (`tsl` emits), CC (hooks emit `hook.decision`) | Doc 5 §5, SDD-08 |
 | Ingest API | `POST /v1/events`, `/v1/keys`, `/v1/me`, webhook | TL | HX (`tsl`), UA (`tsl login`), CI | Doc 5 §5.1, SDD-08 |
 | Read API | OpenAPI for portal reads | TL | Portal UI | SDD-09 |
-| Pod | `pod.v1` | SK | TL (pod pages) | SDD-10 |
+| Pod | `pod.v2` | SK | TL (pod pages) | SDD-10 |
 | Managed settings | `managed-settings.json` template | CC | Claude org admin (TBD by Puneet), SDD-13 | SDD-05 §6.2 |
 
 ### 5.3 Provides and consumes, by area
@@ -440,7 +441,7 @@ flowchart LR
 | ST-10.5 | Insights (Business), capability map (no client names, X-13) | TL | ST-10.1 | 2 |
 | ST-10.6 | Pods and pod detail screens | TL | ST-11.2 | 2 |
 | **EP-11** | | | | |
-| ST-11.1 | `pod.v1` format | SK | ST-01.3 | 2 |
+| ST-11.1 | `pod.v2` format | SK | ST-01.3 | 2 |
 | ST-11.2 | Release-1 pod files (OQ-16) | SK | ST-11.1, ST-04.5 | 2 |
 | ST-11.3 | Pod builder (US-22, X-04) | SK, TL | G2 | 3 |
 | **EP-12** | | | | |
