@@ -38,6 +38,9 @@ jobs:
                 "ok\t\($runs[0].name)"
               end
         run: |
+          # Without pipefail, a failed `gh api` in the pipe below leaves `jq -s` printing "[]" with
+          # status 0, so the job would report "all checks passed" without having read any check.
+          set -o pipefail
           sleep 30   # let path-filtered workflows register their check runs
           for _ in $(seq 1 110); do
             runs="$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
