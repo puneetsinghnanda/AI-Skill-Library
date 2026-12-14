@@ -246,12 +246,10 @@ All routes are served by the insights service (SDD-08 layout, `app.main:app`). E
 | GET | `/v1/catalogue/skills/{skill_id}` | `Portal.Read` | Any (class A) | SDD-09 E05 |
 | GET | `/v1/catalogue/skills/{skill_id}/quality` | `Portal.Read` | Engineer family (scope); `skill_owner`, `stage_approver` (own skills) | SDD-09 E06 |
 | GET | `/v1/catalogue/releases` | `Portal.Read` | Any (class A) | SDD-09 E07 |
-| GET | `/v1/catalogue/pods` | `Portal.Read` | Any (fields by role, SDD-10 §6.1) | SDD-09 E08, SDD-10 §6.6 |
-| GET | `/v1/pods/{pod_id}` | `Portal.Read` | Any (fields by role) | SDD-09 E09 |
-| GET | `/v1/pods/{pod_id}/metrics` | `Portal.Read` | Any | SDD-09 E10 |
+| GET | `/v1/catalogue/pods` | `Portal.Read` | Any (class A) | SDD-09 E08, SDD-10 §6 |
+| GET | `/v1/pods/{pod_id}` | `Portal.Read` | Any (class A) | SDD-09 E09 |
 | GET | `/v1/pods/{pod_id}/runs` | `Portal.Read` | Engineer family (scope) | SDD-09 E11 |
 | GET | `/v1/pods/{pod_id}/fit?system=` | `Portal.Read` | Engineer family on that system | SDD-09 E12 |
-| GET | `/v1/pods/{pod_id}/one-pager` | `Portal.Read` | Any | SDD-09 E13 |
 | GET | `/v1/capability-map` | `Portal.Read` | Any (class A) | SDD-09 E14 |
 | GET | `/v1/insights/business` | `Portal.Read` | Any (class A) | SDD-09 E15 |
 | GET | `/v1/me/home` | `Portal.Read` | Engineer family (own) | SDD-09 E16 |

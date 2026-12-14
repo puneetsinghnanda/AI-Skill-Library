@@ -59,7 +59,7 @@ def load(root: Path) -> SchemaSet:
             t, v = str(item["event_type"]), int(item["version"])
             events[(t, v)] = _validator(path)
             latest[t] = max(latest.get(t, 0), v)
-        elif kind == "file" and item["id"] in ("skill-metadata.v1", "workflow.v1", "pod.v1"):
+        elif kind == "file" and item["id"] in ("skill-metadata.v1", "workflow.v1", "pod.v2"):
             files[item["id"]] = _validator(path)
     if envelope is None:
         raise RuntimeError("schemas/index.json has no event-envelope.v1")

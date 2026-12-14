@@ -103,9 +103,7 @@ def business(
         most = conn.execute(
             text(
                 "SELECT e.pod_id, p.title, count(*) AS n FROM mv_pod_engagement e JOIN pods p ON "
-                ""
-                "p.id = e.pod_id "
-                "WHERE p.status IN ('production','pilot') AND "
+                "p.id = e.pod_id WHERE "
                 f"{wa.replace('last_activity_at', 'e.last_activity_at')} "
                 f"GROUP BY 1, 2 ORDER BY 3 DESC, 1 LIMIT 5"
             ),

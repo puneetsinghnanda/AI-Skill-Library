@@ -28,7 +28,7 @@ def _run_events(world: Any, key: str, run_id: str, sess: str) -> list[dict[str, 
     return [
         event(
             "run.started",
-            run_started(world.system, session=sess, pod="brownfield-change-pod"),
+            run_started(world.system, session=sess, pod="application-modernization-pod"),
             run_id,
             t[0],
         ),
@@ -191,7 +191,7 @@ def test_full_run_projection(
         snap = _snapshot(c, run_id)
         assert snap["run"][3:6] == ("COMPLETED", "pr_opened", "design")
         assert snap["run"][6] == "High" and snap["run"][7] is False
-        assert snap["run"][2] == "brownfield-change-pod"
+        assert snap["run"][2] == "application-modernization-pod"
         assert len(snap["steps"]) == 2
         assert snap["q"] == [("Q-01", True, True)]
         assert snap["a"] == [("G-design", "approve", True)]

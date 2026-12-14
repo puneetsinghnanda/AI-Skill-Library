@@ -126,7 +126,7 @@ def dataset(
             i % 2 == 0,
             world.repo,
             f"ORD-{i}",
-            pod="brownfield-change-pod" if i < 6 else None,
+            pod="application-modernization-pod" if i < 6 else None,
         )
         runs_a.append(r)
         evs_a += e
@@ -214,8 +214,8 @@ CLASS_B = [
     "/v1/insights/engineering/usage",
     "/v1/insights/engineering/health",
     "/v1/catalogue/skills/design/quality",
-    "/v1/pods/brownfield-change-pod/runs",
-    "/v1/pods/brownfield-change-pod/fit?system=SYS-ORD",
+    "/v1/pods/application-modernization-pod/runs",
+    "/v1/pods/application-modernization-pod/fit?system=SYS-ORD",
 ]
 
 
@@ -539,51 +539,66 @@ def test_skill_owner_scope(
     assert q2["scope_level"] == "systems" and q2["causes"]
 
 
+POD_IDS = [
+    "application-modernization-pod",
+    "enterprise-ai-engineering-pod",
+    "embedding-agentic-workflow-pod",
+    "digital-twin-workflow-pod",
+    "qa-agentic-workflow-pod",
+]
+OLD_POD_IDS = [
+    "brownfield-change-pod",
+    "greenfield-feature-pod",
+    "quality-security-pod",
+    "ux-review-pod",
+]
+
+
 def test_pods_routes(
     client: TestClient,
     token: TokenFactory,
     people: dict[str, Person],
     world: Any,
     dataset: dict[str, Any],
-    owner_db: Engine,
 ) -> None:
     he, hb = portal(token, people["eng"]), portal(token, people["biz"])
-    cards = client.get("/v1/catalogue/pods", headers=he).json()["data"]["items"]
-    bf = next(x for x in cards if x["id"] == "brownfield-change-pod")
-    assert bf["workflows"] and bf["skill_count"] > 0 and "metrics" not in bf
+    # every role sees the five pods, in catalogue order, with the same fields (SDD-10 §6)
+    for h in (he, hb):
+        cards = client.get("/v1/catalogue/pods", headers=h).json()["data"]["items"]
+        assert [c["id"] for c in cards] == POD_IDS
+        for c in cards:
+            assert set(c) == {
+                "id",
+                "name",
+                "short_name",
+                "description",
+                "team",
+                "skill_library",
+                "business_problems",
+                "engagements",
+            }
+    qa = client.get("/v1/pods/qa-agentic-workflow-pod", headers=hb).json()["data"]
+    assert qa["name"] == "QA Agentic Workflow Pod" and qa["short_name"] == "QA Agentic Workflow"
+    assert qa["team"][0] == "Forward Deployed Engineering (FDE) Lead" and len(qa["team"]) == 7
+    assert len(qa["business_problems"]) == 7 and len(qa["skill_library"]["skills"]) == 6
+    # featured puts the pod with runs first
+    featured = client.get("/v1/catalogue/pods?sort=featured", headers=hb).json()["data"]["items"]
+    assert featured[0]["id"] == "application-modernization-pod" and featured[0]["engagements"] >= 1
+    # the old pods are gone
+    for old in OLD_POD_IDS:
+        assert client.get(f"/v1/pods/{old}", headers=he).status_code == 404
+    # runs of a pod and the fit check stay engineer-only
+    pid = "application-modernization-pod"
+    runs = client.get(f"/v1/pods/{pid}/runs", headers=he).json()["data"]["items"]
+    assert runs and all(r["pod"] == pid for r in runs)
+    assert client.get(f"/v1/pods/{pid}/runs", headers=hb).status_code == 403
+    fit = client.get(f"/v1/pods/{pid}/fit?system={world.system}", headers=he).json()["data"]
+    assert fit["checks"] == []  # pod.v2 declares no requirements
     assert (
-        client.get("/v1/pods/brownfield-change-pod", headers=hb).status_code == 404
-    )  # draft hidden from Business
-    d = client.get("/v1/pods/brownfield-change-pod", headers=he).json()["data"]
-    assert d["flow"] and "step_id" in d["flow"][0] and d["agents"][0]["skills"]
-    m = client.get("/v1/pods/brownfield-change-pod/metrics?period=all", headers=he).json()["data"]
-    assert (m["status"] == "ok" and m["completed_runs"] >= 3) or m == {"status": "no_data"}
-    runs = client.get("/v1/pods/brownfield-change-pod/runs", headers=he).json()["data"]["items"]
-    assert runs and all(r["pod"] == "brownfield-change-pod" for r in runs)
-    fit = client.get(
-        f"/v1/pods/brownfield-change-pod/fit?system={world.system}", headers=he
-    ).json()["data"]
-    assert {c["key"]: c["status"] for c in fit["checks"]}["docker"] == "confirm_locally"
-    assert (
-        client.get(
-            f"/v1/pods/brownfield-change-pod/fit?system={world.other_system}", headers=he
-        ).status_code
-        == 404
+        client.get(f"/v1/pods/{pid}/fit?system={world.other_system}", headers=he).status_code == 404
     )
-    one = client.get("/v1/pods/brownfield-change-pod/one-pager", headers=he).json()["data"]
-    assert one["markdown"] and one["internal_only"] is True
-    # a pilot pod is visible to Business with aggregate fields only
-    with owner_db.begin() as c:
-        c.execute(text("UPDATE pods SET status = 'pilot' WHERE id = 'quality-security-pod'"))
-        c.execute(
-            text("UPDATE pod_versions SET status = 'pilot' WHERE pod_id = 'quality-security-pod'")
-        )
-    biz_cards = client.get("/v1/catalogue/pods", headers=hb).json()["data"]["items"]
-    q = next(x for x in biz_cards if x["id"] == "quality-security-pod")
-    assert "metrics" in q and "workflows" not in q and "skill_count" not in q
-    detail = client.get("/v1/pods/quality-security-pod", headers=hb).json()["data"]
-    assert "step_id" not in detail["flow"][0] and "skills" not in detail["agents"][0]
-    assert client.get("/v1/pods/quality-security-pod/one-pager", headers=hb).status_code == 200
+    assert client.get(f"/v1/pods/{pid}/metrics", headers=he).status_code == 404
+    assert client.get(f"/v1/pods/{pid}/one-pager", headers=he).status_code == 404
 
 
 def test_status(

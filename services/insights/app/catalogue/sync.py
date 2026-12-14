@@ -3,7 +3,8 @@
 The source is a checked-out release tree (``CATALOGUE_SOURCE_DIR`` or ``python -m app.admin
 catalogue sync --path``). Each file is validated against its schema; a bad file skips that item
 (``insights_catalogue_items_skipped_total``, alert AL-19) and the rest still sync, in one
-transaction. Old versions are kept; existing pod versions are never edited.
+transaction. Old skill and workflow versions are kept; a pod (pod.v2) holds only its current
+definition.
 """
 
 from __future__ import annotations
@@ -26,7 +27,6 @@ from app.obs import metrics
 from app.timeutil import utcnow
 
 log = logging.getLogger("insights.catalogue")
-MAX_ONE_PAGER = 20 * 1024
 
 
 @dataclass
@@ -254,10 +254,11 @@ def _workflows(
         res.workflows += 1
 
 
-def _pods(
-    conn: Connection, root: Path, s: Settings, skills: set[str], commit: str, res: SyncResult
-) -> None:
-    v = load(s.schemas_dir).file_validator("pod.v1")
+def _pods(conn: Connection, root: Path, s: Settings, commit: str, res: SyncResult) -> None:
+    """pod.v2 (SDD-10 §8.2): upsert every valid pod; drop a pod gone from the repo unless a run
+    still references it."""
+    v = load(s.schemas_dir).file_validator("pod.v2")
+    seen: list[str] = []
     for f in sorted((root / "pods").glob("*/pod.yaml")):
         try:
             d = yaml.safe_load(f.read_text(encoding="utf-8"))
@@ -268,96 +269,28 @@ def _pods(
         if err:
             _skip(res, "pod", f.parent.name, err)
             continue
-        one = f.parent / str(d.get("one_pager") or "one-pager.md")
-        md = one.read_text(encoding="utf-8") if one.exists() else ""
-        if len(md.encode()) > MAX_ONE_PAGER:
-            _skip(res, "pod", f.parent.name, "one-pager.md over 20 KB")
+        if d["id"] != f.parent.name:
+            _skip(res, "pod", f.parent.name, "id does not match the folder")
             continue
-        agent_skills = [
-            (a["key"], _split(str(x))) for a in d.get("agents") or [] for x in a.get("skills") or []
-        ]
-        if any(sk not in skills for _k, (sk, _r) in agent_skills):
-            _skip(res, "pod", f.parent.name, "references an unknown skill")
-            continue
-        pid, ver = str(d["id"]), str(d["version"])
         conn.execute(
             text(
-                "INSERT INTO pods (id, title, kind, status, owner_pseudonym, current_version) "
-                "VALUES (:i, :t, :k, :s, :o, :v) "
-                "ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, kind = EXCLUDED.kind, "
-                "status = EXCLUDED.status, "
-                "owner_pseudonym = EXCLUDED.owner_pseudonym, current_version = "
-                "EXCLUDED.current_version"
+                "INSERT INTO pods (id, title, sort_order, definition, source_sha) "
+                "VALUES (:i, :t, :o, CAST(:d AS jsonb), :sha) "
+                "ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, "
+                "sort_order = EXCLUDED.sort_order, definition = EXCLUDED.definition, "
+                "source_sha = EXCLUDED.source_sha"
             ),
-            {
-                "i": pid,
-                "t": d["title"],
-                "k": d["kind"],
-                "s": d["status"],
-                "o": d.get("owner"),
-                "v": ver,
-            },
+            {"i": d["id"], "t": d["name"], "o": d["order"], "d": json.dumps(d), "sha": commit},
         )
-        new = conn.execute(
-            text(
-                "INSERT INTO pod_versions (pod_id, version, status, definition, source_sha, "
-                "published_at) "
-                "VALUES (:i, :v, :s, CAST(:d AS jsonb), :sha, now()) ON CONFLICT DO NOTHING "
-                "RETURNING version"
-            ),
-            {
-                "i": pid,
-                "v": ver,
-                "s": d["status"],
-                "d": json.dumps({**d, "one_pager_md": md}, default=str),
-                "sha": commit,
-            },
-        ).scalar()
-        if new:
-            for a in d.get("agents") or []:
-                conn.execute(
-                    text(
-                        "INSERT INTO pod_agents (pod_id, version, agent_key, role, display_name, "
-                        ""
-                        "engineers) "
-                        "VALUES (:p, :v, :k, :r, :n, :e)"
-                    ),
-                    {
-                        "p": pid,
-                        "v": ver,
-                        "k": a["key"],
-                        "r": a["role"],
-                        "n": a["display_name"],
-                        "e": a.get("engineers", 1),
-                    },
-                )
-                cross = {
-                    str(c.get("skill"))
-                    for c in a.get("cross_role_skills") or []
-                    if isinstance(c, dict)
-                }
-                for ref in a.get("skills") or []:
-                    sk, rng = _split(str(ref))
-                    conn.execute(
-                        text(
-                            "INSERT INTO pod_agent_skills (pod_id, version, agent_key, skill_id, "
-                            ""
-                            "skill_range, cross_role) "
-                            "VALUES (:p, :v, :k, :s, :r, :c) ON CONFLICT DO NOTHING"
-                        ),
-                        {"p": pid, "v": ver, "k": a["key"], "s": sk, "r": rng, "c": sk in cross},
-                    )
-            for ref in d.get("workflows") or []:
-                wid, rng = _split(str(ref))
-                conn.execute(
-                    text(
-                        "INSERT INTO pod_workflows (pod_id, version, workflow_id, "
-                        "workflow_range) "
-                        "VALUES (:p, :v, :w, :r) ON CONFLICT DO NOTHING"
-                    ),
-                    {"p": pid, "v": ver, "w": wid, "r": rng},
-                )
+        seen.append(d["id"])
         res.pods += 1
+    conn.execute(
+        text(
+            "DELETE FROM pods p WHERE NOT (p.id = ANY(:seen)) "
+            "AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.pod_id = p.id)"
+        ),
+        {"seen": seen},
+    )
 
 
 def sync(
@@ -400,7 +333,7 @@ def sync(
         )
         skills = _skills(conn, root, s, tag, res)
         _workflows(conn, root, s, skills, res)
-        _pods(conn, root, s, skills, commit_sha, res)
+        _pods(conn, root, s, commit_sha, res)
     metrics.CATALOGUE_LAST_SYNC.set(utcnow().timestamp())
     metrics.CATALOGUE_UNSYNCED.set(0)
     return res

@@ -279,14 +279,11 @@ def run_started(conn: Connection, ev: Ev) -> None:
     ).first()
     if sysrow is None:
         raise Parked("unknown_system", 300)
-    pod_id = pod_version = None
+    pod_id = pod_version = None  # pod.v2 pods have no versions; pod_version stays NULL
     if b.get("pod"):
-        pod = conn.execute(
-            text("SELECT id, current_version FROM pods WHERE id = :p"), {"p": b["pod"]}
-        ).first()
-        if pod is None:
+        pod_id = conn.execute(text("SELECT id FROM pods WHERE id = :p"), {"p": b["pod"]}).scalar()
+        if pod_id is None:
             raise Parked("unknown_pod", 300)
-        pod_id, pod_version = pod.id, pod.current_version
     run = ensure_run(conn, run_id, ev.t, ev.user_id)
     wins = status_wins(conn, run, ev)
     conn.execute(

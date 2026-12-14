@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None, settings: Any = None) -> int:
                     "system": code,
                     "plugin_version": "0.1.0",
                     "pinned_skills": {"design": "1.4.0"},
-                    "pod": "brownfield-change-pod",
+                    "pod": "application-modernization-pod",
                 },
                 run_id,
                 t0,

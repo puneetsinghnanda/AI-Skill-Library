@@ -1682,44 +1682,11 @@
         "parameters": [
           {
             "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "in": "query",
-            "name": "kind",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "pattern": "^(brownfield|greenfield|quality|ux)$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Kind"
-            }
-          },
-          {
-            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
-              "default": "status",
-              "pattern": "^(status|featured)$",
+              "default": "order",
+              "pattern": "^(order|featured)$",
               "title": "Sort",
               "type": "string"
             }
@@ -1781,7 +1748,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "E08 pod cards (class A; fields by role)",
+        "summary": "E08 pod cards (class A)",
         "tags": [
           "read"
         ]
@@ -3183,23 +3150,6 @@
               "title": "Pod Id",
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 20,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Version"
-            }
           }
         ],
         "responses": {
@@ -3226,7 +3176,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "E09 pod detail (class A; fields by role)",
+        "summary": "E09 pod detail (class A)",
         "tags": [
           "read"
         ]
@@ -3234,6 +3184,7 @@
     },
     "/v1/pods/{pod_id}/fit": {
       "get": {
+        "description": "A pod.v2 pod declares no machine-checkable requirements, so the list is empty; the\nendpoint still checks access to the pod and the system.",
         "operationId": "fit_v1_pods__pod_id__fit_get",
         "parameters": [
           {
@@ -3282,112 +3233,6 @@
           }
         },
         "summary": "E12 fit check for a system (class B)",
-        "tags": [
-          "read"
-        ]
-      }
-    },
-    "/v1/pods/{pod_id}/metrics": {
-      "get": {
-        "operationId": "metrics_v1_pods__pod_id__metrics_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pod_id",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z][a-z0-9-]{2,60}$",
-              "title": "Pod Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "period",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Period"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Metrics V1 Pods  Pod Id  Metrics Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "E10 pod track record (class A)",
-        "tags": [
-          "read"
-        ]
-      }
-    },
-    "/v1/pods/{pod_id}/one-pager": {
-      "get": {
-        "operationId": "one_pager_v1_pods__pod_id__one_pager_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pod_id",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z][a-z0-9-]{2,60}$",
-              "title": "Pod Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response One Pager V1 Pods  Pod Id  One Pager Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "E13 pod one-pager text with current metrics (class A)",
         "tags": [
           "read"
         ]

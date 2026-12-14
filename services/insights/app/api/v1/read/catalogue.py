@@ -82,9 +82,7 @@ def summary(request: Request, p: Principal = Depends(portal_read)) -> dict[str, 
     with tx("read", s) as conn:
         require_any_grant(p.scope(conn, s))
         skills = skill_rows(conn)
-        pods_ready = conn.execute(
-            text("SELECT count(*) FROM pods WHERE status IN ('production','pilot')")
-        ).scalar_one()
+        pods_ready = conn.execute(text("SELECT count(*) FROM pods")).scalar_one()
         rel = conn.execute(
             text(
                 "SELECT tag, plugin_version, released_at FROM catalogue_releases "
@@ -292,15 +290,6 @@ def skill_detail(
             ),
             {"k": skill_id},
         ).all()
-        pods = conn.execute(
-            text(
-                "SELECT DISTINCT p.id, p.title, p.status FROM pod_agent_skills a JOIN pods p ON "
-                "p.id = a.pod_id "
-                "AND p.current_version = a.version WHERE a.skill_id = :k AND p.status <> "
-                "'deprecated' ORDER BY p.id"
-            ),
-            {"k": skill_id},
-        ).all()
         workflows = _workflow_positions(conn, skill_id)
         as_of = data_as_of(conn, ["mv_skill_daily"])
     bands = (q.h or 0) + (q.m or 0) + (q.l or 0)
@@ -350,11 +339,6 @@ def skill_detail(
             }
             for v in versions
             if v.status != "draft" or sc.engineer_family
-        ],
-        "pods": [
-            {"id": x.id, "title": x.title}
-            for x in pods
-            if x.status != "draft" or sc.engineer_family
         ],
         "workflows": workflows,
     }
