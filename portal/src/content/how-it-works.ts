@@ -38,9 +38,9 @@ export const STEPS: StepCard[] = [
   {
     title: 'Choose a workflow or a pod',
     who: 'Engineer · Delivery manager',
-    desc: 'Pick from the catalogue, for example the brownfield-change workflow or the Brownfield Change Pod. The Truminds plugin is already installed and enabled on every company seat.',
+    desc: 'Pick from the catalogue, for example the brownfield-change workflow, or propose one of the pods. The Truminds plugin is already installed and enabled on every company seat.',
     commands: ['/truminds:status'],
-    client: 'The pod you proposed decides which AI roles and workflows the team uses.',
+    client: 'The pod you proposed decides which roles are in the team.',
   },
   {
     title: 'Run it in Claude Code',

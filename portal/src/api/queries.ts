@@ -70,10 +70,8 @@ export const keys = {
   releases: (limit: number) => ['catalogue', 'releases', limit] as const,
   pods: (p: PodsParams) => ['catalogue', 'pods', p] as const,
   pod: (id: string) => ['pods', id] as const,
-  podMetrics: (id: string, period: string) => ['pods', id, 'metrics', period] as const,
   podRuns: (id: string, p: Q<'/v1/pods/{pod_id}/runs'>) => ['runs', 'pod', id, p] as const,
   podFit: (id: string, system: string) => ['pods', id, 'fit', system] as const,
-  podOnePager: (id: string) => ['pods', id, 'one-pager'] as const,
   capabilityMap: (audience: 'internal' | 'shared') => ['capability-map', audience] as const,
   business: (period: string) => ['insights', 'business', period] as const,
   home: (tz: string) => ['me', 'home', tz] as const,
@@ -149,13 +147,6 @@ export const q = {
       queryFn: ({ signal }) => api.get('/v1/pods/{pod_id}', { path: { pod_id: id } }, signal),
       staleTime: STALE.catalogue,
     }),
-  podMetrics: (api: ApiClient, id: string, period: string) =>
-    queryOptions({
-      queryKey: keys.podMetrics(id, period),
-      queryFn: ({ signal }) =>
-        api.get('/v1/pods/{pod_id}/metrics', { path: { pod_id: id }, query: { period } }, signal),
-      staleTime: STALE.catalogue,
-    }),
   podRuns: (api: ApiClient, id: string, p: Q<'/v1/pods/{pod_id}/runs'>) =>
     queryOptions({
       queryKey: keys.podRuns(id, p),
@@ -170,13 +161,6 @@ export const q = {
       queryFn: ({ signal }) =>
         api.get('/v1/pods/{pod_id}/fit', { path: { pod_id: id }, query: { system } }, signal),
       staleTime: STALE.insights,
-    }),
-  podOnePager: (api: ApiClient, id: string) =>
-    queryOptions({
-      queryKey: keys.podOnePager(id),
-      queryFn: ({ signal }) =>
-        api.get('/v1/pods/{pod_id}/one-pager', { path: { pod_id: id } }, signal),
-      staleTime: STALE.catalogue,
     }),
   capabilityMap: (api: ApiClient, audience: 'internal' | 'shared') =>
     queryOptions({
@@ -276,13 +260,10 @@ export const useReleases = (limit = 1) => useQuery(q.releases(useApi(), limit));
 export const usePods = (p: PodsParams, enabled = true) =>
   useQuery({ ...q.pods(useApi(), p), enabled });
 export const usePod = (id: string) => useQuery(q.pod(useApi(), id));
-export const usePodMetrics = (id: string, period: string, enabled = true) =>
-  useQuery({ ...q.podMetrics(useApi(), id, period), enabled });
 export const usePodRuns = (id: string, p: Q<'/v1/pods/{pod_id}/runs'>, enabled: boolean) =>
   useQuery({ ...q.podRuns(useApi(), id, p), enabled });
 export const usePodFit = (id: string, system: string) =>
   useQuery({ ...q.podFit(useApi(), id, system), enabled: system !== '' });
-export const usePodOnePager = (id: string) => useQuery(q.podOnePager(useApi(), id));
 export const useCapabilityMap = (audience: 'internal' | 'shared') =>
   useQuery(q.capabilityMap(useApi(), audience));
 export const useBusiness = (period: string) => useQuery(q.business(useApi(), period));

@@ -8,7 +8,6 @@ import type { Meta, Page } from '../api/types';
 import {
   ENG_SKILLS,
   ENG_USAGE,
-  POD_METRICS,
   POD_ROWS,
   RELEASES,
   ROLES,
@@ -22,8 +21,6 @@ import {
   engRuns,
   homeFor,
   improvementReport,
-  onePagerMarkdown,
-  podCard,
   podDetail,
   runDetail,
   runItem,
@@ -168,7 +165,7 @@ export const handlers = [
         skills_in_production: scenario.empty ? 0 : prod.length,
         roles_covered: new Set(prod.map((s) => s.agent_role)).size,
         phases_covered: new Set(prod.map((s) => s.phase)).size,
-        pods_ready: POD_ROWS.filter((p) => p.status !== 'draft').length,
+        pods_ready: POD_ROWS.length,
         roles: ROLES.map(([id, code, label]) => ({
           id,
           code,
@@ -252,31 +249,19 @@ export const handlers = [
     );
   }),
 
-  route('/v1/catalogue/pods', ({ user, url }) => {
+  route('/v1/catalogue/pods', ({ url }) => {
     const limit = Number(url.searchParams.get('limit') ?? 25);
     const featured = url.searchParams.get('sort') === 'featured';
-    const rows = [...POD_ROWS].sort((a, b) =>
-      featured
-        ? b.engagements - a.engagements
-        : a.status.localeCompare(b.status) || a.title.localeCompare(b.title),
-    );
-    const items = rows.slice(0, limit).map((p) => podCard(p, !user.engineerFamily));
+    // catalogue order is POD_ROWS order; featured is by engagements, ties in catalogue order
+    const rows = featured ? [...POD_ROWS].sort((a, b) => b.engagements - a.engagements) : POD_ROWS;
+    const items = rows.slice(0, limit);
     return ok({ items }, { scope: { level: 'org' } }, { limit, next_cursor: null });
   }),
 
-  route('/v1/pods/:podId', ({ params, user, request }) => {
+  route('/v1/pods/:podId', ({ params, request }) => {
     const p = POD_ROWS.find((x) => x.id === params.podId);
     if (!p) return problem(404, 'E-API-04', 'Pod not found', request);
-    return ok(podDetail(p, !user.engineerFamily), { scope: { level: 'org' } });
-  }),
-
-  route('/v1/pods/:podId/metrics', ({ params, request }) => {
-    if (!POD_ROWS.some((x) => x.id === params.podId))
-      return problem(404, 'E-API-04', 'Pod not found', request);
-    const m = scenario.empty ? null : POD_METRICS[String(params.podId)];
-    return ok(m ? { status: 'ok', period: 'all', ...m } : { status: 'no_data' }, {
-      scope: { level: 'org' },
-    });
+    return ok(podDetail(p), { scope: { level: 'org' } });
   }),
 
   route(
@@ -292,6 +277,8 @@ export const handlers = [
   route(
     '/v1/pods/:podId/fit',
     ({ params, user, url, request }) => {
+      if (!POD_ROWS.some((x) => x.id === params.podId))
+        return problem(404, 'E-API-04', 'Pod not found', request);
       const system = url.searchParams.get('system') ?? '';
       if (!user.systems.includes(system))
         return problem(404, 'E-API-04', 'System not found', request);
@@ -299,48 +286,13 @@ export const handlers = [
         {
           pod_id: String(params.podId),
           system,
-          checks: [
-            {
-              key: 'product_repo_host',
-              required: 'github',
-              status: 'met',
-              detail: '1 product repo(s) registered on GitHub',
-            },
-            {
-              key: 'context_pack',
-              required: 'fresh',
-              status: system === 'SYS-INV' ? 'not_met' : 'met',
-              detail: `Pack status ${system === 'SYS-INV' ? 'stale' : 'fresh'}`,
-            },
-            {
-              key: 'docker',
-              required: true,
-              status: 'confirm_locally',
-              detail: 'Not checkable from the server; confirm with tsl doctor',
-            },
-          ],
+          checks: [], // a pod.v2 pod declares no requirements
         },
         { scope: { level: 'systems', projects: [], systems: [system] } },
       );
     },
     { classB: true },
   ),
-
-  route('/v1/pods/:podId/one-pager', ({ params, request }) => {
-    const p = POD_ROWS.find((x) => x.id === params.podId);
-    if (!p) return problem(404, 'E-API-04', 'Pod not found', request);
-    const m = POD_METRICS[p.id];
-    return ok(
-      {
-        pod_id: p.id,
-        status: p.status,
-        markdown: onePagerMarkdown(p),
-        metrics: m ? { status: 'ok', period: 'all', ...m } : { status: 'no_data' },
-        internal_only: p.status !== 'production',
-      },
-      { scope: { level: 'org' } },
-    );
-  }),
 
   route('/v1/capability-map', ({ url }) => {
     const audience = url.searchParams.get('audience') === 'shared' ? 'shared' : 'internal';

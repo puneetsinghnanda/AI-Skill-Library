@@ -43,13 +43,6 @@ export function codeWords(code: string): string {
   return CODE_WORDS[code] ? `${CODE_WORDS[code]} (${code})` : code;
 }
 
-export const POD_KIND: Record<string, string> = {
-  brownfield: 'Brownfield',
-  greenfield: 'Greenfield',
-  quality: 'Quality',
-  ux: 'UX',
-};
-
 export const ENG_TABS = [
   { id: 'runs', label: 'Runs' },
   { id: 'skills', label: 'Skill performance' },

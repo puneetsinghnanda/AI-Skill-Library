@@ -87,7 +87,7 @@ test.describe('persona rules', () => {
       '/skills',
       '/skills/threat-model',
       '/pods',
-      '/pods/brownfield-change-pod',
+      '/pods/application-modernization-pod',
       '/insights/capability-map/share',
       '/how-it-works',
       '/get-started',

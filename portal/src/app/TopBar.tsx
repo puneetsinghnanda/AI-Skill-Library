@@ -63,10 +63,13 @@ function Search() {
       .map((k) => ({ to: `/skills/${k.id}`, label: k.title, kind: 'Skill' }));
     const p = (pods.data?.data.items ?? [])
       .filter((x) =>
-        [x.title, x.summary ?? '', ...x.agents].join(' ').toLowerCase().includes(needle),
+        [x.name, x.description ?? '', ...x.team, ...x.skill_library.skills]
+          .join(' ')
+          .toLowerCase()
+          .includes(needle),
       )
       .slice(0, 3)
-      .map((x) => ({ to: `/pods/${x.id}`, label: x.title, kind: 'Pod' }));
+      .map((x) => ({ to: `/pods/${x.id}`, label: x.name, kind: 'Pod' }));
     return [...s, ...p];
   }, [needle, skills.data, pods.data]);
 

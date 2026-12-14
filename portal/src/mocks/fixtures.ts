@@ -482,18 +482,6 @@ const WORKFLOW_POSITIONS: Record<string, SkillDetail['workflows']> = {
   ],
 };
 
-const SKILL_PODS: Record<string, { id: string; title: string }[]> = {
-  'threat-model': [
-    { id: 'brownfield-change-pod', title: 'Brownfield Change Pod' },
-    { id: 'quality-security-pod', title: 'Quality and Security Pod' },
-  ],
-  design: [{ id: 'brownfield-change-pod', title: 'Brownfield Change Pod' }],
-  implement: [
-    { id: 'brownfield-change-pod', title: 'Brownfield Change Pod' },
-    { id: 'greenfield-feature-pod', title: 'Greenfield Feature Pod' },
-  ],
-};
-
 export function skillDetail(card: SkillCard): SkillDetail {
   const tm = card.id === 'threat-model';
   return {
@@ -575,7 +563,6 @@ export function skillDetail(card: SkillCard): SkillDetail {
           ]
         : []),
     ],
-    pods: SKILL_PODS[card.id] ?? [],
     workflows: WORKFLOW_POSITIONS[card.id] ?? [],
   };
 }
@@ -605,231 +592,205 @@ export const RELEASES: ReleaseItem[] = [
 ];
 
 /* ------------------------------------------------------------------ pods */
-interface PodRow {
-  id: string;
-  title: string;
-  kind: string;
-  status: SkillStatus;
-  summary: string;
-  agents: {
-    key: string;
-    code: string;
-    role: string;
-    name: string;
-    job: string;
-    skills: string[];
-  }[];
-  workflows: string[];
-  people: { role: string; decides: string[] }[];
-  bestFor: string;
-  engagements: number;
-}
-
-export const POD_ROWS: PodRow[] = [
+/** The five pods as pods/<id>/pod.yaml defines them (pod.v2), in catalogue order. */
+export const POD_ROWS: PodCard[] = [
   {
-    id: 'brownfield-change-pod',
-    title: 'Brownfield Change Pod',
-    kind: 'brownfield',
-    status: 'production',
-    summary:
-      "Change requests on an existing client system, from ticket to a reviewed pull request. Three AI agents do the work; the client's tech lead and product owner make the decisions.",
-    agents: [
-      {
-        key: 'sa',
-        code: 'SA',
-        role: 'solution-architect',
-        name: 'Solution Architect agent',
-        job: 'Analyses the impact on the existing system and designs the change to fit its architecture and rules.',
-        skills: ['impact-analysis', 'design', 'threat-model'],
-      },
-      {
-        key: 'fs',
-        code: 'DV',
-        role: 'developer',
-        name: 'Full-stack agent',
-        job: 'Implements the approved design and its unit tests, inside the change limits set by the tech lead.',
-        skills: ['implement', 'unit-test', 'secure-code-review'],
-      },
-      {
-        key: 'qa',
-        code: 'QA',
-        role: 'qa-engineer',
-        name: 'QA agent',
-        job: 'Plans tests so every acceptance criterion is covered, and checks results.',
-        skills: ['requirement-review', 'story-split', 'test-plan'],
-      },
+    id: 'application-modernization-pod',
+    name: 'Enterprise Application Modernization Pod',
+    short_name: 'Application Modernization',
+    description: 'A forward-deployed engineering team supported by reusable AI engineering skills.',
+    team: [
+      'Forward Deployed Engineering (FDE) Lead',
+      'FDE Solution Architect',
+      'AI Modernization Engineer',
+      'AI Application Engineer',
+      'AI Platform Engineer',
+      'QA Engineer',
     ],
-    workflows: ['brownfield-change', 'defect-fix'],
-    people: [
-      { role: 'Tech lead', decides: ['signs the context pack', 'approves the design'] },
-      { role: 'Product owner', decides: ['answers business questions'] },
-      { role: 'Reviewer', decides: ['reviews and merges the PR'] },
+    skill_library: {
+      summary:
+        "Reusable skills for assessment, architecture, code modernization, development, deployment and validation — embedded into the team's engineering workflows.",
+      skills: [
+        'Assessment',
+        'Architecture',
+        'Code modernization',
+        'Development',
+        'Deployment',
+        'Validation',
+      ],
+    },
+    business_problems: [
+      'Legacy applications built on outdated technologies and frameworks.',
+      'Monolithic architectures that are difficult to scale and maintain.',
+      'High technical debt and increasing application maintenance costs.',
+      'Slow software development and release cycles.',
+      'Challenges migrating applications to cloud platforms.',
+      'Difficulty integrating legacy applications with modern enterprise systems.',
     ],
-    bestFor: 'Ongoing maintenance and change work',
-    engagements: 5,
+    engagements: 9,
   },
   {
-    id: 'greenfield-feature-pod',
-    title: 'Greenfield Feature Pod',
-    kind: 'greenfield',
-    status: 'production',
-    summary: "New features or products designed from the client's goals and constraints.",
-    agents: [
-      {
-        key: 'ba',
-        code: 'BA',
-        role: 'business-analyst',
-        name: 'Business Analyst agent',
-        job: 'Turns goals into reviewed requirements and stories.',
-        skills: ['requirement-review', 'story-split'],
-      },
-      {
-        key: 'sa',
-        code: 'SA',
-        role: 'solution-architect',
-        name: 'Solution Architect agent',
-        job: 'Designs the new feature.',
-        skills: ['design', 'threat-model'],
-      },
-      {
-        key: 'dv',
-        code: 'DV',
-        role: 'developer',
-        name: 'Developer agent',
-        job: 'Builds and unit-tests the feature.',
-        skills: ['implement', 'unit-test'],
-      },
-      {
-        key: 'qa',
-        code: 'QA',
-        role: 'qa-engineer',
-        name: 'QA agent',
-        job: 'Plans the tests.',
-        skills: ['test-plan'],
-      },
+    id: 'enterprise-ai-engineering-pod',
+    name: 'Enterprise AI Engineering Pod',
+    short_name: 'Enterprise AI Engineering',
+    description:
+      'A forward-deployed engineering team that builds and integrates enterprise AI solutions, supported by reusable AI engineering skills.',
+    team: [
+      'Forward Deployed Engineering (FDE) Lead',
+      'FDE Solution Architect',
+      'AI Engineer',
+      'AI Application Engineer',
+      'AI Data Engineer',
+      'AI Evaluation Engineer',
+      'AI Platform & MLOps Engineer',
     ],
-    workflows: ['greenfield-feature'],
-    people: [
-      { role: 'Tech lead', decides: ['approves the design'] },
-      { role: 'Product owner', decides: ['answers business questions'] },
-      { role: 'Architect', decides: ['signs off the architecture'] },
+    skill_library: {
+      summary:
+        "Reusable skills for AI solution design, knowledge retrieval, model integration, application development, evaluation and deployment — embedded into the team's engineering workflows.",
+      skills: [
+        'AI solution design',
+        'Knowledge retrieval',
+        'Model integration',
+        'Application development',
+        'Evaluation',
+        'Deployment',
+      ],
+    },
+    business_problems: [
+      'Concerns around AI accuracy, security, scalability and governance.',
+      'Challenges integrating LLMs with enterprise applications and data.',
+      'Existing applications lacking intelligent AI capabilities.',
+      'Manual information retrieval and repetitive knowledge-intensive tasks.',
+      'Enterprise knowledge scattered across documents and business systems.',
+      'AI proof-of-concepts that fail to transition into production.',
     ],
-    bestFor: 'New product builds and big features',
+    engagements: 6,
+  },
+  {
+    id: 'embedding-agentic-workflow-pod',
+    name: 'Embedding Agentic Workflow Pod',
+    short_name: 'Agentic Workflow',
+    description:
+      'A forward-deployed engineering team that embeds AI agents into enterprise workflows to automate multi-step processes and coordinate actions across business systems.',
+    team: [
+      'Forward Deployed Engineering (FDE) Lead',
+      'FDE Solution Architect',
+      'Agentic AI Engineer',
+      'AI Application Engineer',
+      'AI Data Engineer',
+      'Workflow Automation Engineer',
+      'AI Evaluation Engineer',
+    ],
+    skill_library: {
+      summary:
+        "Reusable skills for workflow discovery, process analysis, agent development, system integration, approval handling and workflow validation — embedded into the team's engineering workflows.",
+      skills: [
+        'Workflow discovery',
+        'Process analysis',
+        'Agent development',
+        'System integration',
+        'Approval handling',
+        'Workflow validation',
+      ],
+    },
+    business_problems: [
+      'Repetitive business processes requiring significant manual effort.',
+      'Employees coordinating tasks across disconnected applications.',
+      'Complex workflows involving multiple steps, approvals and handoffs.',
+      'Manual document processing, data extraction and validation.',
+      'Limited integration between enterprise systems and business workflows.',
+      'Lack of visibility, monitoring and control over automated processes.',
+    ],
+    engagements: 4,
+  },
+  {
+    id: 'digital-twin-workflow-pod',
+    name: 'Digital Twin Workflow Pod',
+    short_name: 'Digital Twin',
+    description:
+      'A forward-deployed engineering team that builds digital representations of physical assets and operational processes using IoT, real-time telemetry, data engineering and AI.',
+    team: [
+      'Forward Deployed Engineering (FDE) Lead',
+      'Digital Twin Solution Architect',
+      'IoT & Edge AI Engineer',
+      'AI/ML Engineer',
+      'AI Data Engineer',
+      'AI Application Engineer',
+      'AI Platform Engineer',
+      'QA / Validation Engineer',
+    ],
+    skill_library: {
+      summary:
+        "Reusable skills for asset modelling, IoT integration, telemetry processing, anomaly detection, simulation and data validation — embedded into the team's engineering workflows.",
+      skills: [
+        'Asset modelling',
+        'IoT integration',
+        'Telemetry processing',
+        'Anomaly detection',
+        'Simulation',
+        'Data validation',
+      ],
+    },
+    business_problems: [
+      'Lack of unified visibility into physical assets and operations.',
+      'Device and sensor data distributed across multiple systems.',
+      'Delayed detection of equipment issues and operational anomalies.',
+      'Limited ability to simulate real-world operating conditions.',
+      'Reactive maintenance and inefficient asset utilization.',
+      'Disconnected physical infrastructure and digital monitoring systems.',
+    ],
     engagements: 2,
   },
   {
-    id: 'quality-security-pod',
-    title: 'Quality and Security Pod',
-    kind: 'quality',
-    status: 'pilot',
-    summary: 'Test plans, test automation, threat models and secure code review on any codebase.',
-    agents: [
-      {
-        key: 'qa',
-        code: 'QA',
-        role: 'qa-engineer',
-        name: 'QA agent',
-        job: 'Plans and automates tests.',
-        skills: ['test-plan', 'test-automation'],
-      },
-      {
-        key: 'se',
-        code: 'SE',
-        role: 'security',
-        name: 'Security agent',
-        job: 'Threat models and secure code review.',
-        skills: ['threat-model', 'secure-code-review'],
-      },
-      {
-        key: 'do',
-        code: 'DO',
-        role: 'devops',
-        name: 'DevOps agent',
-        job: 'Reviews pipelines.',
-        skills: ['pipeline-review', 'deployment-failure-analysis'],
-      },
+    id: 'qa-agentic-workflow-pod',
+    name: 'QA Agentic Workflow Pod',
+    short_name: 'QA Agentic Workflow',
+    description:
+      'A forward-deployed engineering team that uses AI agents and intelligent automation to plan, generate, execute and continuously improve software testing and quality engineering.',
+    team: [
+      'Forward Deployed Engineering (FDE) Lead',
+      'QA Solution Architect',
+      'Agentic AI Engineer',
+      'AI Test Automation Engineer',
+      'AI Evaluation Engineer',
+      'Performance Engineer',
+      'AI Platform Engineer',
     ],
-    workflows: ['quality-uplift', 'security-review'],
-    people: [
-      { role: 'QA lead', decides: ['accepts the test plan'] },
-      { role: 'Security lead', decides: ['accepts the threat model'] },
+    skill_library: {
+      summary:
+        "Reusable skills for requirement analysis, test case generation, UI/API automation, regression testing, defect analysis and release validation — embedded into the team's engineering workflows.",
+      skills: [
+        'Requirement analysis',
+        'Test case generation',
+        'UI/API automation',
+        'Regression testing',
+        'Defect analysis',
+        'Release validation',
+      ],
+    },
+    business_problems: [
+      'Manual testing slowing down software releases.',
+      'High effort involved in creating and maintaining test cases.',
+      'Insufficient automated test coverage across applications.',
+      'Time-consuming regression testing after every release.',
+      'Late discovery of defects in production.',
+      'Complex testing across web, mobile, API and multiple environments.',
+      'Challenges validating AI applications for accuracy, reliability and safety.',
     ],
-    bestFor: 'Audits and quality uplift',
-    engagements: 1,
-  },
-  {
-    id: 'ux-review-pod',
-    title: 'UX Review Pod',
-    kind: 'ux',
-    status: 'pilot',
-    summary: 'Flow and accessibility reviews of designs before build, read-only.',
-    agents: [
-      {
-        key: 'ux',
-        code: 'UX',
-        role: 'ux-designer',
-        name: 'UX Designer agent',
-        job: 'Reviews flows and accessibility.',
-        skills: ['ux-flow-review', 'accessibility-review'],
-      },
-    ],
-    workflows: ['ux-review'],
-    people: [
-      { role: 'UX lead', decides: ['accepts the review'] },
-      { role: 'Product owner', decides: ['prioritises fixes'] },
-    ],
-    bestFor: 'Design reviews and WCAG checks',
     engagements: 1,
   },
 ];
 
-export const POD_METRICS: Record<
-  string,
-  {
-    first_try_pass: number;
-    systems_served: number;
-    prs_merged: number;
-    completed_runs: number;
-  } | null
-> = {
-  'brownfield-change-pod': {
-    first_try_pass: 0.84,
-    systems_served: 3,
-    prs_merged: 41,
-    completed_runs: 44,
-  },
-  'greenfield-feature-pod': {
-    first_try_pass: 0.79,
-    systems_served: 1,
-    prs_merged: 9,
-    completed_runs: 10,
-  },
-  'quality-security-pod': null,
-  'ux-review-pod': null,
-};
-
-export function podCard(p: PodRow, viewerOnly: boolean): PodCard {
-  const card: PodCard = {
+export function podDetail(p: PodCard): PodDetail {
+  return {
     id: p.id,
-    version: '1.0.0',
-    status: p.status,
-    kind: p.kind,
-    title: p.title,
-    summary: p.summary,
-    agents: p.agents.map((a) => a.name.replace(/ agent$/, '')),
-    code: p.agents.map((a) => a.code),
-    people: p.people.map((x) => x.role),
-    engagements: p.engagements,
+    name: p.name,
+    short_name: p.short_name,
+    description: p.description,
+    team: p.team,
+    skill_library: p.skill_library,
+    business_problems: p.business_problems,
   };
-  if (viewerOnly) {
-    const m = POD_METRICS[p.id];
-    card.best_for = p.bestFor;
-    card.metrics = m ? { status: 'ok', period: 'all', ...m } : { status: 'no_data' };
-  } else {
-    card.workflows = p.workflows;
-    card.skill_count = new Set(p.agents.flatMap((a) => a.skills)).size;
-  }
-  return card;
 }
 
 const BROWNFIELD_FLOW: [number, string, string, string, string][] = [
@@ -869,68 +830,6 @@ const RUN_FLOWS: Record<string, [number, string, string][]> = {
     [10, 'pr', 'pr'],
   ],
 };
-
-export function podDetail(p: PodRow, viewerOnly: boolean): PodDetail {
-  const flow = (
-    p.id === 'brownfield-change-pod' ? BROWNFIELD_FLOW : BROWNFIELD_FLOW.slice(0, 5)
-  ).map(([seq, kind, stepId, label, who]) => ({
-    seq,
-    kind,
-    label,
-    who,
-    ...(viewerOnly ? {} : { step_id: stepId }),
-  }));
-  const d: PodDetail = {
-    id: p.id,
-    version: '1.0.0',
-    status: p.status,
-    kind: p.kind,
-    title: p.title,
-    summary: p.summary,
-    agents: p.agents.map((a) => ({
-      key: a.key,
-      code: a.code,
-      role: a.role,
-      display_name: a.name,
-      engineers: 1,
-      job: a.job,
-      ...(viewerOnly ? {} : { skills: a.skills }),
-    })),
-    people_accountable: p.people,
-    flow,
-    client_gets: [
-      'Reviewed pull requests with tests and an audit trail',
-      'Design and threat model for every change',
-      'Clear questions instead of guesses',
-    ],
-    good_fit: [
-      'The client has an existing codebase on GitHub',
-      'There is a steady stream of change tickets',
-      'A client tech lead can approve designs',
-    ],
-    not_a_fit: ['The code cannot leave the client network'],
-    deprecated_by: null,
-    internal_only: p.status !== 'production',
-  };
-  if (!viewerOnly) d.workflows = p.workflows;
-  return d;
-}
-
-export function onePagerMarkdown(p: PodRow): string {
-  return [
-    `# ${p.title}`,
-    '',
-    p.summary,
-    '',
-    '## Who is in the pod',
-    ...p.agents.map((a) => `- **${a.name}**: ${a.job}`),
-    '',
-    '## People accountable',
-    ...p.people.map((x) => `- ${x.role}: ${x.decides.join(', ')}`),
-    '',
-    `Best for: *${p.bestFor}*.`,
-  ].join('\n');
-}
 
 /* ------------------------------------------------------------------ business insights */
 export function businessFor(period: string, empty: boolean): BusinessInsights {
@@ -976,7 +875,7 @@ export function businessFor(period: string, empty: boolean): BusinessInsights {
     prs_by_month: series.map(([month, merged]) => ({ month, merged })),
     most_used_pods: POD_ROWS.map((p) => ({
       pod_id: p.id,
-      title: p.title,
+      title: p.name,
       engagements: p.engagements,
     })),
   };
@@ -1057,7 +956,7 @@ export const RUN_ROWS: RunRow[] = [
     band: null,
     engineer: 'eng-4f2a',
     updatedMin: 2880,
-    pod: 'brownfield-change-pod',
+    pod: 'application-modernization-pod',
     pr: null,
   },
   {
@@ -1074,7 +973,7 @@ export const RUN_ROWS: RunRow[] = [
     band: 'High',
     engineer: 'eng-4f2a',
     updatedMin: 5,
-    pod: 'brownfield-change-pod',
+    pod: 'application-modernization-pod',
     pr: null,
   },
   {
@@ -1091,7 +990,7 @@ export const RUN_ROWS: RunRow[] = [
     band: 'Medium',
     engineer: 'eng-91c0',
     updatedMin: 12,
-    pod: 'brownfield-change-pod',
+    pod: 'application-modernization-pod',
     pr: null,
   },
   {
@@ -1108,7 +1007,7 @@ export const RUN_ROWS: RunRow[] = [
     band: 'Low',
     engineer: 'eng-77de',
     updatedMin: 180,
-    pod: 'greenfield-feature-pod',
+    pod: 'enterprise-ai-engineering-pod',
     pr: null,
   },
   {
@@ -1125,7 +1024,7 @@ export const RUN_ROWS: RunRow[] = [
     band: 'Medium',
     engineer: 'eng-4f2a',
     updatedMin: 1440,
-    pod: 'brownfield-change-pod',
+    pod: 'application-modernization-pod',
     pr: { number: 482, state: 'open' },
   },
   {
@@ -1159,7 +1058,7 @@ export const RUN_ROWS: RunRow[] = [
     band: 'High',
     engineer: 'eng-77de',
     updatedMin: 4320,
-    pod: 'brownfield-change-pod',
+    pod: 'application-modernization-pod',
     pr: { number: 77, state: 'merged' },
   },
   {
@@ -1176,7 +1075,7 @@ export const RUN_ROWS: RunRow[] = [
     band: 'Low',
     engineer: 'eng-91c0',
     updatedMin: 600,
-    pod: 'brownfield-change-pod',
+    pod: 'application-modernization-pod',
     pr: null,
   },
 ];

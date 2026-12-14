@@ -7,7 +7,7 @@ import { TableCard } from '../components/TableCard';
 import { CodeChip } from '../components/CodeChip';
 import { PageTitle } from '../components/Heading';
 import laptop from '../assets/photos/laptop.jpg';
-import { ArrowRightIcon, BlockIcon } from '../components/Icons';
+import { BlockIcon } from '../components/Icons';
 import { MkHead, MkHero } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
 import { StatTile } from '../components/StatTile';
@@ -232,20 +232,8 @@ export default function SkillDetail() {
           s.eval.pass_rate !== null ? `v${s.eval.version} · ${s.eval.cases ?? 0} cases` : undefined,
       },
     ];
-    const usedIn = s.pods.length ? (
-      <>
-        Included in{' '}
-        {s.pods.map((p, i) => (
-          <span key={p.id}>
-            {i > 0 ? (i === s.pods.length - 1 ? ' and ' : ', ') : ''}
-            the <strong className="strong">{p.title}</strong>
-          </span>
-        ))}
-        , run by the {s.agent_role_label} agent.
-      </>
-    ) : (
-      'Not part of a ready-made pod yet.'
-    );
+    // Pods (pod.v2) list skill areas as text, not skill ids, so a skill names no pod.
+    const usedIn = `Run by the ${s.agent_role_label} agent.`;
     return (
       <div className="marketing">
         <div className="print-only mk-print-photo">
@@ -273,11 +261,6 @@ export default function SkillDetail() {
           lead={s.summary}
           actions={
             <span className="row gap-12 no-print">
-              {s.pods[0] ? (
-                <Link className="tm-btn btn-accent mk-btn-lg" to={`/pods/${s.pods[0].id}`}>
-                  See the pod <ArrowRightIcon />
-                </Link>
-              ) : null}
               <button
                 type="button"
                 className="tm-btn btn-on-dark mk-btn-lg"
@@ -438,26 +421,7 @@ export default function SkillDetail() {
             ) : (
               <div className="tm-card stack gap-10" style={{ flex: '0 1 380px' }}>
                 <p className="m-0 small strong text-2">Offer it to a client</p>
-                {s.pods.length ? (
-                  <p className="m-0 body">
-                    Included in{' '}
-                    {s.pods.map((p, i) => (
-                      <span key={p.id}>
-                        {i > 0 ? (i === s.pods.length - 1 ? ' and ' : ', ') : ''}
-                        the <strong>{p.title}</strong>
-                      </span>
-                    ))}
-                    .
-                  </p>
-                ) : (
-                  <p className="m-0 body">Not part of a ready-made pod yet.</p>
-                )}
                 <div className="row gap-8 no-print">
-                  {s.pods[0] ? (
-                    <Link className="tm-btn btn-primary" to={`/pods/${s.pods[0].id}`}>
-                      See the pod
-                    </Link>
-                  ) : null}
                   <button type="button" className="tm-btn btn-ghost" onClick={() => window.print()}>
                     Download one-pager
                   </button>
