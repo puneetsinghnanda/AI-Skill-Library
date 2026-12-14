@@ -57,16 +57,18 @@ describe('Pods (pod.v2)', () => {
       'Digital Twin',
       'QA Agentic Workflow',
     ]);
-    expect(screen.getByRole('heading', { name: NAMES[0] })).toBeInTheDocument();
-    expect(screen.getByText('+ 3 more')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: NAMES[0] })).toBeInTheDocument();
+    expect(await screen.findByText('+ 3 more')).toBeInTheDocument();
     tab[0]!.focus();
     await user.keyboard('{ArrowRight}');
     expect(tab[1]).toHaveAttribute('aria-selected', 'true');
     expect(tab[1]).toHaveFocus();
     await user.keyboard('{End}');
     expect(tab[4]).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('heading', { name: 'QA Agentic Workflow Pod' })).toBeInTheDocument();
-    expect(screen.getByText('+ 4 more')).toBeInTheDocument(); // 7 problems, 3 shown
+    expect(
+      await screen.findByRole('heading', { name: 'QA Agentic Workflow Pod' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('+ 4 more')).toBeInTheDocument(); // 7 problems, 3 shown
     expect(
       screen.getByRole('link', { name: /^View pod.*QA Agentic Workflow Pod$/ }),
     ).toHaveAttribute('href', '/pods/qa-agentic-workflow-pod');
