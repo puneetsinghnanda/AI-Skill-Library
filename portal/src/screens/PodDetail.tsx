@@ -13,7 +13,7 @@ import { TableRegion } from '../components/TableRegion';
 import { pilotHref } from '../config/env';
 import { LEAD_LABEL, avatarClass, podAccentClass, podLook, roleInitials } from '../content/pods';
 import { RunId } from '../components/RunId';
-import { BackLink } from '../components/TitleBand';
+import { BackLink, TitleBand } from '../components/TitleBand';
 import { fitStatus } from '../lib/status';
 import { TeamAvatars } from './Pods';
 
@@ -287,87 +287,87 @@ export default function PodDetail() {
   }
 
   return (
-    <div className={`tm-wrap pt-32 pb-56 stack gap-24 ${accent}`}>
-      <div className="stack gap-12">
-        <BackLink to="/pods">All pods</BackLink>
-        <PageTitle title={p.name} className="page-h1">
-          {p.name}
-        </PageTitle>
-        {p.description ? <p className="body text-2 m-0">{p.description}</p> : null}
-      </div>
-
-      {p.team.length ? (
-        <section className="stack gap-14" aria-labelledby="pod-who">
-          <div className="row between align-end gap-12">
-            <h2 className="h2-md" id="pod-who">
-              Who is in the pod
-            </h2>
-            <p className="small text-2 m-0">{roles}</p>
-          </div>
-          <ul className="plain-list pod-eng-roles">
-            {p.team.map((role, i) => (
-              <li className="tm-card" key={role}>
-                <div className="row gap-12" style={{ flexWrap: 'nowrap' }}>
-                  <span className={`${avatarClass(i)} pod-square sm`} aria-hidden="true">
-                    {roleInitials(role)}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="m-0" style={{ fontSize: 15 }}>
-                      {role}
-                    </h3>
-                    {i === 0 ? <p className="m-0 small text-2">{LEAD_LABEL}</p> : null}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="pod-eng-split">
-        <div className="main">
-          {p.skill_library.summary || p.skill_library.skills.length ? (
-            <section className="tm-card stack gap-12" aria-labelledby="pod-skills">
-              <h2 className="h3" id="pod-skills">
-                Truminds AI Skill Library
+    <div className={accent}>
+      <TitleBand
+        docTitle={p.name}
+        back={<BackLink to="/pods">All pods</BackLink>}
+        title={p.name}
+        sub={p.description ?? undefined}
+      />
+      <div className="tm-wrap pt-24 pb-56 stack gap-24">
+        {p.team.length ? (
+          <section className="stack gap-14" aria-labelledby="pod-who">
+            <div className="row between align-end gap-12">
+              <h2 className="h2-md" id="pod-who">
+                Who is in the pod
               </h2>
-              {p.skill_library.summary ? (
-                <p className="body text-2 m-0">{p.skill_library.summary}</p>
-              ) : null}
-              <div className="row gap-6">
-                {p.skill_library.skills.map((s) => (
-                  <span className="eng-chip mono" key={s}>
-                    {s}
-                  </span>
-                ))}
-              </div>
-              <Link className="tm-link strong" to="/skills">
-                Browse skills
-              </Link>
-            </section>
-          ) : null}
-          {p.business_problems.length ? (
-            <section className="tm-card stack gap-8" aria-labelledby="pod-problems">
-              <h2 className="h3" id="pod-problems">
-                What business problems does it solve?
-              </h2>
-              <ol className="pod-eng-problems">
-                {p.business_problems.map((x, i) => (
-                  <li key={x}>
-                    <span className="n" aria-hidden="true">
-                      {num(i)}
+              <p className="small text-2 m-0">{roles}</p>
+            </div>
+            <ul className="plain-list pod-eng-roles">
+              {p.team.map((role, i) => (
+                <li className="tm-card" key={role}>
+                  <div className="row gap-12" style={{ flexWrap: 'nowrap' }}>
+                    <span className={`${avatarClass(i)} pod-square sm`} aria-hidden="true">
+                      {roleInitials(role)}
                     </span>
-                    {x}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
+                    <div style={{ minWidth: 0 }}>
+                      <h3 className="m-0" style={{ fontSize: 15 }}>
+                        {role}
+                      </h3>
+                      {i === 0 ? <p className="m-0 small text-2">{LEAD_LABEL}</p> : null}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <div className="pod-eng-split">
+          <div className="main">
+            {p.skill_library.summary || p.skill_library.skills.length ? (
+              <section className="tm-card stack gap-12" aria-labelledby="pod-skills">
+                <h2 className="h3" id="pod-skills">
+                  Truminds AI Skill Library
+                </h2>
+                {p.skill_library.summary ? (
+                  <p className="body text-2 m-0">{p.skill_library.summary}</p>
+                ) : null}
+                <div className="row gap-6">
+                  {p.skill_library.skills.map((s) => (
+                    <span className="eng-chip mono" key={s}>
+                      {s}
+                    </span>
+                  ))}
+                </div>
+                <Link className="tm-link strong" to="/skills">
+                  Browse skills
+                </Link>
+              </section>
+            ) : null}
+            {p.business_problems.length ? (
+              <section className="tm-card stack gap-8" aria-labelledby="pod-problems">
+                <h2 className="h3" id="pod-problems">
+                  What business problems does it solve?
+                </h2>
+                <ol className="pod-eng-problems">
+                  {p.business_problems.map((x, i) => (
+                    <li key={x}>
+                      <span className="n" aria-hidden="true">
+                        {num(i)}
+                      </span>
+                      {x}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+          </div>
+          <aside className="side" aria-label="Runs and fit check">
+            <ActiveRuns runs={runs} />
+            <FitCheck pod={p} />
+          </aside>
         </div>
-        <aside className="side" aria-label="Runs and fit check">
-          <ActiveRuns runs={runs} />
-          <FitCheck pod={p} />
-        </aside>
       </div>
     </div>
   );
