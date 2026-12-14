@@ -102,11 +102,11 @@ describe('business persona never sees run ids, tickets, systems or names (TC-POR
     '/skills',
     '/skills/threat-model',
     '/pods',
-    '/pods/brownfield-change-pod',
+    '/pods/application-modernization-pod',
     '/how-it-works',
     '/get-started',
     '/insights/capability-map/share',
-    '/pods/brownfield-change-pod/one-pager',
+    '/pods/application-modernization-pod/one-pager',
   ];
   it.each(paths)('%s in the Business view (as an engineering lead)', async (path) => {
     renderApp(path, { user: 'lead', view: 'business' });
@@ -123,7 +123,7 @@ describe('top bar (TC-POR-001)', () => {
   it.each([
     ['/skills/threat-model', 'Skills'],
     ['/pods/builder', 'Pods'],
-    ['/pods/brownfield-change-pod', 'Pods'],
+    ['/pods/application-modernization-pod', 'Pods'],
     ['/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', 'Insights'],
     ['/get-started', 'Get started'],
     ['/', 'Home'],

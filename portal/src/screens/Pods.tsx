@@ -1,32 +1,36 @@
 import { Link } from 'react-router-dom';
-import { usePodMetrics, usePods } from '../api/queries';
-import type { PodCard, PodMetrics } from '../api/types';
+import { usePods } from '../api/queries';
+import type { PodCard } from '../api/types';
 import { useView } from '../app/ViewContext';
-import aiteam from '../assets/photos/aiteam.jpg';
+import team from '../assets/photos/team.jpg';
 import { BrandMark } from '../components/BrandMark';
 import { ArrowRightIcon } from '../components/Icons';
-import { MkAvatar, MkCtaBand, MkHero, MkPhoto, initials } from '../components/Marketing';
+import { MkCtaBand, MkHead, MkHero, MkPhoto, countWord } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
 import { TitleBand } from '../components/TitleBand';
 import { EmptyState, Section, SkeletonGrid } from '../components/States';
-import { Badge, StatusBadge } from '../components/StatusBadge';
-import { percent } from '../lib/format';
-import { podStatus } from '../lib/status';
+import { Badge } from '../components/StatusBadge';
+import { pilotHref } from '../config/env';
+import { avatarClass, podAccentClass, podLook, roleInitials } from '../content/pods';
 
-function passText(m: PodMetrics | undefined): string {
-  if (!m) return '…';
-  if (m.status === 'no_data') return 'Not enough runs yet';
-  return percent(m.first_try_pass) ?? 'No data yet';
+const BUILD_COPY = 'Assemble roles and skills into a custom pod. Coming in Phase 3.';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Overlapping round avatars of a pod's team (design BizPods.html). */
+export function TeamAvatars({ team: roles, large }: { team: string[]; large?: boolean }) {
+  return (
+    <span className={`pod-avatars${large ? ' lg' : ''}`} aria-hidden="true">
+      {roles.map((role, i) => (
+        <span key={role} className={avatarClass(i)} title={role}>
+          {roleInitials(role)}
+        </span>
+      ))}
+    </span>
+  );
 }
 
-/** Business track record on a card. Viewer-only callers get it on the card (SDD-10 §6.1); other
- * roles fetch E10 for it. */
-function CardPass({ pod }: { pod: PodCard }) {
-  const metrics = usePodMetrics(pod.id, 'all', pod.metrics === undefined);
-  return <>{passText(pod.metrics ?? metrics.data?.data)}</>;
-}
-
-/** Pods (board Pods; SDD-09 §4.9). */
+/** Pods (SDD-09 §4.9; designs EngPods.html and BizPods.html). */
 export default function Pods() {
   const { view } = useView();
   const eng = view === 'engineer';
@@ -37,7 +41,7 @@ export default function Pods() {
       <TitleBand
         docTitle="Pods"
         title="Pods"
-        sub="Ready-made delivery teams: AI agents for each role, the workflows they run, and the people accountable."
+        sub="Forward-deployed engineering teams, the roles in each, and the AI Skill Library skills they use."
       />
 
       <section className="tm-wrap pt-16">
@@ -50,45 +54,36 @@ export default function Pods() {
             ) : (
               <div className="grid g-380">
                 {p.data.items.map((pod) => (
-                  <article className="tm-card stack gap-12" key={pod.id}>
-                    <div className="row between gap-10">
-                      <h2 className="h2-sm">{pod.title}</h2>
-                      <StatusBadge status={podStatus(pod.status)} />
-                    </div>
-                    {pod.summary ? <p className="body text-2 m-0">{pod.summary}</p> : null}
-                    <div className="stack gap-6">
-                      <p className="m-0 small strong text-2">AI agents</p>
-                      <div className="row gap-6">
-                        {pod.agents.map((a) => (
-                          <span className="eng-chip" key={a}>
-                            {a}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
+                  <article
+                    className={`tm-card stack gap-12 pod-eng-card ${podAccentClass(pod.id)}`}
+                    key={pod.id}
+                  >
+                    <h2 className="h2-sm">{pod.name}</h2>
+                    {pod.description ? <p className="body text-2 m-0">{pod.description}</p> : null}
                     <div className="stack gap-6">
                       <p className="m-0 small strong text-2">
-                        Workflows
-                        {pod.skill_count !== undefined
-                          ? ` · ${pod.skill_count} ${pod.skill_count === 1 ? 'skill' : 'skills'}`
-                          : null}
+                        Team · {plural(pod.team.length, 'role', 'roles')}
                       </p>
                       <div className="row gap-6">
-                        {(pod.workflows ?? []).map((w) => (
-                          <span className="eng-chip mono" key={w}>
-                            {w}
+                        {pod.team.map((role) => (
+                          <span className="eng-chip" key={role}>
+                            {role}
                           </span>
                         ))}
                       </div>
                     </div>
-                    {pod.people.filter(Boolean).length ? (
-                      <p className="m-0 body">
-                        <strong className="strong">Accountable:</strong>{' '}
-                        <span className="text-2">{pod.people.filter(Boolean).join(', ')}</span>
-                      </p>
-                    ) : null}
+                    <div className="stack gap-6">
+                      <p className="m-0 small strong text-2">AI Skill Library</p>
+                      <div className="row gap-6">
+                        {pod.skill_library.skills.map((s) => (
+                          <span className="eng-chip mono" key={s}>
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                     <Link className="tm-link strong mt-auto" to={`/pods/${pod.id}`}>
-                      View pod<span className="sr-only">: {pod.title}</span>
+                      View pod<span className="sr-only">: {pod.name}</span>
                     </Link>
                   </article>
                 ))}
@@ -97,10 +92,7 @@ export default function Pods() {
                     <h2 className="h2-sm">Build your own pod</h2>
                     <Badge tone="input">Phase 3</Badge>
                   </div>
-                  <p className="body text-2 m-0">
-                    Assemble agents and workflows into a custom pod for a client. Coming after
-                    Release 1 usage data.
-                  </p>
+                  <p className="body text-2 m-0">{BUILD_COPY}</p>
                   <Link className="tm-link strong" to="/pods/builder">
                     Preview the builder
                   </Link>
@@ -114,16 +106,46 @@ export default function Pods() {
   );
 }
 
-/** Pods, Business view (design BizPods.html): photo hero, colour-topped pod cards, CTA band. */
+function PodTile({ pod, n }: { pod: PodCard; n: number }) {
+  return (
+    <Reveal
+      as="article"
+      delay={n}
+      className={`mk-tile mk-tile-top mk-lift ${podAccentClass(pod.id)}`}
+    >
+      <div className="pod-tile-photo">
+        <img src={podLook(pod.id).photo} alt="" loading="lazy" decoding="async" />
+      </div>
+      <div className="mk-tile-body">
+        <TeamAvatars team={pod.team} />
+        <h2 className="mk-tile-h">{pod.name}</h2>
+        {pod.description ? <p className="mk-tile-text">{pod.description}</p> : null}
+        <p className="m-0 small">
+          <span className="text-2">Team:</span> {plural(pod.team.length, 'role', 'roles')} ·{' '}
+          <span className="text-2">Solves:</span>{' '}
+          {plural(pod.business_problems.length, 'business problem', 'business problems')}
+        </p>
+        <Link className="mk-more" to={`/pods/${pod.id}`}>
+          View pod<span className="sr-only">: {pod.name}</span>
+          <ArrowRightIcon />
+        </Link>
+      </div>
+    </Reveal>
+  );
+}
+
+/** Pods, Business view (design BizPods.html): photo hero, photo-topped pod cards, CTA band. */
 function BusinessPods({ pods }: { pods: ReturnType<typeof usePods> }) {
-  const first = pods.data?.data.items[0];
+  const items = pods.data?.data.items ?? [];
+  const first = items[0];
+  const talk = pilotHref('About the pods') ?? '/get-started';
   return (
     <div className="marketing">
       <MkHero
         docTitle="Pods"
         kicker="Pods"
-        title="Ready-made AI delivery teams"
-        lead="AI agents for each role, the workflows they run, and the people who stay accountable. Propose one in your next engagement."
+        title="Forward-deployed AI engineering teams"
+        lead="Each pod is a Truminds engineering team that works inside your organisation, backed by reusable skills from the Truminds AI Skill Library."
         actions={
           <>
             {first ? (
@@ -138,23 +160,14 @@ function BusinessPods({ pods }: { pods: ReturnType<typeof usePods> }) {
         }
         media={
           <MkPhoto
-            src={aiteam}
+            src={team}
             float={
               first ? (
                 <>
-                  <span className="mk-float-label">{first.title}</span>
-                  <span className="row gap-8">
-                    {first.agents.map((a, i) => (
-                      <span key={a} className={`mk-square mk-tone-${i % 4}`}>
-                        {first.code[i] ?? initials(a)}
-                      </span>
-                    ))}
-                  </span>
+                  <span className="mk-float-label">{first.name}</span>
+                  <TeamAvatars team={first.team} large />
                   <span className="small">
-                    {first.agents.length} AI {first.agents.length === 1 ? 'agent' : 'agents'}
-                    {first.people.filter(Boolean).length
-                      ? ` · ${first.people.filter(Boolean).length} people accountable`
-                      : ''}
+                    {plural(first.team.length, 'role', 'roles')} · AI Skill Library built in
                   </span>
                 </>
               ) : undefined
@@ -163,101 +176,60 @@ function BusinessPods({ pods }: { pods: ReturnType<typeof usePods> }) {
         }
       />
 
-      <section className="mk-section" aria-label="All pods">
+      <section className="mk-section" aria-labelledby="pods-all">
         <div className="tm-wrap">
-          <Section query={pods} skeleton={<SkeletonGrid count={4} height={300} cls="g-380" />}>
-            {(p) => (
-              <div className="mk-grid-fill wide">
-                {p.data.items.length === 0 ? (
-                  <EmptyState title="No pods are published yet">
-                    Pods appear here after the next catalogue release.
-                  </EmptyState>
-                ) : null}
-                {p.data.items.map((pod, n) => (
-                  <Reveal
-                    as="article"
-                    key={pod.id}
-                    delay={n}
-                    className="mk-tile mk-tile-top mk-lift"
-                  >
-                    <div className={`mk-tile-bar bar-${n % 4}`} />
-                    <div className="mk-tile-body">
-                      <div className="row between gap-10">
-                        <span className="mk-avatars" aria-hidden="true">
-                          {pod.agents.map((a, i) => (
-                            <MkAvatar
-                              key={a}
-                              label={pod.code[i] ?? initials(a)}
-                              tone={i}
-                              title={a}
-                            />
-                          ))}
-                        </span>
-                        <StatusBadge status={podStatus(pod.status)} />
-                      </div>
-                      <h2 className="mk-tile-h">{pod.title}</h2>
-                      {pod.summary ? <p className="mk-tile-text">{pod.summary}</p> : null}
-                      <p className="m-0 small">
-                        <span className="text-2">Agents: </span>
-                        {pod.agents.join(', ')}
-                      </p>
-                      <dl className="mk-kv">
-                        {pod.best_for ? (
-                          <div>
-                            <dt>Best for</dt>
-                            <dd>{pod.best_for}</dd>
-                          </div>
-                        ) : null}
-                        <div>
-                          <dt>First-try pass</dt>
-                          <dd>
-                            <CardPass pod={pod} />
-                          </dd>
-                        </div>
-                      </dl>
-                      {pod.people.filter(Boolean).length ? (
-                        <p className="m-0 small text-2">
-                          People accountable: {pod.people.filter(Boolean).join(', ')}
-                        </p>
-                      ) : null}
-                      <Link className="mk-more" to={`/pods/${pod.id}`}>
-                        View pod<span className="sr-only">: {pod.title}</span>
-                        <ArrowRightIcon />
-                      </Link>
+          <MkHead
+            id="pods-all"
+            kicker={items.length ? `${countWord(items.length)} pods` : 'Pods'}
+            title="Pick the team for the problem"
+          />
+          <div className="mk-section-body">
+            <Section query={pods} skeleton={<SkeletonGrid count={4} height={300} cls="g-380" />}>
+              {(p) => (
+                <div className="mk-grid-fill wide">
+                  {p.data.items.length === 0 ? (
+                    <EmptyState title="No pods are published yet">
+                      Pods appear here after the next catalogue release.
+                    </EmptyState>
+                  ) : null}
+                  {p.data.items.map((pod, n) => (
+                    <PodTile key={pod.id} pod={pod} n={n} />
+                  ))}
+                  <Reveal as="article" className="mk-tile mk-dashed">
+                    <BrandMark size={40} />
+                    <div className="row gap-8">
+                      <h2 className="mk-tile-h">Build your own pod</h2>
+                      <Badge tone="input">Phase 3</Badge>
                     </div>
+                    <p className="mk-tile-text">{BUILD_COPY}</p>
+                    <Link className="mk-more" to="/pods/builder">
+                      Preview the builder <ArrowRightIcon />
+                    </Link>
                   </Reveal>
-                ))}
-                <Reveal as="article" className="mk-tile mk-dashed">
-                  <BrandMark size={40} />
-                  <div className="row gap-8">
-                    <h2 className="mk-tile-h">Build your own pod</h2>
-                    <Badge tone="input">Phase 3</Badge>
-                  </div>
-                  <p className="mk-tile-text">
-                    Assemble agents and workflows into a custom pod for a client. Coming after
-                    Release 1 usage data.
-                  </p>
-                  <Link className="mk-more" to="/pods/builder">
-                    Preview the builder <ArrowRightIcon />
-                  </Link>
-                </Reveal>
-              </div>
-            )}
-          </Section>
+                </div>
+              )}
+            </Section>
+          </div>
         </div>
       </section>
 
       <MkCtaBand
         id="pods-cta"
         title="Not sure which pod fits?"
-        sub="Share the capability map with the client and pick the pod together."
+        sub="Start from the business problem. Each pod lists the problems it solves."
         actions={
           <>
-            <Link className="tm-btn btn-accent mk-btn-lg" to="/insights">
-              Open capability map <ArrowRightIcon />
-            </Link>
-            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/how-it-works">
-              How it works
+            {talk.startsWith('mailto:') ? (
+              <a className="tm-btn btn-accent mk-btn-lg" href={talk}>
+                Talk to us <ArrowRightIcon />
+              </a>
+            ) : (
+              <Link className="tm-btn btn-accent mk-btn-lg" to={talk}>
+                Talk to us <ArrowRightIcon />
+              </Link>
+            )}
+            <Link className="tm-btn btn-on-dark mk-btn-lg" to="/insights">
+              Open capability map
             </Link>
           </>
         }
