@@ -3,7 +3,7 @@
   "exit": 0,
   "stdout": {
     "decision": "block",
-    "reason": "E-CHK-01 H2 failed: section 'Unknown' (level 2) missing in req.md; RR-C02: missing sections: unknown. Fix it and write again."
+    "reason": "E-CHK-01 H2 failed: section 'Unknown' (level 2) missing in req.md; RR-C02: missing sections: unknown. Fix it and write again. (1 of 4 rejected writes in this attempt: steps[req].attempts[-1].write_rejects; not budget_used.checks.)"
   },
   "log_contains": "\"decision\": \"feedback\"",
   "event": {
