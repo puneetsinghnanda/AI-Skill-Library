@@ -1,7 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useBusiness, usePods, useSummary } from '../api/queries';
-import type { PodCard } from '../api/types';
+import { useBusiness, useSummary } from '../api/queries';
 import { PageTitle } from '../components/Heading';
 import team from '../assets/photos/team.jpg';
 import { CheckIcon } from '../components/Icons';
@@ -12,11 +11,13 @@ import { Badge } from '../components/StatusBadge';
 import { pilotHref } from '../config/env';
 import {
   HOME_PROBLEMS,
+  PODS,
   avatarClass,
   podAccentClass,
   podLook,
   roleInitials,
   skillSummaryShort,
+  type Pod,
 } from '../content/pods';
 import { count, humanize, percent } from '../lib/format';
 
@@ -160,7 +161,7 @@ function PipelineCard() {
 }
 
 /** Pods tab switcher over the pods the page already loads, in catalogue order. */
-function PodTabs({ items, talk }: { items: PodCard[]; talk: (p: PodCard) => string }) {
+function PodTabs({ items, talk }: { items: readonly Pod[]; talk: (p: Pod) => string }) {
   const [sel, setSel] = useState(0);
   const base = useId();
   const pod = items[sel] ?? items[0];
@@ -283,11 +284,10 @@ function BigStat({ value, label, tone }: { value: string | null; label: string; 
 export default function HomeBusiness() {
   const summary = useSummary();
   const business = useBusiness('90d');
-  const pods = usePods({ limit: 5 });
   const pilot = pilotHref('Request a pilot: AI-augmented pod');
   // "Book a demo" has no target of its own: the pilot contact if configured, else Get started.
   const demo = pilotHref('Book a demo: AI-augmented pod');
-  const talk = (p: PodCard) => pilotHref(`About the ${p.name}`) ?? '/get-started';
+  const talk = (p: Pod) => pilotHref(`About the ${p.name}`) ?? '/get-started';
 
   const demoBtn = (cls: string) =>
     demo ? (
@@ -421,17 +421,7 @@ export default function HomeBusiness() {
               All pods
             </Link>
           </div>
-          <Section query={pods} skeleton={<SkeletonGrid count={1} height={260} />}>
-            {(p) =>
-              p.data.items.length === 0 ? (
-                <p className="body text-2 mt-16">
-                  No pods are published yet. Check back after the next catalogue release.
-                </p>
-              ) : (
-                <PodTabs items={p.data.items} talk={talk} />
-              )
-            }
-          </Section>
+          <PodTabs items={PODS} talk={talk} />
         </div>
       </section>
 
@@ -501,7 +491,7 @@ export default function HomeBusiness() {
                   />
                   <BigStat
                     tone={1}
-                    value={count(s.data.pods_ready)}
+                    value={count(PODS.length)}
                     label="ready-made AI-augmented delivery teams"
                   />
                 </>

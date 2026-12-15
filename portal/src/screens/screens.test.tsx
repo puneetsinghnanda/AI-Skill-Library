@@ -322,9 +322,8 @@ describe('Pods', () => {
     const user = userEvent.setup();
     renderApp('/pods/application-modernization-pod', { user: 'engineer' });
     await findH1('Enterprise Application Modernization Pod');
-    expect(
-      await screen.findByRole('table', { name: 'Active runs of this pod' }),
-    ).toBeInTheDocument();
+    // No run uses a new pod id yet (runs record the pods the insights service knows).
+    expect(await screen.findByText('None in your systems.')).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'System' }), 'SYS-ORD');
     expect(await screen.findByText('This pod declares no requirements.')).toBeInTheDocument();
   });

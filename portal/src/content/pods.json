@@ -1,0 +1,176 @@
+{
+  "source": "docs/pods-change/pods.json (word for word); do not reword",
+  "pods": [
+    {
+      "id": "application-modernization-pod",
+      "name": "Enterprise Application Modernization Pod",
+      "short_name": "Application Modernization",
+      "description": "A forward-deployed engineering team supported by reusable AI engineering skills.",
+      "team": [
+        "Forward Deployed Engineering (FDE) Lead",
+        "FDE Solution Architect",
+        "AI Modernization Engineer",
+        "AI Application Engineer",
+        "AI Platform Engineer",
+        "QA Engineer"
+      ],
+      "skill_library": {
+        "summary": "Reusable skills for assessment, architecture, code modernization, development, deployment and validation — embedded into the team's engineering workflows.",
+        "skills": [
+          "Assessment",
+          "Architecture",
+          "Code modernization",
+          "Development",
+          "Deployment",
+          "Validation"
+        ]
+      },
+      "business_problems": [
+        "Legacy applications built on outdated technologies and frameworks.",
+        "Monolithic architectures that are difficult to scale and maintain.",
+        "High technical debt and increasing application maintenance costs.",
+        "Slow software development and release cycles.",
+        "Challenges migrating applications to cloud platforms.",
+        "Difficulty integrating legacy applications with modern enterprise systems."
+      ]
+    },
+    {
+      "id": "enterprise-ai-engineering-pod",
+      "name": "Enterprise AI Engineering Pod",
+      "short_name": "Enterprise AI Engineering",
+      "description": "A forward-deployed engineering team that builds and integrates enterprise AI solutions, supported by reusable AI engineering skills.",
+      "team": [
+        "Forward Deployed Engineering (FDE) Lead",
+        "FDE Solution Architect",
+        "AI Engineer",
+        "AI Application Engineer",
+        "AI Data Engineer",
+        "AI Evaluation Engineer",
+        "AI Platform & MLOps Engineer"
+      ],
+      "skill_library": {
+        "summary": "Reusable skills for AI solution design, knowledge retrieval, model integration, application development, evaluation and deployment — embedded into the team's engineering workflows.",
+        "skills": [
+          "AI solution design",
+          "Knowledge retrieval",
+          "Model integration",
+          "Application development",
+          "Evaluation",
+          "Deployment"
+        ]
+      },
+      "business_problems": [
+        "Concerns around AI accuracy, security, scalability and governance.",
+        "Challenges integrating LLMs with enterprise applications and data.",
+        "Existing applications lacking intelligent AI capabilities.",
+        "Manual information retrieval and repetitive knowledge-intensive tasks.",
+        "Enterprise knowledge scattered across documents and business systems.",
+        "AI proof-of-concepts that fail to transition into production."
+      ]
+    },
+    {
+      "id": "embedding-agentic-workflow-pod",
+      "name": "Embedding Agentic Workflow Pod",
+      "short_name": "Agentic Workflow",
+      "description": "A forward-deployed engineering team that embeds AI agents into enterprise workflows to automate multi-step processes and coordinate actions across business systems.",
+      "team": [
+        "Forward Deployed Engineering (FDE) Lead",
+        "FDE Solution Architect",
+        "Agentic AI Engineer",
+        "AI Application Engineer",
+        "AI Data Engineer",
+        "Workflow Automation Engineer",
+        "AI Evaluation Engineer"
+      ],
+      "skill_library": {
+        "summary": "Reusable skills for workflow discovery, process analysis, agent development, system integration, approval handling and workflow validation — embedded into the team's engineering workflows.",
+        "skills": [
+          "Workflow discovery",
+          "Process analysis",
+          "Agent development",
+          "System integration",
+          "Approval handling",
+          "Workflow validation"
+        ]
+      },
+      "business_problems": [
+        "Repetitive business processes requiring significant manual effort.",
+        "Employees coordinating tasks across disconnected applications.",
+        "Complex workflows involving multiple steps, approvals and handoffs.",
+        "Manual document processing, data extraction and validation.",
+        "Limited integration between enterprise systems and business workflows.",
+        "Lack of visibility, monitoring and control over automated processes."
+      ]
+    },
+    {
+      "id": "digital-twin-workflow-pod",
+      "name": "Digital Twin Workflow Pod",
+      "short_name": "Digital Twin",
+      "description": "A forward-deployed engineering team that builds digital representations of physical assets and operational processes using IoT, real-time telemetry, data engineering and AI.",
+      "team": [
+        "Forward Deployed Engineering (FDE) Lead",
+        "Digital Twin Solution Architect",
+        "IoT & Edge AI Engineer",
+        "AI/ML Engineer",
+        "AI Data Engineer",
+        "AI Application Engineer",
+        "AI Platform Engineer",
+        "QA / Validation Engineer"
+      ],
+      "skill_library": {
+        "summary": "Reusable skills for asset modelling, IoT integration, telemetry processing, anomaly detection, simulation and data validation — embedded into the team's engineering workflows.",
+        "skills": [
+          "Asset modelling",
+          "IoT integration",
+          "Telemetry processing",
+          "Anomaly detection",
+          "Simulation",
+          "Data validation"
+        ]
+      },
+      "business_problems": [
+        "Lack of unified visibility into physical assets and operations.",
+        "Device and sensor data distributed across multiple systems.",
+        "Delayed detection of equipment issues and operational anomalies.",
+        "Limited ability to simulate real-world operating conditions.",
+        "Reactive maintenance and inefficient asset utilization.",
+        "Disconnected physical infrastructure and digital monitoring systems."
+      ]
+    },
+    {
+      "id": "qa-agentic-workflow-pod",
+      "name": "QA Agentic Workflow Pod",
+      "short_name": "QA Agentic Workflow",
+      "description": "A forward-deployed engineering team that uses AI agents and intelligent automation to plan, generate, execute and continuously improve software testing and quality engineering.",
+      "team": [
+        "Forward Deployed Engineering (FDE) Lead",
+        "QA Solution Architect",
+        "Agentic AI Engineer",
+        "AI Test Automation Engineer",
+        "AI Evaluation Engineer",
+        "Performance Engineer",
+        "AI Platform Engineer"
+      ],
+      "skill_library": {
+        "summary": "Reusable skills for requirement analysis, test case generation, UI/API automation, regression testing, defect analysis and release validation — embedded into the team's engineering workflows.",
+        "skills": [
+          "Requirement analysis",
+          "Test case generation",
+          "UI/API automation",
+          "Regression testing",
+          "Defect analysis",
+          "Release validation"
+        ]
+      },
+      "business_problems": [
+        "Manual testing slowing down software releases.",
+        "High effort involved in creating and maintaining test cases.",
+        "Insufficient automated test coverage across applications.",
+        "Time-consuming regression testing after every release.",
+        "Late discovery of defects in production.",
+        "Complex testing across web, mobile, API and multiple environments.",
+        "Challenges validating AI applications for accuracy, reliability and safety."
+      ]
+    }
+  ]
+}

@@ -236,7 +236,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** E08 pod cards (class A) */
+    /** E08 pod cards (class A; fields by role) */
     get: operations['catalogue_pods_v1_catalogue_pods_get'];
     put?: never;
     post?: never;
@@ -627,7 +627,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** E09 pod detail (class A) */
+    /** E09 pod detail (class A; fields by role) */
     get: operations['pod_detail_v1_pods__pod_id__get'];
     put?: never;
     post?: never;
@@ -644,12 +644,42 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /**
-     * E12 fit check for a system (class B)
-     * @description A pod.v2 pod declares no machine-checkable requirements, so the list is empty; the
-     *     endpoint still checks access to the pod and the system.
-     */
+    /** E12 fit check for a system (class B) */
     get: operations['fit_v1_pods__pod_id__fit_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/pods/{pod_id}/metrics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** E10 pod track record (class A) */
+    get: operations['metrics_v1_pods__pod_id__metrics_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/pods/{pod_id}/one-pager': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** E13 pod one-pager text with current metrics (class A) */
+    get: operations['one_pager_v1_pods__pod_id__one_pager_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1590,8 +1620,10 @@ export interface operations {
     parameters: {
       query?: {
         cursor?: string | null;
+        kind?: string | null;
         limit?: number | null;
         sort?: string;
+        status?: string | null;
       };
       header?: never;
       path?: never;
@@ -2351,7 +2383,9 @@ export interface operations {
   };
   pod_detail_v1_pods__pod_id__get: {
     parameters: {
-      query?: never;
+      query?: {
+        version?: string | null;
+      };
       header?: never;
       path: {
         pod_id: string;
@@ -2387,6 +2421,74 @@ export interface operations {
       query: {
         system: string;
       };
+      header?: never;
+      path: {
+        pod_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  metrics_v1_pods__pod_id__metrics_get: {
+    parameters: {
+      query?: {
+        period?: string | null;
+      };
+      header?: never;
+      path: {
+        pod_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  one_pager_v1_pods__pod_id__one_pager_get: {
+    parameters: {
+      query?: never;
       header?: never;
       path: {
         pod_id: string;

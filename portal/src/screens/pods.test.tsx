@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { roleInitials, skillSummaryShort } from '../content/pods';
-import { POD_ROWS } from '../mocks/fixtures';
+import { http, HttpResponse } from 'msw';
+import { PODS, roleInitials, skillSummaryShort } from '../content/pods';
 import { findH1, renderApp } from '../test/renderApp';
+import { server } from '../test/server';
 
-/** The five pods in catalogue order, as pods/<id>/pod.yaml defines them (docs/pods-change). */
+/** The five pods in catalogue order, as content/pods.json defines them (docs/pods-change). */
 const NAMES = [
   'Enterprise Application Modernization Pod',
   'Enterprise AI Engineering Pod',
@@ -14,7 +15,7 @@ const NAMES = [
   'QA Agentic Workflow Pod',
 ];
 
-describe('Pods (pod.v2)', () => {
+describe('Pods (portal content)', () => {
   it('the Business list renders the five pods from data, in catalogue order', async () => {
     renderApp('/pods', { user: 'viewer' });
     await findH1('Forward-deployed AI engineering teams');
@@ -127,10 +128,68 @@ describe('Pods (pod.v2)', () => {
     expect(screen.queryByText(/\/truminds:run/)).toBeNull();
   });
 
-  it('a removed pod id shows the not-found state', async () => {
+  it('an old pod id shows the not-found state, though the API still has that pod', async () => {
     renderApp('/pods/brownfield-change-pod', { user: 'engineer' });
     await findH1('Pod not available');
-    await waitFor(() => expect(screen.getByText('E-API-04')).toBeInTheDocument());
+    expect(screen.getByText('This pod is not in the catalogue')).toBeInTheDocument();
+    renderApp('/pods/brownfield-change-pod/one-pager', { user: 'viewer' });
+    expect(await screen.findByText('Pod not available')).toBeInTheDocument();
+  });
+
+  it('active runs come from /v1/runs filtered by pod, and the fit check calls no API', async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      seen.push(new URL(request.url).pathname + new URL(request.url).search);
+    });
+    renderApp('/pods/qa-agentic-workflow-pod', { user: 'engineer' });
+    await findH1('QA Agentic Workflow Pod');
+    expect(await screen.findByText('None in your systems.')).toBeInTheDocument();
+    const runs = seen.find((u) => u.startsWith('/v1/runs?'));
+    expect(runs).toContain('pod=qa-agentic-workflow-pod');
+    expect(runs).toContain('status=open');
+    const box = screen.getByRole('combobox', { name: 'System' });
+    const first = within(box).getAllByRole('option')[1];
+    if (first) await user.selectOptions(box, first);
+    if (first) expect(screen.getByText('This pod declares no requirements.')).toBeInTheDocument();
+    expect(seen.some((u) => u.startsWith('/v1/pods/') || u.startsWith('/v1/catalogue/pods'))).toBe(
+      false,
+    );
+    server.events.removeAllListeners();
+  });
+
+  it('Home counts the five pods, not the pods the API still lists', async () => {
+    server.use(
+      http.get('/v1/catalogue/pods', () =>
+        HttpResponse.json({ error: 'not used' }, { status: 500 }),
+      ),
+    );
+    renderApp('/', { user: 'viewer' });
+    const tabs = await screen.findByRole('tablist', { name: 'Pods' });
+    expect(within(tabs).getAllByRole('tab')).toHaveLength(5);
+    expect(screen.queryByText(/Brownfield Change Pod/)).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.getByText('ready-made AI-augmented delivery teams').closest('div')?.textContent,
+      ).toContain('5'),
+    );
+  });
+
+  it('search suggests the new pods and never an old one', async () => {
+    const user = userEvent.setup();
+    renderApp('/', { user: 'viewer' });
+    await findH1();
+    const box = screen.getByRole('searchbox', { name: 'Search skills, roles, pods' });
+    await user.type(box, 'digital twin');
+    expect(
+      await screen.findByRole('link', { name: /Digital Twin Workflow Pod/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Brownfield Change Pod/ })).toBeNull();
+  });
+
+  it('Business Insights still names the old pods in Most-used pods (history)', async () => {
+    renderApp('/insights', { user: 'viewer' });
+    expect(await screen.findByText('Brownfield Change Pod')).toBeInTheDocument();
   });
 });
 
@@ -152,7 +211,7 @@ describe('pod presentation helpers', () => {
   });
 
   it('the Home line drops the "embedded into" tail of the summary', () => {
-    const s = POD_ROWS[0]!.skill_library.summary;
+    const s = PODS[0]!.skill_library.summary;
     expect(s).toContain(' — embedded into');
     expect(skillSummaryShort(s)).toBe(
       'Reusable skills for assessment, architecture, code modernization, development, deployment and validation',

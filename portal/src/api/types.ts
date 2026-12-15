@@ -57,6 +57,7 @@ export interface Problem {
 
 /* ------------------------------------------------------------------ shared vocabularies */
 export type SkillStatus = 'draft' | 'pilot' | 'production' | 'deprecated';
+export type PodStatus = SkillStatus;
 export type RunStatus = 'RUNNING' | 'PAUSED_INPUT' | 'PAUSED_APPROVAL' | 'COMPLETED';
 export type StatusLabel =
   'Running' | 'Needs input' | 'Needs approval' | 'Completed' | 'Cancelled' | 'Aborted' | 'Unknown';
@@ -201,6 +202,7 @@ export interface SkillDetail {
     changelog: string | null;
     published_at: Iso | null;
   }[];
+  pods: { id: string; title: string }[];
   workflows: {
     workflow_id: string;
     version: string;
@@ -235,21 +237,71 @@ export interface ReleaseItem {
   notes: ReleaseNote[];
 }
 
-/* ------------------------------------------------------------------ E08, E09, E11, E12 pods */
-/** A pod (pod.v2, SDD-10 §3): a forward-deployed team. Same fields for every role. */
-export interface PodDetail {
+/* ------------------------------------------------------------------ E08-E13 pods */
+export type PodMetrics =
+  | { status: 'no_data' }
+  | {
+      status: 'ok';
+      period: string;
+      first_try_pass: number | null;
+      systems_served: number;
+      prs_merged: number;
+      completed_runs: number;
+    };
+
+export interface PodCard {
   id: string;
-  name: string;
-  short_name: string;
-  description: string | null;
-  /** Human roles in display order; the first one leads the pod. */
-  team: string[];
-  skill_library: { summary: string | null; skills: string[] };
-  business_problems: string[];
+  version: string;
+  status: PodStatus;
+  kind: string;
+  title: string;
+  summary: string | null;
+  agents: string[];
+  code: string[];
+  people: (string | null)[];
+  engagements: number;
+  /** viewer-only callers (SDD-10 §6.1) */
+  best_for?: string | null;
+  metrics?: PodMetrics;
+  /** everyone else */
+  workflows?: string[];
+  skill_count?: number;
 }
 
-export interface PodCard extends PodDetail {
-  engagements: number;
+export interface PodAgent {
+  key: string;
+  code: string;
+  role: string;
+  display_name: string;
+  engineers: number | null;
+  job: string | null;
+  skills?: string[];
+}
+
+export interface FlowStep {
+  seq: number;
+  kind: 'skill' | 'gate' | string;
+  label: string;
+  who: string;
+  step_id?: string;
+}
+
+export interface PodDetail {
+  id: string;
+  version: string;
+  status: PodStatus;
+  kind: string;
+  title: string;
+  summary: string | null;
+  agents: PodAgent[];
+  people_accountable: { role: string | null; decides: string[] }[];
+  flow: FlowStep[];
+  client_gets: string[];
+  good_fit: string[];
+  not_a_fit: string[];
+  deprecated_by: string | null;
+  internal_only: boolean;
+  workflows?: string[];
 }
 
 export interface PodFit {
@@ -261,6 +313,14 @@ export interface PodFit {
     status: 'met' | 'not_met' | 'confirm_locally';
     detail: string;
   }[];
+}
+
+export interface PodOnePager {
+  pod_id: string;
+  status: PodStatus;
+  markdown: string;
+  metrics: PodMetrics;
+  internal_only: boolean;
 }
 
 /* ------------------------------------------------------------------ E14 capability map */
@@ -664,8 +724,10 @@ export interface ResponseMap {
   '/v1/catalogue/releases': PagedEnvelope<ReleaseItem>;
   '/v1/catalogue/pods': PagedEnvelope<PodCard>;
   '/v1/pods/{pod_id}': Envelope<PodDetail>;
+  '/v1/pods/{pod_id}/metrics': Envelope<PodMetrics>;
   '/v1/pods/{pod_id}/runs': PagedEnvelope<RunItem>;
   '/v1/pods/{pod_id}/fit': Envelope<PodFit>;
+  '/v1/pods/{pod_id}/one-pager': Envelope<PodOnePager>;
   '/v1/capability-map': Envelope<CapabilityMap>;
   '/v1/insights/business': Envelope<BusinessInsights>;
   '/v1/me/home': Envelope<HomeData>;

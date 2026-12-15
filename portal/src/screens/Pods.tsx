@@ -1,6 +1,4 @@
 import { Link } from 'react-router-dom';
-import { usePods } from '../api/queries';
-import type { PodCard } from '../api/types';
 import { useView } from '../app/ViewContext';
 import team from '../assets/photos/team.jpg';
 import { BrandMark } from '../components/BrandMark';
@@ -8,10 +6,16 @@ import { ArrowRightIcon } from '../components/Icons';
 import { MkCtaBand, MkHead, MkHero, MkPhoto, countWord } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
 import { TitleBand } from '../components/TitleBand';
-import { EmptyState, Section, SkeletonGrid } from '../components/States';
 import { Badge } from '../components/StatusBadge';
 import { pilotHref } from '../config/env';
-import { avatarClass, podAccentClass, podLook, roleInitials } from '../content/pods';
+import {
+  PODS,
+  avatarClass,
+  podAccentClass,
+  podLook,
+  roleInitials,
+  type Pod,
+} from '../content/pods';
 
 const BUILD_COPY = 'Assemble roles and skills into a custom pod. Coming in Phase 3.';
 
@@ -34,8 +38,7 @@ export function TeamAvatars({ team: roles, large }: { team: string[]; large?: bo
 export default function Pods() {
   const { view } = useView();
   const eng = view === 'engineer';
-  const pods = usePods({ limit: 100 });
-  if (!eng) return <BusinessPods pods={pods} />;
+  if (!eng) return <BusinessPods />;
   return (
     <div className="pb-56">
       <TitleBand
@@ -45,68 +48,58 @@ export default function Pods() {
       />
 
       <section className="tm-wrap pt-16">
-        <Section query={pods} skeleton={<SkeletonGrid count={4} height={300} cls="g-380" />}>
-          {(p) =>
-            p.data.items.length === 0 ? (
-              <EmptyState title="No pods are published yet">
-                Pods appear here after the next catalogue release.
-              </EmptyState>
-            ) : (
-              <div className="grid g-380">
-                {p.data.items.map((pod) => (
-                  <article
-                    className={`tm-card stack gap-12 pod-eng-card ${podAccentClass(pod.id)}`}
-                    key={pod.id}
-                  >
-                    <h2 className="h2-sm">{pod.name}</h2>
-                    {pod.description ? <p className="body text-2 m-0">{pod.description}</p> : null}
-                    <div className="stack gap-6">
-                      <p className="m-0 small strong text-2">
-                        Team · {plural(pod.team.length, 'role', 'roles')}
-                      </p>
-                      <div className="row gap-6">
-                        {pod.team.map((role) => (
-                          <span className="eng-chip" key={role}>
-                            {role}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="stack gap-6">
-                      <p className="m-0 small strong text-2">AI Skill Library</p>
-                      <div className="row gap-6">
-                        {pod.skill_library.skills.map((s) => (
-                          <span className="eng-chip mono" key={s}>
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <Link className="tm-link strong mt-auto" to={`/pods/${pod.id}`}>
-                      View pod<span className="sr-only">: {pod.name}</span>
-                    </Link>
-                  </article>
-                ))}
-                <article className="tm-card dashed stack gap-12">
-                  <div className="row between gap-10">
-                    <h2 className="h2-sm">Build your own pod</h2>
-                    <Badge tone="input">Phase 3</Badge>
-                  </div>
-                  <p className="body text-2 m-0">{BUILD_COPY}</p>
-                  <Link className="tm-link strong" to="/pods/builder">
-                    Preview the builder
-                  </Link>
-                </article>
+        <div className="grid g-380">
+          {PODS.map((pod) => (
+            <article
+              className={`tm-card stack gap-12 pod-eng-card ${podAccentClass(pod.id)}`}
+              key={pod.id}
+            >
+              <h2 className="h2-sm">{pod.name}</h2>
+              {pod.description ? <p className="body text-2 m-0">{pod.description}</p> : null}
+              <div className="stack gap-6">
+                <p className="m-0 small strong text-2">
+                  Team · {plural(pod.team.length, 'role', 'roles')}
+                </p>
+                <div className="row gap-6">
+                  {pod.team.map((role) => (
+                    <span className="eng-chip" key={role}>
+                      {role}
+                    </span>
+                  ))}
+                </div>
               </div>
-            )
-          }
-        </Section>
+              <div className="stack gap-6">
+                <p className="m-0 small strong text-2">AI Skill Library</p>
+                <div className="row gap-6">
+                  {pod.skill_library.skills.map((s) => (
+                    <span className="eng-chip mono" key={s}>
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <Link className="tm-link strong mt-auto" to={`/pods/${pod.id}`}>
+                View pod<span className="sr-only">: {pod.name}</span>
+              </Link>
+            </article>
+          ))}
+          <article className="tm-card dashed stack gap-12">
+            <div className="row between gap-10">
+              <h2 className="h2-sm">Build your own pod</h2>
+              <Badge tone="input">Phase 3</Badge>
+            </div>
+            <p className="body text-2 m-0">{BUILD_COPY}</p>
+            <Link className="tm-link strong" to="/pods/builder">
+              Preview the builder
+            </Link>
+          </article>
+        </div>
       </section>
     </div>
   );
 }
 
-function PodTile({ pod, n }: { pod: PodCard; n: number }) {
+function PodTile({ pod, n }: { pod: Pod; n: number }) {
   return (
     <Reveal
       as="article"
@@ -135,8 +128,8 @@ function PodTile({ pod, n }: { pod: PodCard; n: number }) {
 }
 
 /** Pods, Business view (design BizPods.html): photo hero, photo-topped pod cards, CTA band. */
-function BusinessPods({ pods }: { pods: ReturnType<typeof usePods> }) {
-  const items = pods.data?.data.items ?? [];
+function BusinessPods() {
+  const items = PODS;
   const first = items[0];
   const talk = pilotHref('About the pods') ?? '/get-started';
   return (
@@ -184,31 +177,22 @@ function BusinessPods({ pods }: { pods: ReturnType<typeof usePods> }) {
             title="Pick the team for the problem"
           />
           <div className="mk-section-body">
-            <Section query={pods} skeleton={<SkeletonGrid count={4} height={300} cls="g-380" />}>
-              {(p) => (
-                <div className="mk-grid-fill wide">
-                  {p.data.items.length === 0 ? (
-                    <EmptyState title="No pods are published yet">
-                      Pods appear here after the next catalogue release.
-                    </EmptyState>
-                  ) : null}
-                  {p.data.items.map((pod, n) => (
-                    <PodTile key={pod.id} pod={pod} n={n} />
-                  ))}
-                  <Reveal as="article" className="mk-tile mk-dashed">
-                    <BrandMark size={40} />
-                    <div className="row gap-8">
-                      <h2 className="mk-tile-h">Build your own pod</h2>
-                      <Badge tone="input">Phase 3</Badge>
-                    </div>
-                    <p className="mk-tile-text">{BUILD_COPY}</p>
-                    <Link className="mk-more" to="/pods/builder">
-                      Preview the builder <ArrowRightIcon />
-                    </Link>
-                  </Reveal>
+            <div className="mk-grid-fill wide">
+              {items.map((pod, n) => (
+                <PodTile key={pod.id} pod={pod} n={n} />
+              ))}
+              <Reveal as="article" className="mk-tile mk-dashed">
+                <BrandMark size={40} />
+                <div className="row gap-8">
+                  <h2 className="mk-tile-h">Build your own pod</h2>
+                  <Badge tone="input">Phase 3</Badge>
                 </div>
-              )}
-            </Section>
+                <p className="mk-tile-text">{BUILD_COPY}</p>
+                <Link className="mk-more" to="/pods/builder">
+                  Preview the builder <ArrowRightIcon />
+                </Link>
+              </Reveal>
+            </div>
           </div>
         </div>
       </section>

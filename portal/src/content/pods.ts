@@ -1,12 +1,35 @@
 /**
- * Pod presentation (docs/pods-change spec §1, §2): the photo and accent colour of each pod and the
- * role avatars. Presentation only: every word shown comes from the pod data (pods/<id>/pod.yaml).
+ * The five forward-deployed pods (docs/pods-change spec §1, §2) and their presentation: photo,
+ * accent colour and role avatars. Every word shown comes from `pods.json`, copied word for word from
+ * docs/pods-change/pods.json. The pod list is portal content: the insights pod API (E08/E09) still
+ * serves the old pods for history, and the Pods screens and Home do not read it.
  */
+import data from './pods.json';
 import aiteam from '../assets/photos/aiteam.jpg';
 import hero from '../assets/photos/hero.jpg';
 import laptop from '../assets/photos/laptop.jpg';
 import planning from '../assets/photos/planning.jpg';
 import testing from '../assets/photos/testing.jpg';
+
+/** A pod: a forward-deployed team. */
+export interface Pod {
+  id: string;
+  name: string;
+  short_name: string;
+  description: string | null;
+  /** Human roles in display order; the first one leads the pod. */
+  team: string[];
+  skill_library: { summary: string | null; skills: string[] };
+  business_problems: string[];
+}
+
+/** The pods in display order. */
+export const PODS: readonly Pod[] = data.pods;
+
+/** The pod with this id, or undefined (an old pod id such as brownfield-change-pod included). */
+export function findPod(id: string): Pod | undefined {
+  return PODS.find((p) => p.id === id);
+}
 
 interface PodLook {
   /** index into --tm-pod-accent-N and --tm-pod-glow-N (theme/pods.css) */

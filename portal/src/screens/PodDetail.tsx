@@ -1,30 +1,39 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { usePod, usePodFit, usePodRuns } from '../api/queries';
-import type { PodDetail as Pod } from '../api/types';
+import { useRuns } from '../api/queries';
 import { useView } from '../app/ViewContext';
 import { PageTitle } from '../components/Heading';
 import { ArrowRightIcon } from '../components/Icons';
 import { MkCtaBand, MkHead, MkHero, MkPhoto } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
-import { ErrorState, Section, Skeleton } from '../components/States';
-import { RunStatusPill, StatusBadge } from '../components/StatusBadge';
+import { EmptyState, Section, Skeleton } from '../components/States';
+import { RunStatusPill } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
 import { pilotHref } from '../config/env';
-import { LEAD_LABEL, avatarClass, podAccentClass, podLook, roleInitials } from '../content/pods';
+import {
+  LEAD_LABEL,
+  avatarClass,
+  findPod,
+  podAccentClass,
+  podLook,
+  roleInitials,
+  type Pod,
+} from '../content/pods';
 import { RunId } from '../components/RunId';
 import { BackLink, TitleBand } from '../components/TitleBand';
-import { fitStatus } from '../lib/status';
 import { TeamAvatars } from './Pods';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const num = (i: number) => String(i + 1).padStart(2, '0');
 
-function FitCheck({ pod }: { pod: Pod }) {
+/**
+ * Fit check. The five pods declare no system requirements (they are teams, not workflows), so a
+ * chosen system always gets the empty answer; the pod fit API (E12) knows only the old pods.
+ */
+function FitCheck() {
   const { me } = useView();
   const systems = me.scope.projects.flatMap((p) => p.systems.map((s) => s.code));
   const [system, setSystem] = useState('');
-  const fit = usePodFit(pod.id, system);
   return (
     <div className="tm-card stack gap-12">
       <h2 className="h3 sm">Fit check</h2>
@@ -42,36 +51,20 @@ function FitCheck({ pod }: { pod: Pod }) {
       {system === '' ? (
         <p className="body text-2 m-0">Pick one of your systems to check what this pod needs.</p>
       ) : (
-        <Section query={fit} skeleton={<Skeleton height={80} />}>
-          {(f) =>
-            f.data.checks.length === 0 ? (
-              <p className="body text-2 m-0">This pod declares no requirements.</p>
-            ) : (
-              <ul className="plain-list stack gap-8">
-                {f.data.checks.map((c) => (
-                  <li key={c.key} className="row between gap-8 inset">
-                    <span className="body">
-                      <span className="mono">{c.key}</span> · {c.detail}
-                    </span>
-                    <StatusBadge status={fitStatus(c.status)} />
-                  </li>
-                ))}
-              </ul>
-            )
-          }
-        </Section>
+        <p className="body text-2 m-0">This pod declares no requirements.</p>
       )}
     </div>
   );
 }
 
-function ActiveRuns({ runs }: { runs: ReturnType<typeof usePodRuns> }) {
+/** Open runs of this pod in the user's scope (E21 /v1/runs filtered by pod). */
+function ActiveRuns({ runs }: { runs: ReturnType<typeof useRuns> }) {
   return (
     <div className="tm-card stack gap-8">
       <h2 className="h3 sm">Active runs of this pod</h2>
       <Section query={runs} skeleton={<Skeleton height={120} />}>
         {(r) =>
-          r.data.items.length === 0 ? (
+          (r.pages[0]?.data.items ?? []).length === 0 ? (
             <p className="body text-2 m-0">None in your systems.</p>
           ) : (
             <TableRegion label="Active runs of this pod" minWidth={560}>
@@ -85,34 +78,36 @@ function ActiveRuns({ runs }: { runs: ReturnType<typeof usePodRuns> }) {
                 </tr>
               </thead>
               <tbody>
-                {r.data.items.map((x) => (
-                  <tr key={x.run_id}>
-                    <td>
-                      <Link
-                        className="tm-link mono"
-                        style={{ fontSize: 13 }}
-                        to={`/runs/${x.run_id}`}
-                        title={x.run_id}
-                      >
-                        <RunId id={x.run_id} short />
-                      </Link>
-                    </td>
-                    <td className="mono">{x.system ?? '—'}</td>
-                    <td>{x.ticket_ref ?? '—'}</td>
-                    <td>
-                      {x.current_step
-                        ? `${x.current_step.step_id}${
-                            x.current_step.position && x.current_step.step_count
-                              ? ` (${x.current_step.position} of ${x.current_step.step_count})`
-                              : ''
-                          }`
-                        : '—'}
-                    </td>
-                    <td>
-                      <RunStatusPill label={x.status_label} />
-                    </td>
-                  </tr>
-                ))}
+                {r.pages
+                  .flatMap((pg) => pg.data.items)
+                  .map((x) => (
+                    <tr key={x.run_id}>
+                      <td>
+                        <Link
+                          className="tm-link mono"
+                          style={{ fontSize: 13 }}
+                          to={`/runs/${x.run_id}`}
+                          title={x.run_id}
+                        >
+                          <RunId id={x.run_id} short />
+                        </Link>
+                      </td>
+                      <td className="mono">{x.system ?? '—'}</td>
+                      <td>{x.ticket_ref ?? '—'}</td>
+                      <td>
+                        {x.current_step
+                          ? `${x.current_step.step_id}${
+                              x.current_step.position && x.current_step.step_count
+                                ? ` (${x.current_step.position} of ${x.current_step.step_count})`
+                                : ''
+                            }`
+                          : '—'}
+                      </td>
+                      <td>
+                        <RunStatusPill label={x.status_label} />
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </TableRegion>
           )
@@ -146,27 +141,20 @@ export default function PodDetail() {
   const { podId = '' } = useParams();
   const { view } = useView();
   const eng = view === 'engineer';
-  const pod = usePod(podId);
-  const runs = usePodRuns(podId, { status: 'open' }, eng);
+  const p = findPod(podId);
+  const runs = useRuns({ pod: podId, status: 'open' }, eng && p !== undefined);
 
-  if (pod.isPending) {
-    return (
-      <div className="tm-wrap pt-32 stack gap-24">
-        <PageTitle title="Pod">Pod</PageTitle>
-        <Skeleton height={200} />
-      </div>
-    );
-  }
-  if (pod.isError) {
+  if (!p) {
     return (
       <div className="tm-wrap pt-32 pb-56 stack gap-16">
         <BackLink to="/pods">All pods</BackLink>
         <PageTitle title="Pod">Pod not available</PageTitle>
-        <ErrorState error={pod.error} />
+        <EmptyState title="This pod is not in the catalogue">
+          See all pods for the teams on offer.
+        </EmptyState>
       </div>
     );
   }
-  const p = pod.data.data;
   const roles = plural(p.team.length, 'role', 'roles');
   const accent = podAccentClass(p.id);
 
@@ -365,7 +353,7 @@ export default function PodDetail() {
           </div>
           <aside className="side" aria-label="Runs and fit check">
             <ActiveRuns runs={runs} />
-            <FitCheck pod={p} />
+            <FitCheck />
           </aside>
         </div>
       </div>
