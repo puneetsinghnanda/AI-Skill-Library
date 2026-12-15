@@ -37,7 +37,9 @@ def _budget(ctx: RunCtx, sid: str) -> dict[str, str]:
     out = {k: f"{used.get(k, 0)}/{lim[k]}" for k in ("checks", "review", "verifier")}
     if "write" in lim:
         a = latest(ctx.step(sid)) or {}
-        out["write"] = f"{int(a.get('write_rejects', 0))}/{lim['write']}"
+        # A decided attempt's count is not the next attempt's: tsl next opens that one with 0.
+        n = 0 if a.get("decided_at") else int(a.get("write_rejects", 0))
+        out["write"] = f"{n}/{lim['write']}"
     return out
 
 
