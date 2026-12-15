@@ -1,0 +1,47 @@
+{
+  "schema": "context-facts.v1",
+  "section": "api-inventory",
+  "extractor": {
+    "name": "js-api",
+    "version": "1.0.0"
+  },
+  "sources": {
+    "sample-lockers": "b7c1d2e3f4a5061728394a5b6c7d8e9f01234567"
+  },
+  "empty_reason": null,
+  "facts": [
+    {
+      "id": "http:GET:/api/lockers",
+      "kind": "http",
+      "method": "GET",
+      "path": "/api/lockers",
+      "source": {
+        "repo": "sample-lockers",
+        "path": "api/src/routes/lockers.js",
+        "line": 7
+      }
+    },
+    {
+      "id": "http:GET:/api/parcels",
+      "kind": "http",
+      "method": "GET",
+      "path": "/api/parcels",
+      "source": {
+        "repo": "sample-lockers",
+        "path": "api/src/routes/parcels.js",
+        "line": 9
+      }
+    },
+    {
+      "id": "http:GET:/api/couriers",
+      "kind": "http",
+      "method": "GET",
+      "path": "/api/couriers",
+      "source": {
+        "repo": "sample-lockers",
+        "path": "api/src/routes/couriers.js",
+        "line": 6
+      }
+    }
+  ]
+}

@@ -30,6 +30,9 @@ severity_triggers:
   - Boundary case from the checklist missing where the requirement calls for it
   - Value in a criterion not found in the ticket, baseline or answers and not derived inline from a cited value
   - Unchanged-requirement criterion that is vague or has no product-code cite, or a partition of it without a criterion
+  - A decision against or beyond the ticket made without asking, including one written as a default, an assumption or under Out of scope
+  - Ticket rule that existing code breaks, not asked and not excluded in the criterion
+  - A place the requirement names left out of all its criteria
   - Endpoint clash marked new
   - Component on a module that does not exist
   - New or changed field without a type and a format
@@ -56,7 +59,7 @@ them. `tsl` computes S3 as the weighted mean, rounded to one decimal. You never 
 | CP-R1 | Completeness: every distinct ask in the ticket is a requirement or is listed under Out of scope with a reason | 0.12 | Several asks missing | One ask missing or merged | Every ask accounted for |
 | CP-R2 | Atomic and testable requirements: one behaviour per REQ, with a condition a tester could check | 0.10 | Most REQs compound or vague | Some compound or vague | All atomic and checkable |
 | CP-R3 | Honest status: nothing invented; assumed items have a real basis; every choice cited, asked or decided by a cited IDE answer; unproven files and types are Assumed with "implement must confirm" | 0.15 | An invented value marked known, invented infrastructure, or a changed file or type cited only by a sibling symbol | Weak bases, or a guess stated as fact where an IDE question was possible | Every status and choice justified by a cite or an answer |
-| CP-R4 | Conflicts surfaced: every clash with the baseline is a question citing both sides | 0.08 | A clear conflict missed | Conflict noted but not as a question | All conflicts raised with both cites |
+| CP-R4 | Conflicts surfaced: every clash with the baseline or with the existing code is a question citing both sides | 0.08 | A clear conflict missed | Conflict noted but not as a question | All conflicts raised with both cites |
 | CP-R5 | Question quality: all questions drafted together and asked once, blocking only when needed, right person to ask, real options | 0.08 | Questions block needlessly, ask the wrong role or repeat | Mixed | Precise, minimal, well routed |
 | CP-R6 | Coverage: every known and assumed REQ has a criterion; every criterion and REQ is served by a component | 0.15 | Several REQs or criteria uncovered | One REQ, criterion or component link missing | Full chain REQ, criterion, component |
 | CP-R7 | Testable and discriminating criteria: Given/When/Then, observable, fails under the likeliest wrong implementation, boundary cases where the requirement calls for them | 0.12 | Criteria vague or missing | Some not observable, or would pass under the likeliest wrong implementation | Each criterion is checkable and distinguishes a correct implementation from the likeliest incorrect one |
@@ -78,6 +81,9 @@ them. `tsl` computes S3 as the weighted mean, rounded to one decimal. You never 
 | Major | Boundary case missing where the requirement calls for it (time zone, limit, exclusion, each partition of an unchanged requirement) |
 | Major | Unchanged-requirement criterion that is vague ("is unchanged") or has no product-code cite for the existing behaviour, or a partition of it without a criterion. Literal text quoted from product code with a #L<n> cite is not an invented value; literal text with no cite is |
 | Major | Value in a criterion not found in the ticket, baseline or answers and not derived inline from a cited value |
+| Major | A decision against or beyond the ticket made without asking (existing behaviour kept that the ticket's words would change, an item left out of a rule the ticket states, scope added or dropped), including one written as a default, an assumption or under Out of scope |
+| Major | Ticket rule for a whole set ("only", "every", "all", "no") that an existing member in the code breaks, with no question and no exception named in the criterion, so a correct implementation fails the criterion |
+| Major | A place (page, screen, table, control) the requirement or its ticket line names, left out of all the requirement's criteria |
 | Major | Endpoint clash marked new; component on a module that does not exist; new or changed field without a type and a format |
 | Minor | Wording, ordering, a missing Out-of-scope reason, glossary inconsistency, missing trade-off line |
 | Minor | Two criteria share the same Given and Then |

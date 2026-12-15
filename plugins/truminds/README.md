@@ -86,7 +86,7 @@ and needs Mods on. Without the Mod such a run waits at the first forked step unt
 | Skill | Code | Role | Phase | Output | Version | Status | Eval cases |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `requirement-review` (reference, SDD-01 §13) | RR | business-analyst | requirements | `intent.v1` | 1.2.0 | draft | 13 |
-| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.1.0 | draft | 14 |
+| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.2.0 | draft | 13 |
 | `story-split` | SS | business-analyst | requirements | `stories.v1` | 1.2.0 | production | 15 |
 | `impact-analysis` | IA | solution-architect | design | `impact.v1` | 1.3.0 | production | 14 |
 | `design` | DS | solution-architect | design | `design.v1` | 1.7.0 | production | 15 |

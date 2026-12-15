@@ -1,0 +1,41 @@
+{
+  "schema": "context-facts.v1",
+  "section": "module-map",
+  "extractor": {
+    "name": "js-module",
+    "version": "1.0.0"
+  },
+  "sources": {
+    "sample-lockers": "b7c1d2e3f4a5061728394a5b6c7d8e9f01234567"
+  },
+  "empty_reason": null,
+  "facts": [
+    {
+      "id": "module:sample-lockers:web/src/pages",
+      "kind": "module",
+      "source": {
+        "repo": "sample-lockers",
+        "path": "web/src/pages/index.js",
+        "line": 1
+      }
+    },
+    {
+      "id": "module:sample-lockers:web/src/styles",
+      "kind": "module",
+      "source": {
+        "repo": "sample-lockers",
+        "path": "web/src/styles.css",
+        "line": 1
+      }
+    },
+    {
+      "id": "module:sample-lockers:api/src/lockers",
+      "kind": "module",
+      "source": {
+        "repo": "sample-lockers",
+        "path": "api/src/lockers/index.js",
+        "line": 1
+      }
+    }
+  ]
+}
