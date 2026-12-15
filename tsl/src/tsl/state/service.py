@@ -13,10 +13,9 @@ from tsl.approvals import approvals_md, questions_md
 from tsl.core.clock import iso, parse_iso
 from tsl.core.errors import TslError
 from tsl.core.hashing import sha256_file
-from tsl.core.jsonio import dump_yaml, dumps, read_json, write_json
+from tsl.core.jsonio import dump_yaml, dumps, read_json
 from tsl.core.paths import (
     approvals_path,
-    feedback_path,
     lock_path,
     questions_path,
     snapshot_path,
@@ -538,20 +537,16 @@ def _apply_decision(
     if decision == "changes" and target:
         last = latest(ctx.step(target))
         if last is not None:
-            fb = {
-                "schema": "feedback.v1",
-                "run_id": ctx.run_id,
-                "step": target,
-                "from_attempt": int(last["n"]),
-                "kind": "rework",
-                "gate_failures": [],
-                "findings": [],
-                "dropped": [],
-                "must_resolve": [],
-                "comment_sha256": block["comment_sha256"],
-                "comment": entry.get("comment"),
-            }
-            write_json(ctx.comp.path(feedback_path(ctx.run_id, target, int(last["n"]))), fb)
+            from tsl.state.recover import rework_feedback
+
+            rework_feedback(
+                ctx.comp,
+                ctx.run_id,
+                target,
+                int(last["n"]),
+                entry.get("comment"),
+                block["comment_sha256"],
+            )
     stale: list[str] = []
     if decision == "reject" and target and kind == "workflow":
         stale = [target, *wfmod.downstream(ctx.snapshot, target)]

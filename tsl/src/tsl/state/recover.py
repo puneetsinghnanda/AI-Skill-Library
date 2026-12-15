@@ -8,19 +8,23 @@
 Neither command changes a step's inputs: a step's inputs stay the hashed outputs of the steps
 before it. Each use counts against the step's `rework` budget (max_rework) and is recorded in
 state.json `recoveries`. A step that decide judged (RETRY, ESCALATE) keeps its own path: the
-retry budgets, and the escalation gate's approve / changes / reject."""
+retry budgets, and the escalation gate's approve / changes / reject. In the product repos nothing
+is ever lost: uncommitted edits of a replaced attempt are stashed, and commits a rewind takes off
+the run branch stay under refs/tsl/replaced/<run>/<step>-a<n>."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from tsl.approvals import approvals_md
 from tsl.core.clock import iso
 from tsl.core.errors import TslError
-from tsl.core.jsonio import write_json
-from tsl.core.paths import feedback_path
+from tsl.core.jsonio import read_json, write_json
+from tsl.core.paths import approvals_path, feedback_path, sibling
 from tsl.core.repo import Companion
 from tsl.core.runtime import Runtime
+from tsl.gitops.git import Git, GitError
 from tsl.orchestrator import workflow as wfmod
 from tsl.orchestrator.run import RunCtx
 from tsl.state.session import bind, compile_policy
@@ -28,6 +32,31 @@ from tsl.state.store import close_step, latest, open_steps
 
 REASON_MAX = 500
 NOTE_MAX = 2000
+COMMITTED = ("DONE", "ACCEPTED")  # a code step in these left a checkpoint commit (SDD-02 §10.3)
+
+
+def rework_feedback(
+    comp: Companion, run_id: str, step: str, n: int, comment: str | None, comment_sha256: str
+) -> None:
+    """feedback.v1 for attempt n of `step` with a rework comment (a gate's changes, a rewind's
+    note), read by attempt n+1. Feedback tsl decide already wrote for that attempt (its gate
+    failures and findings) is kept, with the comment added."""
+    p = comp.path(feedback_path(run_id, step, n))
+    fb: dict[str, Any] = dict(read_json(p)) if p.is_file() else {}
+    fb.setdefault("schema", "feedback.v1")
+    fb.setdefault("kind", "rework")
+    for key in ("gate_failures", "findings", "dropped", "must_resolve"):
+        fb.setdefault(key, [])
+    fb.update(
+        {
+            "run_id": run_id,
+            "step": step,
+            "from_attempt": n,
+            "comment_sha256": comment_sha256,
+            "comment": comment,
+        }
+    )
+    write_json(p, fb)
 
 
 def _text(value: str, name: str, limit: int, cmd: str) -> str:
@@ -39,13 +68,27 @@ def _text(value: str, name: str, limit: int, cmd: str) -> str:
     return text
 
 
-def _open_run(rt: Runtime, comp: Companion, run_id: str, cmd: str, take_over: bool) -> RunCtx:
-    """The run, checked as resume checks it: open, lock held, the caller owns it, and no other
-    live session holds it (unless --take-over)."""
-    from tsl.state.service import _owner_check, _pull
+def _open_run(
+    rt: Runtime, comp: Companion, run_id: str, cmd: str, take_over: bool
+) -> tuple[RunCtx, dict[str, Any]]:
+    """The run, checked as resume checks it: open, lock held, the caller owns it, the tsl major
+    it was pinned to, and no other live session holds it (unless --take-over). Returns the
+    owner's identity."""
+    from tsl.state.service import _major, _owner_check, _pull
 
     _pull(comp)
     ctx = RunCtx(rt, comp, run_id)
+    _not_completed(ctx, cmd)
+    ctx.assert_lock_held()
+    me = _owner_check(rt, ctx)
+    if _major(ctx.state["pinned"]["tsl"]) != _major(rt.tsl_version):
+        raise TslError("E-VER-01", a=rt.tsl_version, what="run pin", b=ctx.state["pinned"]["tsl"])
+    if not take_over:
+        ctx.assert_session()
+    return ctx, me
+
+
+def _not_completed(ctx: RunCtx, cmd: str) -> None:
     if ctx.state["status"] == "COMPLETED":
         raise TslError(
             "E-RUN-05",
@@ -54,11 +97,6 @@ def _open_run(rt: Runtime, comp: Companion, run_id: str, cmd: str, take_over: bo
             needed="an open run",
             hint="start a new run: the lock is already released",
         )
-    ctx.assert_lock_held()
-    _owner_check(rt, ctx)
-    if not take_over:
-        ctx.assert_session()
-    return ctx
 
 
 def _skill_step(ctx: RunCtx, sid: str, cmd: str) -> dict[str, Any]:
@@ -84,8 +122,16 @@ def _rework_left(ctx: RunCtx, st: dict[str, Any], cmd: str) -> None:
         )
 
 
-def _entry(rt: Runtime, me: dict[str, Any], **fields: Any) -> dict[str, Any]:
-    return {**fields, "by": str(me.get("pseudonym") or "?"), "at": iso(rt.clock())}
+def _session_now(rt: Runtime, st: dict[str, Any]) -> None:
+    """This session holds the run from now on, as resume records it: after --take-over the next
+    tsl call from this session is not refused as another session's (E-RUN-11)."""
+    session = rt.session_id()
+    if session:
+        st["active_session"] = {
+            "session_id": session,
+            "since": iso(rt.clock()),
+            "host_hash": (st.get("active_session") or {}).get("host_hash", "h_0000"),
+        }
 
 
 def _rebind(rt: Runtime, comp: Companion, ctx: RunCtx) -> None:
@@ -104,18 +150,83 @@ def _rebind(rt: Runtime, comp: Companion, ctx: RunCtx) -> None:
         )
 
 
+def _clone(ctx: RunCtx, repo: str) -> Path | None:
+    c = ctx.comp.product_clone(repo)
+    return Path(c) if c is not None else None
+
+
+def _set_aside(ctx: RunCtx, label: str) -> list[str]:
+    """Stash the uncommitted edits in each product repo of the run (git stash -u), so a replaced
+    attempt's half-done changes are not built on and are not lost. Returns the repos stashed."""
+    out: list[str] = []
+    for repo in sorted(ctx.state.get("branch") or {}):
+        clone = _clone(ctx, repo)
+        if clone is None:
+            continue
+        g = Git(clone)
+        try:
+            if g.out("status", "--porcelain"):
+                g.run("stash", "push", "-q", "-u", "-m", f"tsl {ctx.run_id}: {label}")
+                out.append(repo)
+        except GitError as exc:
+            raise exc.tsl() from None
+    return out
+
+
+def _start_points(ctx: RunCtx, order: list[str], committed: list[str]) -> dict[str, str]:
+    """Per product repo, the commit the earliest of `committed` code steps started from (its last
+    attempt's checks.json product_changes base_sha). E-RUN-05 when it is not recorded."""
+    out: dict[str, str] = {}
+    for sid in [s for s in order if s in committed]:
+        a = latest(ctx.step(sid)) or {}
+        rel = str(a.get("artifact") or "")
+        p = ctx.comp.path(sibling(rel, ".checks.json")) if rel else None
+        if p is None or not p.is_file():
+            raise TslError(
+                "E-RUN-05",
+                status=f"{sid}'s checks record is missing",
+                command="state rewind",
+                needed="the commit the code step started from",
+                hint="start a new run",
+            )
+        for ch in read_json(p).get("product_changes") or []:
+            out.setdefault(str(ch["repo"]), str(ch["base_sha"]))
+    return out
+
+
+def _move_back(ctx: RunCtx, starts: dict[str, str], label: str) -> list[dict[str, str]]:
+    """Move each run branch back to where the earliest rewound code step started. Its commits
+    stay under refs/tsl/replaced/<run>/<label>; uncommitted edits were stashed before."""
+    out: list[dict[str, str]] = []
+    for repo, base in sorted(starts.items()):
+        clone = _clone(ctx, repo)
+        if clone is None:
+            continue
+        g = Git(clone)
+        try:
+            head = g.head()
+            if head == base:
+                continue
+            ref = f"refs/tsl/replaced/{ctx.run_id}/{label}"
+            g.run("update-ref", ref, head)
+            g.run("reset", "-q", "--hard", base)
+        except GitError as exc:
+            raise exc.tsl() from None
+        out.append({"repo": repo, "moved_to": base, "kept_at": ref})
+    return out
+
+
 def retry(
     rt: Runtime, comp: Companion, run_id: str, step: str, reason: str, take_over: bool = False
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Run a step again as a new attempt on the same inputs: its attempt never finished."""
-    from tsl.identity import me as memod
-
     cmd = "state retry"
     why = _text(reason, "reason", REASON_MAX, cmd)
     warnings: list[dict[str, str]] = []
-    ctx = _open_run(rt, comp, run_id, cmd, take_over)
+    ctx, me = _open_run(rt, comp, run_id, cmd, take_over)
     with ctx.store.local_lock():
         ctx.state = ctx.store.load()
+        _not_completed(ctx, cmd)
         st = _skill_step(ctx, step, cmd)
         a = latest(st)
         decided = a is not None and (a.get("outcome") or a.get("decided_at"))
@@ -144,15 +255,23 @@ def retry(
                 hint=f"tsl state resume {run_id}",
             )
         _rework_left(ctx, st, cmd)
-        me = memod.current_me(rt)
         n = int(a["n"])
-        entry = _entry(rt, me, kind="retry", step=step, attempt=n, reason=why)
+        stashed = _set_aside(ctx, f"{step} a{n}") if ctx.skill_for(step).is_code else []
+        entry = {
+            "kind": "retry",
+            "step": step,
+            "attempt": n,
+            "reason": why,
+            "by": str(me.get("pseudonym") or "?"),
+            "at": iso(rt.clock()),
+        }
 
         def apply(s: dict[str, Any]) -> None:
             t = next(x for x in s["steps"] if x["id"] == step)
             t["status"] = "READY"
             t["budget_used"]["rework"] += 1
             close_step(s, step)
+            _session_now(rt, s)
             s.setdefault("recoveries", []).append(entry)
 
         ctx.state = ctx.store.update(apply)
@@ -164,6 +283,7 @@ def retry(
         "step": step,
         "replaced_attempt": n,
         "next_attempt": n + 1,
+        "stashed": stashed,
         "rework_used": int(ctx.step(step)["budget_used"]["rework"]),
         "rework_max": ctx.max_rework,
     }, warnings
@@ -173,14 +293,13 @@ def rewind(
     rt: Runtime, comp: Companion, run_id: str, to: str, note: str, take_over: bool = False
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Go back to step `to` with a recorded note: it and every step after it run again."""
-    from tsl.identity import me as memod
-
     cmd = "state rewind"
     text = _text(note, "note", NOTE_MAX, cmd)
     warnings: list[dict[str, str]] = []
-    ctx = _open_run(rt, comp, run_id, cmd, take_over)
+    ctx, me = _open_run(rt, comp, run_id, cmd, take_over)
     with ctx.store.local_lock():
         ctx.state = ctx.store.load()
+        _not_completed(ctx, cmd)
         st = _skill_step(ctx, to, cmd)
         last = latest(st)
         if last is None:
@@ -222,42 +341,60 @@ def rewind(
                 needed="a run before its pull request",
                 hint="start a new run",
             )
-        _rework_left(ctx, st, cmd)
-        me = memod.current_me(rt)
-        n = int(last["n"])
-        sha = approvals_md.comment_sha256(text)
-        # The note is the only new input: feedback on the last attempt, as a gate's changes
-        # comment is, so the next attempt starts from that attempt and reads the note.
-        write_json(
-            comp.path(feedback_path(run_id, to, n)),
-            {
-                "schema": "feedback.v1",
-                "run_id": run_id,
-                "step": to,
-                "from_attempt": n,
-                "kind": "rework",
-                "gate_failures": [],
-                "findings": [],
-                "dropped": [],
-                "must_resolve": [],
-                "comment_sha256": sha,
-                "comment": text,
-            },
-        )
-        reran = [s["id"] for s in ctx.state["steps"] if s["id"] in later and s.get("attempts")]
         withdrawn = [
             str(g["id"]) for g in waiting if g["kind"] == "escalate" and g.get("step") in affected
         ]
-        entry = _entry(
-            rt, me, kind="rewind", step=to, attempt=n, note_sha256=sha, invalidated=reran
-        )
+        signed = approvals_md.load(comp.path(approvals_path(run_id))) if withdrawn else {}
+        for gid in withdrawn:
+            e = approvals_md.entry(signed, gid)
+            if e is not None and e.get("signature"):
+                # An approver already decided it; resume applies that decision, never a rewind.
+                raise TslError(
+                    "E-RUN-05",
+                    status=f"{gid} is signed",
+                    command=cmd,
+                    needed="an escalation gate nobody has signed",
+                    hint=f"tsl state resume {run_id} applies the signed decision",
+                )
+        _rework_left(ctx, st, cmd)
+        n = int(last["n"])
+        order = [str(s["id"]) for s in ctx.state["steps"]]
+        code = [
+            s
+            for s in order
+            if s in affected and ctx.kinds().get(s) == "skill" and ctx.skill_for(s).is_code
+        ]
+        committed = [
+            s for s in code if ctx.step(s)["status"] in COMMITTED and ctx.step(s)["attempts"]
+        ]
+        starts = _start_points(ctx, order, committed) if committed else {}
+        label = f"{to}-a{n}"
+        stashed = _set_aside(ctx, f"rewind to {to}") if code else []
+        moved = _move_back(ctx, starts, label) if starts else []
+        sha = approvals_md.comment_sha256(text)
+        # The note is the only new input: feedback on the last attempt, as a gate's changes
+        # comment is, kept with what decide wrote there.
+        rework_feedback(comp, run_id, to, n, text, sha)
+        reran = [s["id"] for s in ctx.state["steps"] if s["id"] in later and s.get("attempts")]
+        entry = {
+            "kind": "rewind",
+            "step": to,
+            "attempt": n,
+            "note_sha256": sha,
+            "invalidated": reran,
+            "by": str(me.get("pseudonym") or "?"),
+            "at": iso(rt.clock()),
+        }
         now = iso(rt.clock())
 
         def apply(s: dict[str, Any]) -> None:
             for x in s["steps"]:
                 if x["id"] == to:
                     x["status"] = "READY"
-                    x["budget_used"]["rework"] += 1
+                    bu = x["budget_used"]
+                    if bu["rework"] == 0:  # fresh retries for the reworked step, as on changes
+                        bu["checks"] = bu["review"] = bu["verifier"] = 0
+                    bu["rework"] += 1
                 elif x["id"] in later:
                     if x.get("kind") == "skill":
                         x["status"] = "STALE" if x.get("attempts") else "PENDING"
@@ -269,15 +406,23 @@ def rewind(
             for c in open_steps(s):
                 if c.get("step") in affected:
                     close_step(s, str(c["step"]))
-            s["status"] = "RUNNING"
+            for repo, base in starts.items():
+                if repo in s.get("branch", {}):
+                    s["branch"][repo]["head_sha"] = base
+            # Another escalation still waiting (a step the rewind does not touch) keeps the run
+            # paused for its approver.
+            still = any(g["status"] == "WAITING_APPROVAL" for g in s.get("gates", []))
+            s["status"] = "PAUSED_APPROVAL" if still else "RUNNING"
+            _session_now(rt, s)
             s.setdefault("recoveries", []).append(entry)
 
         ctx.state = ctx.store.update(apply)
         for sid in [to, *reran]:
             ctx.emit("step.invalidated", {"step": sid, "cause_step": to, "reason": "rewind"})
-        if status != "RUNNING":
+        if ctx.state["status"] != status:
             ctx.emit(
-                "run.status_changed", {"from": status, "to": "RUNNING", "reason_code": "resumed"}
+                "run.status_changed",
+                {"from": status, "to": ctx.state["status"], "reason_code": "resumed"},
             )
         _rebind(rt, comp, ctx)
         ctx.push_best_effort(f"tsl({run_id}): rewind to {to}", warnings)
@@ -288,6 +433,9 @@ def rewind(
         "note_sha256": sha,
         "rerun": reran,
         "withdrawn_gates": withdrawn,
+        "status": ctx.state["status"],
+        "stashed": stashed,
+        "branches_moved": moved,
         "rework_used": int(ctx.step(to)["budget_used"]["rework"]),
         "rework_max": ctx.max_rework,
     }, warnings

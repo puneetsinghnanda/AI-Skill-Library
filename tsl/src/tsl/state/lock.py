@@ -47,8 +47,9 @@ def _held(lock: dict[str, Any], ticket: str, workflow: str) -> TslError:
     cancel = f'tsl state cancel {rid} --reason "..."'
     return TslError(
         "E-LOCK-01",
-        f"{ticket} / {workflow} is locked by {holder} in {rid}. To start again instead, "
-        f"cancel that run first: {cancel}",
+        f"{ticket} / {workflow} is locked by {holder} in {rid}. If it is your run, resume "
+        f"it, or to start again cancel it first: {cancel}. Otherwise ask a tech lead to "
+        "release it (tsl state unlock)",
         next=f"/truminds:resume {rid}",
         data={"run_id": lock.get("run_id"), "holder": lock.get("holder"), "cancel": cancel},
     )

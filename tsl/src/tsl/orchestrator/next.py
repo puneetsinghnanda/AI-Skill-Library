@@ -98,9 +98,10 @@ def pending_cause(ctx: RunCtx, sid: str) -> str:
     if st["status"] == "STALE":
         return "stale_rerun"
     a = latest(st)
-    # tsl state retry / rewind on this step since its last attempt started (SDD-02 §8.3)
+    # tsl state retry / rewind that replaced this step's last attempt (SDD-02 §8.3). Matched by
+    # attempt number: a later attempt of the same second must not take the cause again.
     for r in reversed(ctx.state.get("recoveries", [])):
-        if r.get("step") == sid and (a is None or str(r["at"]) >= str(a.get("started_at", ""))):
+        if r.get("step") == sid and a is not None and int(r["attempt"]) == int(a["n"]):
             return "manual_retry" if r["kind"] == "retry" else "rewind"
     for g in reversed(ctx.state.get("gates", [])):
         if (

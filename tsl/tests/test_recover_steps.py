@@ -1,4 +1,4 @@
-"""Recover a run after a step failed (issue #110, SDD-02 §8.5): retry a step whose attempt never
+"""Recover a run after a step failed (issue #110, SDD-02 §8.3): retry a step whose attempt never
 finished, as a new attempt on the same inputs; go back to an earlier step with a recorded note,
 which re-runs it and every step after it. Neither command changes a step's inputs."""
 
@@ -158,4 +158,102 @@ def test_a_held_lock_points_to_cancel(world: World) -> None:
     run_id = env["data"]["run_id"]
     assert env["next"] == f"/truminds:resume {run_id}"  # still the one command to run
     assert env["data"]["cancel"] == f'tsl state cancel {run_id} --reason "..."'
-    assert "To start again instead, cancel that run first" in env["message"]
+    assert "to start again cancel it first" in env["message"]
+
+
+# --------------------------------------------------------------------- review of #110 fixes
+OTHER = "sess-0002"
+
+
+def test_take_over_makes_this_session_the_holder(world: World) -> None:
+    # The first session is still active; a second one takes the run over to retry the step,
+    # and its next tsl call is not refused as another session's (E-RUN-11).
+    run_id = start_run(world)
+    next_action(world, run_id)
+    args = ["state", "retry", run_id, "--step", "req", "--reason", "laptop changed", "--json"]
+    code, env, _, _ = world.cli(args, session=OTHER)
+    assert env is not None and env["code"] == "E-RUN-11", env
+    code, env, _, err = world.cli([*args[:-1], "--take-over", "--json"], session=OTHER)
+    assert code == 0, (env, err)
+    assert _state(world, run_id)["active_session"]["session_id"] == OTHER
+    code, nxt, _, err = world.cli(["next", run_id, "--json"], session=OTHER)
+    assert code == 0 and nxt is not None and nxt["data"]["cause"] == "manual_retry", (nxt, err)
+
+
+def test_a_later_attempt_keeps_its_own_cause(world: World) -> None:
+    # The recovery names the attempt it replaced: attempt 3 after a review retry of attempt 2
+    # is retry_review, never manual_retry again (the test clock never moves).
+    run_id = start_run(world)
+    next_action(world, run_id)
+    _cli(world, "state", "retry", run_id, "--step", "req", "--reason", "session closed")
+    major = {
+        "id": "F-1",
+        "severity": "major",
+        "category": "completeness",
+        "text": "Retention rule is not listed as a requirement",
+        "cites": [
+            {
+                "ref": "context/intent-baseline.md#data-retention",
+                "quote": "Order events are kept 24 hours",
+            }
+        ],
+    }
+    assert do_req_step(world, run_id, findings=[major])["code"] == 2  # attempt 2: RETRY
+    _, nxt = next_action(world, run_id)
+    assert nxt["data"]["attempt"] == 3 and nxt["data"]["cause"] == "retry_review"
+
+
+def test_a_rewind_keeps_the_feedback_decide_wrote(world: World) -> None:
+    run_id = start_run(world)
+    major = {
+        "id": "F-1",
+        "severity": "major",
+        "category": "completeness",
+        "text": "Retention rule is not listed as a requirement",
+        "cites": [
+            {
+                "ref": "context/intent-baseline.md#data-retention",
+                "quote": "Order events are kept 24 hours",
+            }
+        ],
+    }
+    assert do_req_step(world, run_id, findings=[major])["code"] == 2  # attempt 1: RETRY
+    code, env = _cli(world, "state", "rewind", run_id, "--to", "req", "--note", "keep 24 h")
+    assert code == 0, env
+    fb = json.loads(
+        (world.companion / f"runs/{run_id}/feedback/req.a1.json").read_text(encoding="utf-8")
+    )
+    assert fb["must_resolve"] == ["F-1"] and fb["comment"] == "keep 24 h"
+
+
+def test_a_signed_escalation_is_never_withdrawn(world: World) -> None:
+    run_id = start_run(world)
+    do_req_step(world, run_id, score=2)  # escalates
+    appr = world.companion / f"runs/{run_id}/approvals.md"
+    appr.write_text(
+        appr.read_text().replace(
+            "decision:          # approve | reject | changes | abort", "decision: approve"
+        )
+    )
+    git(world.companion, "commit", "-qam", "decision")
+    git(world.companion, "push", "-q", "origin", "main")
+    code, env = _cli(world, "gate", run_id, "approve", "--gate", "G-escalate-req-a1", user="tl")
+    assert code == 0, env
+    world.sync_companion()
+    _, env = _cli(world, "state", "rewind", run_id, "--to", "req", "--note", "redo")
+    assert env["code"] == "E-RUN-05" and "is signed" in json.dumps(env), env
+    assert "tsl state resume" in json.dumps(env)
+
+
+def test_only_a_decided_attempt_is_a_starting_point() -> None:
+    from types import SimpleNamespace
+
+    from tsl.orchestrator.loop import _Loop
+
+    attempts = [{"n": 1, "outcome": None}, {"n": 2, "outcome": "PASS"}]
+    ctx = SimpleNamespace(step=lambda sid: {"attempts": attempts})
+    loop = _Loop.__new__(_Loop)
+    assert not loop._seeded(ctx, "req", 2, "rewind")  # type: ignore[arg-type]
+    assert loop._seeded(ctx, "req", 3, "rewind")  # type: ignore[arg-type]
+    assert loop._seeded(ctx, "req", 2, "retry_checks")  # type: ignore[arg-type]
+    assert not loop._seeded(ctx, "req", 2, "manual_retry")  # type: ignore[arg-type]

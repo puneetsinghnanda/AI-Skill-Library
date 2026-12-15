@@ -135,9 +135,19 @@ class _Loop:
         self._current_action(ctx, action, step, n)
         return out
 
+    def _seeded(self, ctx: RunCtx, step: str, n: int, cause: str) -> bool:
+        """Attempt n starts from attempt n-1: a retry, a gate's changes, or a rewind of an
+        attempt that was decided (one that never finished is no starting point, #110)."""
+        if n == 1 or cause not in SEEDED_CAUSES:
+            return False
+        if cause != "rewind":
+            return True
+        prev = next((a for a in ctx.step(step).get("attempts", []) if int(a["n"]) == n - 1), {})
+        return bool(prev.get("outcome"))
+
     def _retry(self, ctx: RunCtx, step: str, v1: dict[str, Any]) -> dict[str, Any] | None:
         n = int(v1["attempt"])
-        if n == 1 or v1["cause"] not in SEEDED_CAUSES:
+        if not self._seeded(ctx, step, n, str(v1["cause"])):
             return None
         prev = f"{history_dir(ctx.ticket, self.run_id, step, n - 1)}/{step}.md"
         return {
@@ -327,7 +337,7 @@ class _Loop:
     ) -> None:
         """A retry starts from the last attempt: copy it to artifact_path once (design §6 #6)."""
         n = int(a["n"])
-        if n == 1 or a.get("cause") not in SEEDED_CAUSES or "seeded_key" in ls:
+        if not self._seeded(ctx, step, n, str(a.get("cause"))) or "seeded_key" in ls:
             return
         prev = self.comp.path(f"{history_dir(ctx.ticket, self.run_id, step, n - 1)}/{step}.md")
         dest = self.comp.path(rel)
