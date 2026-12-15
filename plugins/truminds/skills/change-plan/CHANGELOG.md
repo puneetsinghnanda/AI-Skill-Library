@@ -1,5 +1,26 @@
 # Changelog: change-plan
 
+## 1.2.0
+- Ask about ticket-vs-code conflicts in the first question round instead of deciding them
+  (issue #107). A plan step decided a ticket exception itself, wrote a criterion that existing
+  code would fail, and left a named page out of a criterion; the review sent the plan back for
+  all three.
+- "Look before you ask" item 4: a choice is a trivial default only when it goes neither against
+  nor beyond the ticket. Keeping behaviour the ticket would change, leaving an item out of a
+  ticket rule, and adding or dropping scope are questions with a proposed default, never a
+  default, an assumption or an Out of scope line.
+- New item 5: test each ticket rule for a whole set ("only", "every", "all", "no", a list of
+  places) against the context sections, generated facts and product code; every existing member
+  that breaks it is a question citing both lines.
+- Method 6: a code check (an AC over a set must not fail on an existing member after a correct
+  implementation) and a place check (the ACs of a REQ name every place the REQ names). Method
+  11 checks places in the chain and says what Out of scope may hold. "Ask once" puts all of
+  these in the single round.
+- Rubric: CP-R4 covers clashes with the existing code; three Major triggers match the new rules.
+- New eval case EC-13 (invented locker system): a ticket colour rule that an existing danger
+  button breaks, and a ticket line naming three pages.
+- MINOR: rule and rubric change; same inputs and output schema.
+
 ## 1.1.0
 - New optional input `conventions` (context/conventions.md): the brief already listed the
   `conventions` section, but the file was not a declared input, so the H4 value check rejected a

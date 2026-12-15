@@ -149,14 +149,28 @@ Do this before you draft any question or assumption.
    `web/src/lib/format.ts` showed it prints a time.
 4. Default trivial choices. A name or minor choice that follows from the conventions or from
    neighbouring code gets a default, stated in the artifact with a one-line trade-off. It is
-   not a question.
+   not a question. A choice is trivial only when it goes neither against the ticket nor beyond
+   it. These are decisions for the user, however obvious the answer looks: keeping existing
+   behaviour that the ticket's words would change, leaving an item out of a rule the ticket
+   states, and adding or dropping scope the ticket does not name. Draft each as a question with
+   a proposed default. Never settle one yourself: not as a default, not as an assumption, and
+   not under Out of scope.
+5. Test the ticket's absolute words against the code. For every ticket line that states a rule
+   for a whole set ("only", "every", "all", "each", "no", "never", or a list of places), find
+   the members of that set in the context sections, the generated facts and the product code at
+   the pinned SHA, and read each one. Every existing member that does not fit the rule as
+   written, for example an element with another colour, size or behaviour, is a conflict
+   between the ticket and the code. Draft a question that cites the ticket line and the code
+   line and proposes a default. Do not write a criterion that the existing member would fail.
 
 ## Ask once
 Draft ALL questions and assumptions across the requirements, the acceptance criteria and the
 design first, after you have looked (above) and before you ask anything. Then ask the user in
 the IDE once, in as few AskUserQuestion calls as possible, at most 4 questions per call. Do not
 ask one stage, write, and come back for the next: a question about a field format belongs in the
-same round as a question about the limit it tests.
+same round as a question about the limit it tests. The round includes every conflict and
+decision found by "Look before you ask" items 4 and 5 and by the code and place checks of Method
+6. None of them waits for the review: a question the review has to raise costs a full retry.
 
 ## Method
 1. Read the ticket. List every distinct ask, constraint and acceptance condition.
@@ -177,7 +191,15 @@ same round as a question about the limit it tests.
    (reasoning only; add no field): for each AC, name the likeliest wrong implementation (UTC date
    instead of local, off by one at a limit, excluded item still shown when it is the latest,
    column changed for one partition). Confirm the Given yields a different observable Then under
-   that defect. If it does not, rewrite the Given. Then apply the rule 11 checklist.
+   that defect. If it does not, rewrite the Given. Then apply the rule 11 checklist. Then:
+   - Code check: for each AC whose Then applies to a set (every button, each table, all filter
+     rows), read the set's existing members in the product code. If a member would still fail
+     the Then after a correct implementation of the ticket, either name the exception in the AC
+     with its code cite (when the ticket or an answer already settles it) or draft a question
+     ("Look before you ask" item 5).
+   - Place check: list every place (page, screen, table, control, file) that the REQ or its
+     ticket line names. The REQ's ACs together name each place. A place left out is a gap to
+     fill, not a choice to make.
 7. Design: choose the modules that will hold the change. Write components (id, name, module,
    change, serves) and endpoints (id, method, path, change, component, serves). Check every new
    endpoint against the api inventory and fix clashes. For each new or changed endpoint, write
@@ -233,8 +255,10 @@ same round as a question about the limit it tests.
       REQ or C id, answer: the recorded text exactly, decides: [REQ, AC, CO, EP or claim ids]}.
     - A value (number, limit, name) in a known requirement must appear in a cited ticket or
       baseline line or in the cited answer.
-11. Check the chain: every known or assumed REQ has an AC, and every REQ and AC is in the serves
-    of a component. Anything you cannot cover goes under Unknown with the reason.
+11. Check the chain: every known or assumed REQ has an AC, every place a REQ names is in at least
+    one of its ACs, and every REQ and AC is in the serves of a component. Anything you cannot
+    cover goes under Unknown with the reason. Out of scope holds only ticket asks you did not
+    turn into requirements and items an answer left out, never a decision of your own.
 12. Fill the envelope from data.envelope exactly. trace lists every REQ id; known, assumed and
     unknown list the ids you used. Add one claim per statement about the system.
 

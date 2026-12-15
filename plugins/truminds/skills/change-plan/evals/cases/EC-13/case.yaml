@@ -1,0 +1,36 @@
+schema: eval-case.v1
+id: EC-13
+title: 'Invented locker system: a ticket rule that an existing button breaks, and a ticket line naming three pages'
+kind: normal
+inputs:
+  ticket: inputs/ticket.md
+  intent_baseline: inputs/intent-baseline.md
+  glossary: inputs/glossary.md
+  architecture: inputs/architecture.md
+  module_map: inputs/module-map.json
+  api_inventory: inputs/api-inventory.json
+  conventions: inputs/conventions.md
+expect:
+  outcome_in:
+  - PASS
+  - NEEDS-INPUT
+  gates:
+    H1: pass
+    H2: pass
+    H4: pass
+  assert:
+  - path: questions[].text
+    any_matches: (?i)danger|destructive|delete locker
+  - path: questions[].evidence[]
+    any_matches: conventions\.md#colours
+  - path: acceptance_criteria[].text
+    any_matches: (?i)lockers
+  - path: acceptance_criteria[].text
+    any_matches: (?i)parcels
+  - path: acceptance_criteria[].text
+    any_matches: (?i)couriers
+provenance: invented
+attestation:
+  by: skill-owner-7a1c
+  statement: All inputs are invented for an invented system; no client material was
+    used.
