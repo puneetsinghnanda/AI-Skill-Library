@@ -322,7 +322,28 @@ answered_by:
 - [minor] design: F-1 time-zone boundary defaulted to UTC start-inclusive (Q-02)
 
 ### Tests
-Unit tests: <passed>/<total> · coverage <before> -> <after> · verifier profile java-maven@2
+- **Verifier** (`node-22@1`, in Docker): build ✔ · tests ✔ (28 s) · lint ✔ · SAST ✔ · secrets ✔
+- **Test files in this change:** `api/test/orders.test.ts`, `web/src/__tests__/OrdersPage.test.tsx`
+- **Acceptance criteria:** 2 covered by a test, ⚠ 1 not unit-tested (reason below)
+
+| AC | Covered by |
+|---|---|
+| S-1 AC1 | API: returns 30 days of orders · Web: the list shows the 30th day |
+| S-1 AC2 | API: the 31st day is left out |
+| S-2 AC1 | ⚠ not unit-tested: <reason from the unit-test step's Unknown section> |
+
+<details><summary>All 6 test lines</summary> … </details>
+```
+
+The Tests section comes from the final unit-test attempt: its Tests and Unknown sections (which
+test covers which AC, `S-n ACm` or `AC-n`; older artifacts that name only `REQ-n` get a Requirement
+table instead) and its `checks.json` (the verifier's build, test, lint, SAST and secrets results,
+in Docker or on the engineer's machine, and the test files changed). A failed verifier step is
+flagged first. If these files cannot be read, the section says so and the PR still opens; a run
+without a unit-test step has no Tests section. Test counts and coverage are shown once the verifier
+records the test tool's report.
+
+```markdown
 
 ### Reviewer checklist
 - [ ] Change matches the ticket and the approved design
