@@ -26,7 +26,7 @@ Oct 6, 2026 · @Puneet Singh Nanda
 | C-06 | No secrets in code or config; data encrypted at rest | Org rule | Secrets via CI secrets/keychain; DB and backups encrypted (NFR-08) |
 | C-07 | Data residency: where the telemetry service and database may be hosted is not decided | OQ-02, OQ-03 | Hosting choice must allow region pinning; metadata-only events reduce exposure |
 | C-08 | Never write to Jira, Confluence or a client system without explicit approval | Org rule | Policy hook + approval entries (R-14) |
-| C-09 | No client names, customer data or credentials in Truminds repos, evals, fixtures or demos | Org rule | H4 check; T-01 test-data rule; code-only identifiers |
+| C-09 | No client names, customer data or credentials in Truminds repos, evals, fixtures, demos or artifacts. The portal may show the names an admin sets for clients, projects and systems, to users whose scope covers them; codes stay the only identifiers in tsl, events, grants and repos | Org rule | H4 check; T-01 test-data rule; code-only identifiers outside the portal; client names stay on the hashed deny-list (SEC-01 §7.4) |
 | C-10 | Domain-agnostic: no skill may hard-code a domain or system; knowledge comes from the context pack (and optional domain pack) | Puneet | Skill review checklist; evals on more than one sample system |
 | C-11 | Team of five: Ekjot, Gaurav (frontend); Abhishek, Shubham, Japman (backend) | Puneet | Scope per phase sized to this team; ownership in Doc 3 §12.2 |
 | C-12 | Phases are defined by scope and gates, not calendar dates | Puneet | Release plan in Doc 1 §6 has gates G0–G3, no dates |

@@ -248,6 +248,7 @@ def migrated(pg: PG, settings: Settings) -> Settings:
     cfg = Config(str(SERVICE / "alembic.ini"))
     cfg.set_main_option("script_location", str(SERVICE / "alembic"))
     cfg.attributes["url"] = settings.database_url("owner")
+    cfg.attributes["settings"] = settings
     command.upgrade(cfg, "head")
     su = create_engine(pg.url(db="insights"), isolation_level="AUTOCOMMIT")
     with su.connect() as c:
@@ -389,7 +390,7 @@ def world(app: Any, token: TokenFactory, people: dict[str, Person], owner_db: En
             "/v1/admin/clients",
             json={
                 "code": client_code,
-                "display_name": "Northwind Quillfeather",
+                "name": "Northwind Quillfeather",
                 "aliases": ["Northwind"],
             },
             headers=adm,
@@ -407,17 +408,23 @@ def world(app: Any, token: TokenFactory, people: dict[str, Person], owner_db: En
     assert r.status_code == 200, r.text
     assert (
         c.post(
-            "/v1/admin/projects", json={"client": client_code, "code": project}, headers=adm
+            "/v1/admin/projects",
+            json={"client": client_code, "code": project, "name": "Demo project"},
+            headers=adm,
         ).status_code
         == 201
     )
-    for code, repo in ((sys_a, "orders-api"), (sys_b, "tickets-web")):
+    for code, repo, name in (
+        (sys_a, "orders-api", "Order tracking"),
+        (sys_b, "tickets-web", "Ticket desk"),
+    ):
         r = c.post(
             "/v1/admin/systems",
             headers=adm,
             json={
                 "project": project,
                 "code": code,
+                "name": name,
                 "domain": "digital",
                 "companion_repo": f"example-org/cl-demo-{code.lower()}-companion",
                 "product_repos": [

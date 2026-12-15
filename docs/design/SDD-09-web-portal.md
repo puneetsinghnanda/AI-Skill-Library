@@ -35,7 +35,8 @@
 - Every number comes from an SDD-08 table or view through the read API. The SPA never computes a metric; it only formats one.
 - No sample numbers in production. A missing value shows "No data yet" (Doc 4 §2.0.5, C-09). The "Illustrative data" tag exists only in the prototype.
 - The persona switch changes the layout only. Access is decided by the server from role grants on every request (SEC-01 §5.11 "E").
-- Business never sees run ids, tickets, repos, system codes, engineer or client names (Doc 4 §2.0, X-13).
+- Business never sees run ids, tickets, repos, system codes or names, engineer or client names (Doc 4 §2.0, X-13).
+- Clients, projects and systems show by the name an admin set, never by code, outside the admin screens (C-09). The code stays the value the portal sends to the API and keeps in the URL; a project or system made before names existed shows its code until an admin names it. Only the admin screens show codes.
 
 ## 2. Context
 
@@ -257,7 +258,7 @@ Route `/`, Engineer view. Calls `GET /v1/me/home`, `GET /v1/runs?owner=me&limit=
 | Skills for your role: id, version, summary, first-try | `skills.items[]{id, current_version, summary, first_try_pass}` | M-03 |
 | Waiting on me list | `home.waiting[]` (kind, run, ticket, item id, blocking, ask role, since) | — |
 | What's new | `releases.items[0].notes[]` | — |
-| My systems: code, pack status, days, drift | `home.systems[]` | M-23 |
+| My systems: name, pack status, days, drift | `home.systems[]` (`system_name`, else `system`) | M-23 |
 
 The prototype shows question text ("Keep history 24 hours or 30 days?"). Question text is not stored in the cloud (X-06, SDD-08 §1.3). The card shows id, ticket, ask role, age and a link to `runs/<run_id>/open-questions.md` in the companion repo.
 
@@ -408,13 +409,13 @@ Owner: UI owner TBD by Puneet (OI-13-04). Status: draft for owner review. There 
 | Routes | `/admin` (overview), `/admin/clients`, `/admin/projects`, `/admin/roles`, `/admin/users` (§3.3). Lazy-loaded like every screen |
 | Who sees them | Entra app role `Admin` only (`/v1/me` `app_roles`, SDD-07 §3.2). The top-bar entry "Admin" is rendered only for that role. Anyone else who opens an `/admin/*` URL gets the ordinary Not found page, so the routes do not reveal themselves. The server checks `Portal.Write` and the `admin` grant on every call (`403 E-API-03` otherwise); the UI check is a convenience, not the control |
 | Scope | `Portal.Write` is requested incrementally (`acquireTokenSilent` with the write scope, `acquireTokenRedirect` if interaction is needed), only at the moment an admin submits an action on these screens. Reads, on these screens too, use `Portal.Read`. Admin consent for `Portal.Write` is pre-granted (SDD-07 §9), so no prompt appears |
-| Calls | The SDD-13 §7.2 routes, with the request bodies of the published OpenAPI: `POST /v1/admin/clients`, `/v1/admin/clients/{code}/consent`, `/v1/admin/projects`, `/v1/admin/systems`, `/v1/admin/role-grants`, `/v1/admin/role-grants/{grant_id}/revoke`, `/v1/admin/users/{pseudonym}/deactivate`, and `POST /v1/keys/{key_id}/revoke` with an admin reason (SDD-07 §5.6). No other write route; no automatic retry of a write. Reads: the `GET /v1/admin/...` list routes of SDD-13 §7.2 |
-| Screens | Clients and consent: create client (code, display name, other names for the deny-list), record consent (reference, scopes), withdraw consent. Projects and systems: create project, create system with companion repo and product repos. Role grants: grant (user pseudonym, role, scope type limited to the role's allowed scopes, scope), revoke with reason. Users and keys: deactivate user with reason, revoke one key with reason, optional compromised-since and note |
+| Calls | The SDD-13 §7.2 routes, with the request bodies of the published OpenAPI: `POST /v1/admin/clients`, `/v1/admin/clients/{code}/consent`, `/v1/admin/projects`, `/v1/admin/systems`, `/v1/admin/role-grants`, `/v1/admin/role-grants/{grant_id}/revoke`, `/v1/admin/users/{pseudonym}/deactivate`, `POST /v1/keys/{key_id}/revoke` with an admin reason (SDD-07 §5.6), and `PATCH /v1/admin/clients/{code}`, `/v1/admin/projects/{code}`, `/v1/admin/systems/{code}` to rename. No other write route; no automatic retry of a write. Reads: the `GET /v1/admin/...` list routes of SDD-13 §7.2 |
+| Screens | Clients and consent: create client (code, client name, other names for the deny-list), record consent (reference, scopes), withdraw consent. Projects and systems: create project (client, code, name), create system (project, code, name) with companion repo and product repos. Client, project and system pickers are dropdowns reading "Name (CODE)". Rename a client, project or system from its list row (only the name changes; a client's new name joins the deny-list and the old one stays). Role grants: grant (user pseudonym, role, scope type limited to the role's allowed scopes, scope), revoke with reason. Users and keys: deactivate user with reason, revoke one key with reason, optional compromised-since and note |
 | Validation | Each form checks the API's patterns before sending (codes, pseudonym, repo `org/repo`, grant id, key id, required reason) and refuses a self-grant. Errors appear next to the field, the field is marked `aria-invalid`, and focus moves to the first error. The server checks again; its refusal shows the error code, its words and the request id |
 | Destructive actions | Withdraw consent, revoke grant, deactivate user and revoke key open a confirmation dialog (`alertdialog`, focus on Cancel, Escape cancels, focus returns) that says what will happen. Nothing is sent until the admin confirms |
-| Audit | Every action is written to `audit_log` by the server, never by the SPA (SEC-01; actions `client_create`, `denylist_change`, `consent_record`, `consent_withdraw`, `project_create`, `system_create`, `role_grant`, `role_revoke`, `user_deactivate`, `key_revoke`). The screens say so on every page and in every result |
-| Layout | The shell of §4.1, an eyebrow "Admin", one h1, a sub-navigation between the five screens, and one card per action. Results appear in a status panel under the form; codes only, never a client name outside the client form |
-| Lists | Each screen shows its lists as tables from the SDD-13 §7.2 list routes, with `Portal.Read`: clients with consent status; projects; systems with product repos; role grants, active and revoked (filter by status); users with pseudonym, roles and active; and, for one user, their keys (key id, device label, status, expiry). Rows carry the per-row actions revoke grant, revoke key and deactivate user, which open the same confirmation dialogs as the forms. Tables page with "Show more" (`next_cursor`) and refresh after every action. Codes and pseudonyms only; no names on these screens |
+| Audit | Every action is written to `audit_log` by the server, never by the SPA (SEC-01; actions `client_create`, `client_rename`, `denylist_change`, `consent_record`, `consent_withdraw`, `project_create`, `project_rename`, `system_create`, `system_rename`, `role_grant`, `role_revoke`, `user_deactivate`, `key_revoke`). The screens say so on every page and in every result |
+| Layout | The shell of §4.1, an eyebrow "Admin", one h1, a sub-navigation between the five screens, and one card per action. Results appear in a status panel under the form, with the name and the code |
+| Lists | Each screen shows its lists as tables from the SDD-13 §7.2 list routes, with `Portal.Read`: clients with consent status; projects; systems with product repos; role grants, active and revoked (filter by status); users with pseudonym, roles and active; and, for one user, their keys (key id, device label, status, expiry). Rows carry the per-row actions revoke grant, revoke key and deactivate user, which open the same confirmation dialogs as the forms. Tables page with "Show more" (`next_cursor`) and refresh after every action. Clients, projects and systems show code and name ("Not named" for a record from before names existed), each with a Rename action; engineers show by pseudonym only |
 | Tests | Unit: non-admins never see the entry or the routes; forms validate; dialogs appear before any request; the write token is sent only on admin POSTs. vitest-axe on each screen, with errors and the dialog shown. Lists render as tables, and each row action confirms before sending and refreshes the list. Playwright in demo mode: grant a role, then revoke it from its row after confirming |
 
 ## 5. Read API
@@ -603,7 +604,8 @@ Field types follow the generated OpenAPI. `?` marks a nullable field. Every obje
   "roles": [{"role": "tech_lead", "scope_type": "system", "scope": "SYS-ORD"}],
   "agent_role": "developer?", "default_view": "engineer", "can_switch_view": true,
   "can_reveal_names": true,
-  "scope": {"projects": [{"code": "PRJ-07", "systems": [{"code": "SYS-ORD", "domain": "digital"}]}]}
+  "scope": {"projects": [{"code": "PRJ-07", "name": "Customer portal",
+              "systems": [{"code": "SYS-ORD", "name": "Order tracking", "domain": "digital"}]}]}
 }}
 ```
 

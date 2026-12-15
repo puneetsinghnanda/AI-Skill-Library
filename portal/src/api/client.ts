@@ -36,6 +36,17 @@ export type PostPath = {
 export type PostBody<P extends PostPath> =
   PostOp<P> extends { requestBody: { content: { 'application/json': infer B } } } ? B : never;
 
+type PatchOp<P extends keyof paths> = NonNullable<paths[P]['patch']>;
+
+/** Every path in the OpenAPI that has a PATCH operation (the admin renames). */
+export type PatchPath = {
+  [P in keyof paths]-?: [PatchOp<P>] extends [never] ? never : P;
+}[keyof paths];
+
+/** JSON request body of a PATCH route, from the OpenAPI. */
+export type PatchBody<P extends PatchPath> =
+  PatchOp<P> extends { requestBody: { content: { 'application/json': infer B } } } ? B : never;
+
 export type QueryOf<P extends ApiPath> =
   GetOp<P> extends { parameters: { query?: infer Q } } ? NonNullable<Q> : never;
 
@@ -160,8 +171,22 @@ export class ApiClient {
     )) as R;
   }
 
+  /** Admin renames only. Like `post`: a Portal.Write token, never retried automatically. */
+  async patch<P extends PatchPath, R>(
+    path: P,
+    body: PatchBody<P>,
+    pathParams?: Record<string, string>,
+  ): Promise<R> {
+    const url = buildUrl(this.baseUrl, path, pathParams);
+    return (await this.send(
+      { url, method: 'PATCH', body: JSON.stringify(body), write: true },
+      undefined,
+      false,
+    )) as R;
+  }
+
   private async send(
-    req: { url: string; method: 'GET' | 'POST'; body?: string; write: boolean },
+    req: { url: string; method: 'GET' | 'POST' | 'PATCH'; body?: string; write: boolean },
     signal: AbortSignal | undefined,
     refreshed: boolean,
   ): Promise<unknown> {

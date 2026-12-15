@@ -73,6 +73,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/clients/{code}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename a client (the code never changes) */
+    patch: operations['rename_client_v1_admin_clients__code__patch'];
+    trace?: never;
+  };
   '/v1/admin/clients/{code}/consent': {
     parameters: {
       query?: never;
@@ -106,6 +123,23 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/projects/{code}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename a project (the code never changes) */
+    patch: operations['rename_project_v1_admin_projects__code__patch'];
     trace?: never;
   };
   '/v1/admin/role-grants': {
@@ -159,6 +193,23 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/systems/{code}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename a system (the code never changes) */
+    patch: operations['rename_system_v1_admin_systems__code__patch'];
     trace?: never;
   };
   '/v1/admin/users': {
@@ -834,8 +885,13 @@ export interface components {
       aliases?: string[];
       /** Code */
       code: string;
-      /** Display Name */
-      display_name: string;
+      /** Name */
+      name: string;
+    };
+    /** ClientRenameIn */
+    ClientRenameIn: {
+      /** Name */
+      name: string;
     };
     /** ConsentIn */
     ConsentIn: {
@@ -926,11 +982,18 @@ export interface components {
       client: string;
       /** Code */
       code: string;
+      /** Name */
+      name: string;
     };
     /** ReasonIn */
     ReasonIn: {
       /** Reason */
       reason: string;
+    };
+    /** RenameIn */
+    RenameIn: {
+      /** Name */
+      name: string;
     };
     /** RepoIn */
     RepoIn: {
@@ -966,6 +1029,8 @@ export interface components {
       companion_repo: string;
       /** Domain */
       domain: string;
+      /** Name */
+      name: string;
       /** Product Repos */
       product_repos?: components['schemas']['RepoIn'][];
       /** Project */
@@ -1164,6 +1229,43 @@ export interface operations {
       };
     };
   };
+  rename_client_v1_admin_clients__code__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ClientRenameIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   consent_v1_admin_clients__code__consent_post: {
     parameters: {
       query?: never;
@@ -1251,6 +1353,43 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rename_project_v1_admin_projects__code__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RenameIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -1441,6 +1580,43 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rename_system_v1_admin_systems__code__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RenameIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
         headers: {
           [name: string]: unknown;
         };

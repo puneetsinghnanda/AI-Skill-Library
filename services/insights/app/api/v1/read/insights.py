@@ -230,9 +230,8 @@ def home(
         ).scalar_one()
         systems = conn.execute(
             text(
-                "SELECT code, pack_status, pack_signed_at, pack_drift_files FROM systems WHERE "
-                "id = "
-                "ANY(CAST(:s AS uuid[])) "
+                "SELECT code, name, pack_status, pack_signed_at, pack_drift_files FROM systems "
+                "WHERE id = ANY(CAST(:s AS uuid[])) "
                 "ORDER BY code"
             ),
             {"s": sorted(sc.engineer_systems)},
@@ -280,6 +279,7 @@ def home(
         "systems": [
             {
                 "system": x.code,
+                "system_name": x.name,
                 "pack_status": x.pack_status,
                 "pack_signed_at": iso(x.pack_signed_at),
                 "days_since_signed": (now - x.pack_signed_at).days if x.pack_signed_at else None,
@@ -603,7 +603,7 @@ def eng_health(
         prm: dict[str, Any] = {"s": sys_ids, "a": per.start, "b": per.end}
         packs = conn.execute(
             text(
-                "SELECT code, pack_status, pack_signed_at, pack_drift_files FROM systems "
+                "SELECT code, name, pack_status, pack_signed_at, pack_drift_files FROM systems "
                 "WHERE id = ANY(CAST(:s AS uuid[])) ORDER BY code"
             ),
             prm,
@@ -676,6 +676,7 @@ def eng_health(
         "packs": [
             {
                 "system": x.code,
+                "system_name": x.name,
                 "status": x.pack_status,
                 "days_since_signed": (now - x.pack_signed_at).days if x.pack_signed_at else None,
                 "drift_files": x.pack_drift_files,

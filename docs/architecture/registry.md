@@ -265,13 +265,16 @@ All routes are served by the insights service (SDD-08 layout, `app.main:app`). E
 | GET | `/v1/improvement/skills/{skill_id}` | `Portal.Read` or `Events.Write` | Same as above | SDD-11 §5.4 |
 | PATCH | `/v1/improvement/flags/{flag_id}` | `Portal.Write` | `skill_owner` of the skill | SDD-11 §5.4 |
 | POST | `/v1/admin/clients` | `Portal.Write` | `admin` | SDD-13 §7.2 |
+| PATCH | `/v1/admin/clients/{code}` | `Portal.Write` | `admin` (name only; adds it to the denylist) | SDD-13 §7.2 |
 | POST | `/v1/admin/clients/{code}/consent` | `Portal.Write` | `admin` | SDD-13 §7.2 |
 | POST | `/v1/admin/projects` | `Portal.Write` | `admin` | SDD-13 §7.2 |
+| PATCH | `/v1/admin/projects/{code}` | `Portal.Write` | `admin` (name only) | SDD-13 §7.2 |
 | POST | `/v1/admin/systems` | `Portal.Write` | `admin` | SDD-13 §7.2 |
+| PATCH | `/v1/admin/systems/{code}` | `Portal.Write` | `admin` (name only) | SDD-13 §7.2 |
 | POST | `/v1/admin/role-grants` | `Portal.Write` | `admin` (not to self, E-ADM-01) | SDD-13 §7.2 |
 | POST | `/v1/admin/role-grants/{id}/revoke` | `Portal.Write` | `admin` | SDD-13 §7.2 |
 | POST | `/v1/admin/users/{pseudonym}/deactivate` | `Portal.Write` | `admin` | SDD-13 §7.2 |
-| GET | `/v1/admin/clients?consent=` | `Portal.Read` | `admin` (codes and consent status only) | SDD-13 §7.2 |
+| GET | `/v1/admin/clients?consent=` | `Portal.Read` | `admin` (codes, names and consent status) | SDD-13 §7.2 |
 | GET | `/v1/admin/projects?client=` | `Portal.Read` | `admin` | SDD-13 §7.2 |
 | GET | `/v1/admin/systems?client=&project=` | `Portal.Read` | `admin` | SDD-13 §7.2 |
 | GET | `/v1/admin/role-grants?status=&user=&role=` | `Portal.Read` | `admin` (active and revoked grants) | SDD-13 §7.2 |

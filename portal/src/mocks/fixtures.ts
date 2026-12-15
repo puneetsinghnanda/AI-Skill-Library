@@ -31,21 +31,45 @@ export const ILLUSTRATIVE = 'Illustrative data';
 /* ------------------------------------------------------------------ systems and people */
 export interface FixtureSystem {
   code: string;
+  /** Readable name; null for a system made before names existed (shown by its code). */
+  name: string | null;
   project: string;
   domain: string;
   companion: string;
 }
 
 export const SYSTEMS: FixtureSystem[] = [
-  { code: 'SYS-ORD', project: 'PRJ-07', domain: 'digital', companion: 'cl-demo-sys-ord-companion' },
-  { code: 'SYS-TKT', project: 'PRJ-07', domain: 'digital', companion: 'cl-demo-sys-tkt-companion' },
+  {
+    code: 'SYS-ORD',
+    name: 'Order tracking',
+    project: 'PRJ-07',
+    domain: 'digital',
+    companion: 'cl-demo-sys-ord-companion',
+  },
+  {
+    code: 'SYS-TKT',
+    name: 'Ticket desk',
+    project: 'PRJ-07',
+    domain: 'digital',
+    companion: 'cl-demo-sys-tkt-companion',
+  },
   {
     code: 'SYS-INV',
+    name: null,
     project: 'PRJ-09',
     domain: 'embedded',
     companion: 'cl-demo-sys-inv-companion',
   },
 ];
+
+/** Invented project names (the same as the admin mock's store). */
+export const PROJECT_NAMES: Record<string, string> = {
+  'PRJ-07': 'Customer portal',
+  'PRJ-09': 'Warehouse devices',
+};
+
+export const systemName = (code: string | null): string | null =>
+  SYSTEMS.find((s) => s.code === code)?.name ?? null;
 
 /** Invented, obviously fictitious names for the opt-in name reveal (RD-1). */
 export const NAMES: Record<string, string> = {
@@ -73,13 +97,14 @@ export interface DemoUser {
 }
 
 function scopeOf(codes: string[]): MeData['scope'] {
-  const projects = new Map<
-    string,
-    { code: string; systems: { code: string; domain: string | null }[] }
-  >();
+  const projects = new Map<string, MeData['scope']['projects'][number]>();
   for (const s of SYSTEMS.filter((x) => codes.includes(x.code))) {
-    const p = projects.get(s.project) ?? { code: s.project, systems: [] };
-    p.systems.push({ code: s.code, domain: s.domain });
+    const p = projects.get(s.project) ?? {
+      code: s.project,
+      name: PROJECT_NAMES[s.project] ?? null,
+      systems: [],
+    };
+    p.systems.push({ code: s.code, name: s.name, domain: s.domain });
     projects.set(s.project, p);
   }
   return { projects: [...projects.values()].sort((a, b) => a.code.localeCompare(b.code)) };
@@ -1220,7 +1245,9 @@ export function runItem(r: RunRow, me: string, revealNames: boolean): RunItem {
   return {
     run_id: r.id,
     project: sys?.project ?? null,
+    project_name: sys ? (PROJECT_NAMES[sys.project] ?? null) : null,
     system: r.system,
+    system_name: sys?.name ?? null,
     ticket_ref: r.ticket,
     workflow: r.workflow,
     workflow_version: '1.3.0',
@@ -1498,6 +1525,7 @@ export function homeFor(user: DemoUser): HomeData {
     waiting,
     systems: user.systems.map((code) => ({
       system: code,
+      system_name: systemName(code),
       pack_status: code === 'SYS-INV' ? 'stale' : 'fresh',
       pack_signed_at: ago(code === 'SYS-INV' ? 41 * 1440 : 5 * 1440),
       days_since_signed: code === 'SYS-INV' ? 41 : 5,
@@ -1654,6 +1682,7 @@ export const ENG_USAGE: EngUsage = {
 export function engHealth(systems: string[], telemetry: boolean): EngHealth {
   const packs = systems.map((code) => ({
     system: code,
+    system_name: systemName(code),
     status: code === 'SYS-INV' ? 'stale' : 'fresh',
     days_since_signed: code === 'SYS-INV' ? 41 : code === 'SYS-TKT' ? 12 : 5,
     drift_files: code === 'SYS-INV' ? 63 : 0,
@@ -1710,12 +1739,14 @@ export function improvementReport(skillId: string): ImprovementReport {
         references: [
           {
             system: 'SYS-ORD',
+            system_name: 'Order tracking',
             run_id: 'run_01J9ZK2M4Q8X7T3B5N6R0VWYCD',
             step: 'design',
             attempt: 1,
           },
           {
             system: 'SYS-ORD',
+            system_name: 'Order tracking',
             run_id: 'run_01J9ZP3K5M6N7P8Q9R0S1T2VP3',
             step: 'design',
             attempt: 1,

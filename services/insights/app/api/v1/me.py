@@ -34,14 +34,15 @@ def me(request: Request, p: Principal = Depends(tsl_or_portal_read)) -> dict[str
             ),
             {"u": p.user.id},
         ).one()
-        skills = {}
+        skills: dict[str, tuple[str, str | None]] = {}
         if any(g.scope_type in ("project", "client") for g in p.grants):
             skills = {
-                r.id: r.code
-                for r in conn.execute(text("SELECT id::text, code FROM projects")).all()
+                r.id: (r.code, r.name)
+                for r in conn.execute(text("SELECT id::text, code, name FROM projects")).all()
             }
             skills |= {
-                r.id: r.code for r in conn.execute(text("SELECT id::text, code FROM clients")).all()
+                r.id: (r.code, r.name)
+                for r in conn.execute(text("SELECT id::text, code, name FROM clients")).all()
             }
     display = None
     if row.display_name_enc is not None and row.erased_at is None:
@@ -53,22 +54,28 @@ def me(request: Request, p: Principal = Depends(tsl_or_portal_read)) -> dict[str
     grants: list[dict[str, Any]] = []
     for g in p.grants:
         code: str | None
+        name: str | None = None
         if g.scope_type == "system":
             info = sc.catalogue.get(g.scope_id or "")
-            code = info.code if info else None
+            code, name = (info.code, info.name) if info else (None, None)
         elif g.scope_type in ("project", "client"):
-            code = skills.get(g.scope_id or "")
+            code, name = skills.get(g.scope_id or "", (None, None))
         else:
             code = g.scope_id
-        roles.append({"role": g.role, "scope_type": g.scope_type, "scope": code})
+        roles.append(
+            {"role": g.role, "scope_type": g.scope_type, "scope": code, "scope_name": name}
+        )
         grants.append(
             {"role": g.role, "scope": "org" if g.scope_type == "org" else f"{g.scope_type}:{code}"}
         )
     projects: dict[str, dict[str, Any]] = {}
     for sid in sorted(sc.system_ids()):
         info = sc.catalogue[sid]
-        pr = projects.setdefault(info.project_code, {"code": info.project_code, "systems": []})
-        pr["systems"].append({"code": info.code, "domain": info.domain})
+        pr = projects.setdefault(
+            info.project_code,
+            {"code": info.project_code, "name": info.project_name, "systems": []},
+        )
+        pr["systems"].append({"code": info.code, "name": info.name, "domain": info.domain})
     labels = [
         ROLE_LABELS[r]
         for r in ("engineer", "tech_lead", "skill_owner", "stage_approver", "eng_lead", "admin")

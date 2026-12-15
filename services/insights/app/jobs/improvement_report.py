@@ -70,7 +70,8 @@ def _clusters(conn: Connection, skill: str, version: str, s: Settings) -> list[d
             "SELECT s.run_id, s.step_id, s.attempt, s.seq, s.outcome, s.gate_failures, "
             "s.reasons, "
             "s.findings_blocker, "
-            "s.findings_major, s.findings_minor, s.signals, r.workflow_id, sy.code AS system "
+            "s.findings_major, s.findings_minor, s.signals, r.workflow_id, sy.code AS system, "
+            "sy.name AS system_name "
             "FROM "
             "steps s "
             "JOIN runs r ON r.id = s.run_id LEFT JOIN systems sy ON sy.id = r.system_id WHERE "
@@ -118,6 +119,7 @@ def _clusters(conn: Connection, skill: str, version: str, s: Settings) -> list[d
                 "references": [
                     {
                         "system": i.system,
+                        "system_name": i.system_name,
                         "run_id": i.run_id,
                         "step": i.step_id,
                         "attempt": i.attempt,

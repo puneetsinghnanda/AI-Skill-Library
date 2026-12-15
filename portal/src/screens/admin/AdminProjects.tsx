@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { PATTERNS, admin, useAdminAction, type RepoIn } from '../../api/admin';
+import { NAME_MAX, PATTERNS, admin, useAdminAction, type RepoIn } from '../../api/admin';
 import {
   ActionError,
   AdminPage,
@@ -12,34 +12,42 @@ import {
   type Errors,
 } from './parts';
 import { ProjectsList, SystemsList } from './lists';
+import { ClientPicker, ProjectPicker } from './pickers';
+
+function nameError(v: string, max: number): string | undefined {
+  return !v.trim() || v.trim().length > max ? `Enter a name (up to ${max} characters).` : undefined;
+}
 
 function CreateProject() {
   const [client, setClient] = useState('');
   const [code, setCode] = useState('');
-  const [errors, setErrors] = useState<Errors<'client' | 'code'>>({});
+  const [name, setName] = useState('');
+  const [errors, setErrors] = useState<Errors<'client' | 'code' | 'name'>>({});
   const form = useRef<HTMLFormElement>(null);
   const m = useAdminAction(admin.createProject);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!PATTERNS.client.test(client.trim())) next.client = 'Enter a client code, like CL-ACME2.';
+    if (!client) next.client = 'Choose a client.';
     if (!PATTERNS.project.test(code.trim()))
       next.code = 'Enter a project code: PRJ- and 2 to 8 capital letters or digits.';
+    const ne = nameError(name, NAME_MAX.project);
+    if (ne) next.name = ne;
     setErrors(next);
     if (Object.keys(next).length) {
       requestAnimationFrame(() => focusFirstError(form.current));
       return;
     }
-    m.mutate({ client: client.trim(), code: code.trim() });
+    m.mutate({ client, code: code.trim(), name: name.trim() });
   }
 
   return (
     <FormCard title="Create a project" id="create-project">
       <form ref={form} className="admin-form" noValidate onSubmit={submit}>
-        <TextField
+        <ClientPicker
           id="project-client"
-          label="Client code"
+          label="Client"
           value={client}
           onChange={setClient}
           error={errors.client}
@@ -47,17 +55,25 @@ function CreateProject() {
         <TextField
           id="project-code"
           label="Project code"
-          hint="For example PRJ-12."
+          hint="For example PRJ-12. It never changes."
           value={code}
           onChange={setCode}
           error={errors.code}
+        />
+        <TextField
+          id="project-name"
+          label="Project name"
+          hint="Shown across the portal in place of the code. Unique within the client."
+          value={name}
+          onChange={setName}
+          error={errors.name}
         />
         <SubmitRow label="Create project" pending={m.isPending} />
       </form>
       {m.isSuccess ? (
         <Result>
           <p className="m-0">
-            Project <span className="mono">{m.data.code}</span> created under{' '}
+            Project {m.data.name} (<span className="mono">{m.data.code}</span>) created under{' '}
             <span className="mono">{m.data.client}</span>.
           </p>
         </Result>
@@ -68,7 +84,7 @@ function CreateProject() {
 }
 
 type RepoRow = RepoIn & { key: number };
-type SysField = 'project' | 'code' | 'domain' | 'companion' | `repo-${number}`;
+type SysField = 'project' | 'code' | 'name' | 'domain' | 'companion' | `repo-${number}`;
 
 const KINDS: { value: NonNullable<RepoIn['kind']>; label: string }[] = [
   { value: 'product', label: 'Product (pull requests allowed)' },
@@ -78,6 +94,7 @@ const KINDS: { value: NonNullable<RepoIn['kind']>; label: string }[] = [
 function CreateSystem() {
   const [project, setProject] = useState('');
   const [code, setCode] = useState('');
+  const [name, setName] = useState('');
   const [domain, setDomain] = useState('');
   const [companion, setCompanion] = useState('');
   const [repos, setRepos] = useState<RepoRow[]>([]);
@@ -93,9 +110,11 @@ function CreateSystem() {
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!PATTERNS.project.test(project.trim())) next.project = 'Enter a project code, like PRJ-12.';
+    if (!project) next.project = 'Choose a project.';
     if (!PATTERNS.system.test(code.trim()))
       next.code = 'Enter a system code: SYS- and 2 to 8 capital letters or digits.';
+    const ne = nameError(name, NAME_MAX.system);
+    if (ne) next.name = ne;
     if (!PATTERNS.domain.test(domain.trim()))
       next.domain =
         'Enter a domain: lower-case letters, digits and hyphens, starting with a letter.';
@@ -113,8 +132,9 @@ function CreateSystem() {
       return;
     }
     m.mutate({
-      project: project.trim(),
+      project,
       code: code.trim(),
+      name: name.trim(),
       domain: domain.trim(),
       companion_repo: companion.trim(),
       product_repos: repos.map((r) => ({
@@ -128,9 +148,9 @@ function CreateSystem() {
   return (
     <FormCard title="Create a system" id="create-system">
       <form ref={form} className="admin-form" noValidate onSubmit={submit}>
-        <TextField
+        <ProjectPicker
           id="system-project"
-          label="Project code"
+          label="Project"
           value={project}
           onChange={setProject}
           error={errors.project}
@@ -138,10 +158,18 @@ function CreateSystem() {
         <TextField
           id="system-code"
           label="System code"
-          hint="For example SYS-ORDERS."
+          hint="For example SYS-ORDERS. It never changes."
           value={code}
           onChange={setCode}
           error={errors.code}
+        />
+        <TextField
+          id="system-name"
+          label="System name"
+          hint="Shown across the portal in place of the code. Unique within the project."
+          value={name}
+          onChange={setName}
+          error={errors.name}
         />
         <TextField
           id="system-domain"
@@ -213,7 +241,7 @@ function CreateSystem() {
       {m.isSuccess ? (
         <Result>
           <p className="m-0">
-            System <span className="mono">{m.data.code}</span> created in{' '}
+            System {m.data.name} (<span className="mono">{m.data.code}</span>) created in{' '}
             <span className="mono">{m.data.project}</span>.
           </p>
         </Result>
@@ -228,7 +256,7 @@ export default function AdminProjects() {
   return (
     <AdminPage
       title="Projects and systems"
-      sub="Codes only. A system belongs to one project and names its companion repo and product repos."
+      sub="Each project and system has a code, which tsl and the API use and which never changes, and a name that people see across the portal. A system belongs to one project and names its companion repo and product repos."
     >
       <div className="admin-grid">
         <CreateProject />

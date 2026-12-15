@@ -453,3 +453,54 @@ describe('Insights > Engineering > Skill performance: search on skill and versio
     await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 });
+
+describe('Clients, projects and systems show by name outside the admin screens (C-09)', () => {
+  const main = () => screen.getByRole('main');
+
+  it('Home: Engineer lists my systems by name, not by code', async () => {
+    renderApp('/', { user: 'engineer' });
+    await findH1('Good to see you, Avery');
+    const card = await screen.findByRole('region', { name: 'My systems' });
+    expect(await within(card).findByText('Order tracking')).toBeInTheDocument();
+    expect(within(card).queryByText('SYS-ORD')).toBeNull();
+  });
+
+  it('Monitoring filters and runs show names; the filter still sends codes', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/insights/engineering/runs', { user: 'lead', view: 'engineer' });
+    await findH1('Monitoring');
+    const project = screen.getByLabelText('Project');
+    expect(
+      within(project)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['All my projects', 'Customer portal', 'Warehouse devices']);
+    const system = screen.getByLabelText('System');
+    const labels = within(system)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    // SYS-INV was made before names existed, so it shows its code until an admin names it.
+    expect(labels).toEqual(['All systems', 'Order tracking', 'Ticket desk', 'SYS-INV']);
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByText('Order tracking').length).toBeGreaterThan(0);
+    expect(within(table).queryByText('SYS-ORD')).toBeNull();
+    await user.selectOptions(project, 'PRJ-07');
+    await waitFor(() => expect(router.state.location.search).toContain('project=PRJ-07'));
+    expect(main()).not.toHaveTextContent('PRJ-07');
+  });
+
+  it('Monitoring health lists packs by system name', async () => {
+    renderApp('/insights/engineering/health', { user: 'lead', view: 'engineer' });
+    await findH1('Monitoring');
+    expect(await screen.findByText(/systems have a fresh pack/)).toBeInTheDocument();
+    expect(screen.getAllByText('Ticket desk').length).toBeGreaterThan(0);
+    expect(within(main()).queryByText('SYS-TKT')).toBeNull();
+  });
+
+  it('Run detail names the system in the header', async () => {
+    renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });
+    await findH1(/run_01J9ZK2M/);
+    expect(await screen.findByText(/system Order tracking/)).toBeInTheDocument();
+    expect(main()).not.toHaveTextContent('SYS-ORD');
+  });
+});

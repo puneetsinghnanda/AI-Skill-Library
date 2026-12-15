@@ -5,7 +5,7 @@ import { StatTile } from '../components/StatTile';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
-import { count, decimal, localDate, percent } from '../lib/format';
+import { count, decimal, entityName, localDate, percent } from '../lib/format';
 import { RunId } from '../components/RunId';
 import { BackLink } from '../components/TitleBand';
 import { flagStatus } from '../lib/status';
@@ -159,8 +159,11 @@ export default function ImprovementReport() {
                               <Link to={`/runs/${ref.run_id}`} title={ref.run_id}>
                                 <RunId id={ref.run_id} short />
                               </Link>{' '}
-                              <span className="mono">
-                                {ref.system ?? ''} · {ref.step} #{ref.attempt}
+                              <span>
+                                {ref.system ? `${entityName(ref.system_name, ref.system)} · ` : ''}
+                                <span className="mono">
+                                  {ref.step} #{ref.attempt}
+                                </span>
                               </span>
                             </li>
                           ))}

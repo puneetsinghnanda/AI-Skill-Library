@@ -78,7 +78,7 @@ def test_portal_token_on_ingest_and_tsl_token_on_read(
     # portal token with only Portal.Read cannot use a Portal.Write route
     r = client.post(
         "/v1/admin/projects",
-        json={"client": "CL-DEMO", "code": "PRJ-X1"},
+        json={"client": "CL-DEMO", "code": "PRJ-X1", "name": "X1"},
         headers=bearer(
             token(people["admin"].oid, people["admin"].roles, client="portal", scp="Portal.Read")
         ),

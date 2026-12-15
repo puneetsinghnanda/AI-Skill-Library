@@ -17,18 +17,34 @@
             "title": "Code",
             "type": "string"
           },
-          "display_name": {
+          "name": {
             "maxLength": 200,
             "minLength": 1,
-            "title": "Display Name",
+            "title": "Name",
             "type": "string"
           }
         },
         "required": [
           "code",
-          "display_name"
+          "name"
         ],
         "title": "ClientIn",
+        "type": "object"
+      },
+      "ClientRenameIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ClientRenameIn",
         "type": "object"
       },
       "ConsentIn": {
@@ -270,11 +286,18 @@
             "pattern": "^PRJ-[0-9A-Z]{2,8}$",
             "title": "Code",
             "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
           }
         },
         "required": [
           "client",
-          "code"
+          "code",
+          "name"
         ],
         "title": "ProjectIn",
         "type": "object"
@@ -293,6 +316,22 @@
           "reason"
         ],
         "title": "ReasonIn",
+        "type": "object"
+      },
+      "RenameIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RenameIn",
         "type": "object"
       },
       "RepoIn": {
@@ -388,6 +427,12 @@
             "title": "Domain",
             "type": "string"
           },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
           "product_repos": {
             "items": {
               "$ref": "#/components/schemas/RepoIn"
@@ -405,6 +450,7 @@
         "required": [
           "project",
           "code",
+          "name",
           "domain",
           "companion_repo"
         ],
@@ -798,6 +844,61 @@
         ]
       }
     },
+    "/v1/admin/clients/{code}": {
+      "patch": {
+        "operationId": "rename_client_v1_admin_clients__code__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^CL-[0-9A-Z]{2,8}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientRenameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rename Client V1 Admin Clients  Code  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename a client (the code never changes)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/clients/{code}/consent": {
       "post": {
         "operationId": "consent_v1_admin_clients__code__consent_post",
@@ -973,6 +1074,61 @@
           }
         },
         "summary": "Create a project",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/projects/{code}": {
+      "patch": {
+        "operationId": "rename_project_v1_admin_projects__code__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^PRJ-[0-9A-Z]{2,8}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rename Project V1 Admin Projects  Code  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename a project (the code never changes)",
         "tags": [
           "admin"
         ]
@@ -1335,6 +1491,61 @@
           }
         },
         "summary": "Create a system and its product repos",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/systems/{code}": {
+      "patch": {
+        "operationId": "rename_system_v1_admin_systems__code__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^SYS-[0-9A-Z]{2,8}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rename System V1 Admin Systems  Code  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename a system (the code never changes)",
         "tags": [
           "admin"
         ]

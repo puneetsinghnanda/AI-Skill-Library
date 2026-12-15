@@ -372,7 +372,13 @@ def fit(
             status_, detail = "met", "Not required"
         checks.append({"key": keyname, "required": want, "status": status_, "detail": detail})
     return envelope(
-        {"pod_id": pod_id, "system": system, "checks": checks}, meta={"scope": {"level": "systems"}}
+        {
+            "pod_id": pod_id,
+            "system": system,
+            "system_name": sc.catalogue[sid].name,
+            "checks": checks,
+        },
+        meta={"scope": {"level": "systems"}},
     )
 
 

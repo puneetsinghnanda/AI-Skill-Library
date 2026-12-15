@@ -23,7 +23,7 @@ from app.auth.entra import EntraClaims
 from app.auth.users import resolve_user
 from app.catalogue.sync import sync
 from app.config import get_settings
-from app.crypto import encrypt, ulid
+from app.crypto import ulid
 from app.db import tx
 from app.ingest.schemas import load
 from app.ingest.service import ingest
@@ -33,7 +33,10 @@ from app.projector.loop import project_all
 RNG = random.Random(20260101)
 TENANT = "00000000-0000-4000-8000-00000000dead"
 USERS = ["Ash", "Bay", "Cedar", "Dune", "Elm", "Fern"]
-SYSTEMS = [("SYS-ORD", "orders-api", "digital"), ("SYS-TKT", "tickets-web", "digital")]
+SYSTEMS = [
+    ("SYS-ORD", "orders-api", "digital", "Order tracking"),
+    ("SYS-TKT", "tickets-web", "digital", "Ticket desk"),
+]
 OUTCOMES = ["PASS", "PASS", "PASS", "PASS-WITH-FINDINGS", "RETRY", "NEEDS-INPUT", "ESCALATE"]
 
 
@@ -68,29 +71,35 @@ def main(argv: list[str] | None = None, settings: Any = None) -> int:
     partitions.run(s)
     sync(s, a.catalogue, "v0.1.0", "0" * 40)
     with tx("app", s) as conn:
-        enc, _k = encrypt(s, "Demo Client")
         conn.execute(
             text(
-                "INSERT INTO clients (code, display_name_enc, consent_ref, consent_recorded_at, "
+                "INSERT INTO clients (code, name, consent_ref, consent_recorded_at, "
                 "consent_scope) "
-                "VALUES ('CL-DEMO', :n, 'CONSENT-DEMO', now(), :sc) ON CONFLICT DO NOTHING"
+                "VALUES ('CL-DEMO', 'Demo Client', 'CONSENT-DEMO', now(), :sc) "
+                "ON CONFLICT DO NOTHING"
             ),
-            {"n": enc, "sc": ["code_processing", "companion_storage", "product_prs", "ci_webhook"]},
+            {"sc": ["code_processing", "companion_storage", "product_prs", "ci_webhook"]},
         )
         conn.execute(
             text(
-                "INSERT INTO projects (client_id, code) SELECT id, 'PRJ-DEMO' FROM clients "
+                "INSERT INTO projects (client_id, code, name) "
+                "SELECT id, 'PRJ-DEMO', 'Demo project' FROM clients "
                 "WHERE code = 'CL-DEMO' ON CONFLICT DO NOTHING"
             )
         )
-        for code, repo, domain in SYSTEMS:
+        for code, repo, domain, name in SYSTEMS:
             conn.execute(
                 text(
-                    "INSERT INTO systems (project_id, code, domain, companion_repo) SELECT id, :c, "
-                    ":d, :r "
+                    "INSERT INTO systems (project_id, code, name, domain, companion_repo) "
+                    "SELECT id, :c, :nm, :d, :r "
                     "FROM projects WHERE code = 'PRJ-DEMO' ON CONFLICT DO NOTHING"
                 ),
-                {"c": code, "d": domain, "r": f"example-org/cl-demo-{code.lower()}-companion"},
+                {
+                    "c": code,
+                    "nm": name,
+                    "d": domain,
+                    "r": f"example-org/cl-demo-{code.lower()}-companion",
+                },
             )
             conn.execute(
                 text(
@@ -116,7 +125,7 @@ def main(argv: list[str] | None = None, settings: Any = None) -> int:
                     None,
                 ),
             )
-            for code, _r, _d in SYSTEMS[: 1 + i % 2]:
+            for code, _r, _d, _n in SYSTEMS[: 1 + i % 2]:
                 conn.execute(
                     text(
                         "INSERT INTO role_grants (user_id, role, scope_type, scope_id, granted_at) "
@@ -141,7 +150,7 @@ def main(argv: list[str] | None = None, settings: Any = None) -> int:
     by_user: dict[str, list[dict[str, Any]]] = {}
     for i in range(a.runs):
         user, kid = users[i % len(users)]
-        code, repo, _d = SYSTEMS[i % 2]
+        code, repo, _d, _n = SYSTEMS[i % 2]
         run_id = ulid("run")
         t0 = now - timedelta(days=RNG.randint(0, 120), minutes=RNG.randint(0, 600))
         evs = [

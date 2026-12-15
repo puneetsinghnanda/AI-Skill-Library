@@ -33,6 +33,18 @@ function mainNav() {
   return screen.getByRole('navigation', { name: 'Main' });
 }
 
+/** Picks a client, project or system by code once the picker's options have loaded. */
+async function pick(
+  user: ReturnType<typeof userEvent.setup>,
+  card: HTMLElement,
+  label: string,
+  option: string,
+  code: string,
+) {
+  await within(card).findByRole('option', { name: option });
+  await user.selectOptions(within(card).getByLabelText(label), code);
+}
+
 describe('visibility (admin app role only)', () => {
   it.each(NON_ADMINS)('%s never sees the Admin nav entry', async (user) => {
     renderApp('/', { user });
@@ -90,7 +102,7 @@ describe('forms validate before anything is sent', () => {
     const code = within(card).getByLabelText('Client code');
     expect(code).toHaveAttribute('aria-invalid', 'true');
     expect(code).toHaveAccessibleDescription(/Enter a client code/);
-    expect(within(card).getByLabelText('Display name')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(card).getByLabelText('Client name')).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(code).toHaveFocus());
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
@@ -100,7 +112,7 @@ describe('forms validate before anything is sent', () => {
     renderApp('/admin/clients', { user: 'admin' });
     await findH1('Clients and consent');
     const card = screen.getByRole('region', { name: 'Record consent' });
-    await user.type(within(card).getByLabelText('Client code'), 'CL-DEMO');
+    await pick(user, card, 'Client', 'Demo Retail (CL-DEMO)', 'CL-DEMO');
     await user.click(within(card).getByRole('button', { name: 'Record consent' }));
     expect(within(card).getByText(/Enter the consent reference/)).toBeInTheDocument();
     expect(within(card).getByText(/Choose at least one thing/)).toBeInTheDocument();
@@ -122,7 +134,7 @@ describe('forms validate before anything is sent', () => {
     await user.selectOptions(within(card).getByLabelText('Role'), 'engineer');
     expect(within(card).getByLabelText('Applies to')).toHaveValue('system');
     await user.type(within(card).getByLabelText('User pseudonym'), 'eng-5d3e');
-    await user.type(within(card).getByLabelText('System'), 'SYS-ORD');
+    await pick(user, card, 'System', 'Order tracking (SYS-ORD)', 'SYS-ORD');
     await user.click(within(card).getByRole('button', { name: 'Grant role' }));
     expect(within(card).getByText('You cannot grant a role to yourself.')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
@@ -133,8 +145,9 @@ describe('forms validate before anything is sent', () => {
     renderApp('/admin/projects', { user: 'admin' });
     await findH1('Projects and systems');
     const card = screen.getByRole('region', { name: 'Create a system' });
-    await user.type(within(card).getByLabelText('Project code'), 'PRJ-07');
+    await pick(user, card, 'Project', 'Customer portal (PRJ-07)', 'PRJ-07');
     await user.type(within(card).getByLabelText('System code'), 'SYS-NEW');
+    await user.type(within(card).getByLabelText('System name'), 'New system');
     await user.type(within(card).getByLabelText('Domain'), 'digital');
     await user.type(within(card).getByLabelText('Companion repo'), 'acme-org/sys-new-companion');
     await user.click(within(card).getByRole('button', { name: 'Add a product repo' }));
@@ -151,11 +164,12 @@ describe('actions', () => {
     renderApp('/admin/projects', { user: 'admin' });
     await findH1('Projects and systems');
     const card = screen.getByRole('region', { name: 'Create a project' });
-    await user.type(within(card).getByLabelText('Client code'), 'CL-DEMO');
+    await pick(user, card, 'Client', 'Demo Retail (CL-DEMO)', 'CL-DEMO');
     await user.type(within(card).getByLabelText('Project code'), 'PRJ-NEW');
+    await user.type(within(card).getByLabelText('Project name'), 'Loyalty app');
     await user.click(within(card).getByRole('button', { name: 'Create project' }));
     expect(await within(card).findByRole('status')).toHaveTextContent(
-      'Project PRJ-NEW created under CL-DEMO.',
+      'Project Loyalty app (PRJ-NEW) created under CL-DEMO.',
     );
     const post = calls.find((c) => c.method === 'POST');
     expect(post).toMatchObject({
@@ -172,7 +186,7 @@ describe('actions', () => {
     const card = screen.getByRole('region', { name: 'Grant a role' });
     await user.type(within(card).getByLabelText('User pseudonym'), 'eng-2c4b');
     await user.selectOptions(within(card).getByLabelText('Role'), 'engineer');
-    await user.type(within(card).getByLabelText('System'), 'SYS-ORD');
+    await pick(user, card, 'System', 'Order tracking (SYS-ORD)', 'SYS-ORD');
     await user.click(within(card).getByRole('button', { name: 'Grant role' }));
     const alert = await within(card).findByRole('alert');
     expect(alert).toHaveTextContent('The service did not accept these values.');
@@ -234,7 +248,7 @@ describe('destructive actions ask for confirmation', () => {
     renderApp('/admin/clients', { user: 'admin' });
     await findH1('Clients and consent');
     const card = screen.getByRole('region', { name: 'Withdraw consent' });
-    await user.type(within(card).getByLabelText('Client code'), 'CL-DEMO');
+    await pick(user, card, 'Client', 'Demo Retail (CL-DEMO)', 'CL-DEMO');
     const open = within(card).getByRole('button', { name: 'Withdraw consent…' });
     await user.click(open);
     const dialog = await screen.findByRole('alertdialog', {
@@ -259,7 +273,7 @@ describe('destructive actions ask for confirmation', () => {
     await findH1();
     const card = screen.getByRole('region', { name: region });
     if (region === 'Withdraw consent') {
-      await user.type(within(card).getByLabelText('Client code'), 'CL-DEMO');
+      await pick(user, card, 'Client', 'Demo Retail (CL-DEMO)', 'CL-DEMO');
     } else {
       await user.type(within(card).getByLabelText('Key id'), 'key_01J9ZK2M4Q8X7T3B5N6R0VWY02');
       await user.selectOptions(within(card).getByLabelText('Reason'), 'lost_device');
@@ -321,8 +335,70 @@ describe('lists (GET /v1/admin/..., Portal.Read)', () => {
     await findH1('Projects and systems');
     const projects = await screen.findByRole('region', { name: 'Project list' });
     expect(rowOf(projects, 'PRJ-07')).toHaveTextContent('CL-DEMO');
+    expect(rowOf(projects, 'PRJ-07')).toHaveTextContent('Customer portal');
+    expect(rowOf(projects, 'PRJ-07')).toHaveTextContent('Demo Retail');
     const systems = await screen.findByRole('region', { name: 'System list' });
     expect(rowOf(systems, 'SYS-INV')).toHaveTextContent('example-org/inventory-firmware');
+    expect(rowOf(systems, 'SYS-ORD')).toHaveTextContent('Order tracking');
+    // Made before names existed: admins see it is not named yet.
+    expect(rowOf(systems, 'SYS-INV')).toHaveTextContent('Not named');
+  });
+
+  it('Rename changes only the name, after confirming, with the write token', async () => {
+    const user = userEvent.setup();
+    renderApp('/admin/projects', { user: 'admin' });
+    await findH1('Projects and systems');
+    const systems = await screen.findByRole('region', { name: 'System list' });
+    await user.click(within(systems).getByRole('button', { name: 'Rename system SYS-INV' }));
+    let dialog = await screen.findByRole('alertdialog', { name: 'Rename system SYS-INV' });
+    const name = within(dialog).getByLabelText('Name');
+    expect(name).toHaveValue('');
+    await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    await user.type(name, 'Inventory firmware');
+    await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    await waitFor(() =>
+      expect(
+        rowOf(screen.getByRole('region', { name: 'System list' }), 'SYS-INV'),
+      ).toHaveTextContent('Inventory firmware'),
+    );
+    expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
+      path: '/v1/admin/systems/SYS-INV',
+      auth: 'Bearer tm-fixture.admin.write',
+    });
+    expect(adminAudit()).toContainEqual({ action: 'system_rename', target: 'SYS-INV' });
+
+    // A name already used in the same project is refused by the service.
+    await user.click(
+      within(screen.getByRole('region', { name: 'System list' })).getByRole('button', {
+        name: 'Rename system SYS-TKT',
+      }),
+    );
+    dialog = await screen.findByRole('alertdialog', { name: 'Rename system SYS-TKT' });
+    const again = within(dialog).getByLabelText('Name');
+    await user.clear(again);
+    await user.type(again, 'order tracking');
+    await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText(/Name already used/)).toBeInTheDocument();
+  });
+
+  it('Renaming a client adds the new name to the deny-list', async () => {
+    const user = userEvent.setup();
+    renderApp('/admin/clients', { user: 'admin' });
+    await findH1('Clients and consent');
+    const clients = await screen.findByRole('region', { name: 'Client list' });
+    expect(rowOf(clients, 'CL-DEMO')).toHaveTextContent('Demo Retail');
+    await user.click(within(clients).getByRole('button', { name: 'Rename client CL-DEMO' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Rename client CL-DEMO' });
+    expect(dialog).toHaveTextContent('the old name stays on it');
+    const name = within(dialog).getByLabelText('Name');
+    expect(name).toHaveValue('Demo Retail');
+    await user.clear(name);
+    await user.type(name, 'Demo Retail Group');
+    await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText(/is now named Demo Retail Group/)).toBeInTheDocument();
+    expect(adminAudit().map((a) => a.action)).toEqual(['client_rename', 'denylist_change']);
   });
 
   it('Role grants: active and revoked, with a status filter', async () => {

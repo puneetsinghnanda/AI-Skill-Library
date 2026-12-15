@@ -23,6 +23,23 @@ import {
   type Errors,
 } from './parts';
 import { GrantsList } from './lists';
+import { ClientPicker, ProjectPicker, SystemPicker } from './pickers';
+
+const PICKERS = { client: ClientPicker, project: ProjectPicker, system: SystemPicker } as const;
+
+function ScopePicker({
+  type,
+  ...p
+}: {
+  type: keyof typeof PICKERS;
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+  error?: string;
+}) {
+  const Picker = PICKERS[type];
+  return <Picker id="grant-scope" {...p} />;
+}
 
 const SCOPE_LABELS: Record<ScopeType, string> = {
   org: 'Whole organisation',
@@ -34,9 +51,6 @@ const SCOPE_LABELS: Record<ScopeType, string> = {
 };
 
 const SCOPE_HINTS: Partial<Record<ScopeType, string>> = {
-  client: 'Client code, like CL-ACME2.',
-  project: 'Project code, like PRJ-12.',
-  system: 'System code, like SYS-ORDERS.',
   skill: 'Skill id, like threat-model.',
 };
 
@@ -48,10 +62,9 @@ const ROLES = (Object.keys(ROLE_LABELS) as GrantRole[]).map((r) => ({
 function scopeError(type: ScopeType, scope: string): string | undefined {
   if (type === 'org') return undefined;
   const v = scope.trim();
+  if (type === 'client' || type === 'project' || type === 'system')
+    return v ? undefined : `Choose a ${type}.`;
   if (!v) return 'Enter the scope.';
-  if (type === 'client' && !PATTERNS.client.test(v)) return 'Enter a client code, like CL-ACME2.';
-  if (type === 'project' && !PATTERNS.project.test(v)) return 'Enter a project code, like PRJ-12.';
-  if (type === 'system' && !PATTERNS.system.test(v)) return 'Enter a system code, like SYS-ORDERS.';
   if (v.length > 60) return 'Up to 60 characters.';
   return undefined;
 }
@@ -139,6 +152,14 @@ function GrantRoleForm() {
             label="Stage"
             value={scope as (typeof STAGES)[number] | ''}
             options={STAGES.map((s) => ({ value: s, label: s }))}
+            onChange={setScope}
+            error={errors.scope}
+          />
+        ) : scopeType === 'client' || scopeType === 'project' || scopeType === 'system' ? (
+          <ScopePicker
+            type={scopeType}
+            label={SCOPE_LABELS[scopeType]}
+            value={scope}
             onChange={setScope}
             error={errors.scope}
           />
