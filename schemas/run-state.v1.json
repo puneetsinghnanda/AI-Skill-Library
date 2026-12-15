@@ -502,7 +502,7 @@
                 "edit_fails": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Edits of this attempt after which the post-write fast checks failed (feedback, not rejections). Past 3 x retry.write of them, an Edit is rejected and counted in write_rejects. Optional (additive)."
+                  "description": "Edits in a row of this attempt after which the post-write fast checks failed (feedback, not rejections); back to 0 when the checks pass. Past 3 x retry.write of them, an Edit is rejected and counted in write_rejects. Optional (additive)."
                 },
                 "record_rejects": {
                   "type": "integer",

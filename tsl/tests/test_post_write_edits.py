@@ -65,7 +65,7 @@ def test_a_change_in_several_edits_is_not_rejected_on_its_way(world: World) -> N
     assert "decision" not in msg, msg
     ctx = msg["hookSpecificOutput"]["additionalContext"]
     assert ctx.startswith("tsl fast checks fail on this version of req.md (E-CHK-01")
-    assert "failing edit 1 of 12 in this attempt" in ctx
+    assert "failing edit 1 of 12 in a row" in ctx
     assert "not a rejection" in ctx and "H2 failed" in ctx and "carry on" in ctx
     out = _change(world, art, _broken(good) + "\n", "Edit")  # still in between
     assert "decision" not in json.loads(out)
@@ -122,19 +122,43 @@ def test_edits_that_keep_failing_end_up_counted_like_writes(world: World) -> Non
     msg = json.loads(_change(world, art, bad + "\n" * 12, "Edit"))
     assert msg["decision"] == "block", msg
     assert (
-        "12 edits in this attempt failed; from here an edit counts as a rejected write"
-        in (msg["reason"])
+        "12 edits in a row failed; from here an edit counts as a rejected write" in (msg["reason"])
     )
     assert "(1 of 4 rejected writes in this attempt" in msg["reason"]
     a = _attempt(world, run_id)
     assert a["edit_fails"] == 13 and a["write_rejects"] == 1
 
 
-def test_only_partial_edit_tools_get_feedback(world: World) -> None:
-    # Any tool that is not Edit or MultiEdit is taken as the whole file: rejected.
+def test_only_edit_gets_feedback(world: World) -> None:
+    # Any other tool the hook sees (Write, NotebookEdit) is taken as the whole file: rejected.
     _run_id, art, good = _written(world)
-    assert "decision" not in json.loads(_change(world, art, _broken(good), "MultiEdit"))
+    assert "decision" not in json.loads(_change(world, art, _broken(good), "Edit"))
     assert json.loads(_change(world, art, _broken(good), "NotebookEdit"))["decision"] == "block"
+
+
+def test_a_passing_version_starts_the_count_again(world: World) -> None:
+    # A long but correct change: failing edits, a passing version, more failing edits. The cap
+    # is for edits failing in a row, so none of them is rejected (Sparsh, PR #112).
+    run_id, art, good = _written(world)
+    bad = _broken(good)
+    for i in range(8):
+        assert "decision" not in json.loads(_change(world, art, bad + "\n" * i, "Edit"))
+    assert _change(world, art, good, "Edit") == ""
+    assert _attempt(world, run_id)["edit_fails"] == 0
+    for i in range(8):
+        msg = json.loads(_change(world, art, bad + "\n" * i, "Edit"))
+        assert "decision" not in msg, (i, msg)
+    a = _attempt(world, run_id)
+    assert a["edit_fails"] == 8 and int(a.get("write_rejects", 0)) == 0
+
+
+def test_long_failures_never_push_out_the_instructions() -> None:
+    from tsl.hooks.post_write import _fit
+
+    text = _fit("Do this: ", "x" * 10_000, " Budget: 4 of 4.", 200)
+    assert len(text) == 200
+    assert text.startswith("Do this: x") and text.endswith("…" + " Budget: 4 of 4.")
+    assert _fit("a", "b", "c", 10) == "abc"
 
 
 def test_a_feedback_edit_is_logged_as_allowed_with_the_check_code(world: World) -> None:

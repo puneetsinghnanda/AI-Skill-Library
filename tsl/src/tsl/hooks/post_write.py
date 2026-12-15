@@ -8,12 +8,16 @@ from typing import Any
 from tsl.hooks.dispatch import Ctx, _finish
 
 # Tools that change part of a file: a failing fast check after one is feedback (issue #108).
-# Any other tool, Write included, is taken as the whole file and rejected.
-PARTIAL_EDITS = ("Edit", "MultiEdit")
-# Failing Edits an attempt may make, as a multiple of retry.write, before they count as rejected
-# writes: run HMS-48 needed 6 for one change, and the limit keeps a stop signal for an agent that
-# only ever edits a file it cannot fix.
+# Any other tool, Write included, is taken as the whole file and rejected. hooks.json runs this
+# hook for Write, Edit and NotebookEdit.
+PARTIAL_EDITS = ("Edit",)
+# Failing Edits in a row an attempt may make, as a multiple of retry.write, before they count as
+# rejected writes: run HMS-48 needed 6 for one change. The count starts again when the checks
+# pass, and the limit keeps a stop signal for an agent that only edits a file it cannot fix.
 EDIT_FAILS_PER_WRITE = 3
+# What a message may hold: the instructions and the budget always fit; the failures are cut.
+CONTEXT_MAX = 4000
+REASON_MAX = 8000
 
 
 def handle(ctx: Ctx) -> tuple[str, int]:
@@ -45,6 +49,7 @@ def handle(ctx: Ctx) -> tuple[str, int]:
         ctx.run_id = m.group("run_id")
         try:
             data = verify_artifact(ctx.rt, comp, rel, fast=True)
+            _edits_passed(ctx, comp, m.group("step"))
             weak = " ".join(x for x in (_soft(data), _weak_claims(ctx, comp, rel)) if x)
             if not weak:
                 return _finish(ctx, None)
@@ -114,6 +119,37 @@ def _failures(exc: Any) -> tuple[list[dict[str, Any]], str]:
     return gates, "; ".join(parts) if parts else str(exc.message)
 
 
+def _fit(head: str, middle: str, tail: str, limit: int) -> str:
+    """head + middle + tail in `limit` characters, cutting only the middle: the instructions
+    and the budget around a long list of failures are never lost."""
+    room = max(limit - len(head) - len(tail), 0)
+    if len(middle) > room:
+        middle = middle[: max(room - 1, 0)] + "…"
+    return (head + middle + tail)[:limit]
+
+
+def _edits_passed(ctx: Ctx, comp: Any, step: str) -> None:
+    """The fast checks pass: failing Edits in a row start again from 0 (edit_fails). Written
+    only when there is a count to clear; never fails the hook."""
+    from tsl.orchestrator.run import RunCtx
+    from tsl.state.store import latest
+
+    try:
+        ctx_run = RunCtx(ctx.rt, comp, ctx.run_id or "")
+        a = latest(ctx_run.step(step))
+        if a is None or not a.get("edit_fails"):
+            return
+
+        def clear(st: dict[str, Any]) -> None:
+            b = latest(next(x for x in st["steps"] if x["id"] == step))
+            if b is not None and b.get("edit_fails"):
+                b["edit_fails"] = 0
+
+        ctx_run.store.update(clear)
+    except Exception:  # a count to clear must not turn a passing write into a hook error
+        return
+
+
 def _in_progress(ctx: Ctx, comp: Any, rel: str, step: str, exc: Any) -> tuple[str, int]:
     """Fast checks that fail after an Edit: feedback, not a rejection (issue #108).
 
@@ -124,9 +160,10 @@ def _in_progress(ctx: Ctx, comp: Any, rel: str, step: str, exc: Any) -> tuple[st
     file is checked again by `tsl verify` before review and decide, and a Write (the whole file at
     once) is still rejected and counted. Secrets and policy breaches still block (_block).
 
-    The failing Edits are counted (attempts[-1].edit_fails). Past EDIT_FAILS_PER_WRITE x
-    retry.write of them, an Edit is rejected and counted like a Write, so an agent that only
-    edits still meets the write budget and its "run tsl decide now"."""
+    Failing Edits in a row are counted (attempts[-1].edit_fails, back to 0 when the checks
+    pass). Past EDIT_FAILS_PER_WRITE x retry.write of them, an Edit is rejected and counted like
+    a Write, so an agent that only edits a file it cannot fix still meets the write budget and
+    its "run tsl decide now"."""
     from tsl.orchestrator.run import RunCtx
     from tsl.state.store import latest
 
@@ -143,20 +180,21 @@ def _in_progress(ctx: Ctx, comp: Any, rel: str, step: str, exc: Any) -> tuple[st
     cap = EDIT_FAILS_PER_WRITE * ctx_run.retry_limits(step).get("write", 4)
     n = used.get("n", 0)
     if n > cap:
-        return _block(ctx, comp, rel, step, exc, note=f"{n - 1} edits in this attempt failed")
+        return _block(ctx, comp, rel, step, exc, note=f"{n - 1} edits in a row failed")
     # Allowed, with the check code: telemetry tells it apart from a rejection ("feedback").
     ctx.decision, ctx.code = "allow", exc.code
     _gates, failed = _failures(exc)
     name = rel.rsplit("/", 1)[-1]
-    text = (
+    head = (
         f"tsl fast checks fail on this version of {name} ({exc.code}; not a rejection and no "
-        f"retry budget used; failing edit {n} of {cap} in this attempt before edits count as "
-        f"rejected writes): {failed}. If this change needs more edits to the file, carry on and "
-        "make them; otherwise fix these now. The whole file is checked again by tsl verify."
+        f"retry budget used; failing edit {n} of {cap} in a row before edits count as rejected "
+        "writes). If this change needs more edits to the file, carry on and make them; otherwise "
+        "fix these now. The whole file is checked again by tsl verify. Failing: "
     )
+    text = _fit(head, failed, ".", CONTEXT_MAX)
     return _finish(
         ctx,
-        {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text[:4000]}},
+        {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}},
     )
 
 
@@ -204,7 +242,7 @@ def _block(ctx: Ctx, comp: Any, rel: str, step: str, exc: Any, note: str = "") -
             extra += f" ({n} of {lim} {what}: {where}.)"
     ctx.decision, ctx.code = "feedback", exc.code
     weak = _weak_claims(ctx, comp, rel) if exc.code == "E-CHK-01" else ""
-    reason = (
-        f"{exc.code} " + failed + ". Fix it and write again." + (f" {weak}" if weak else "") + extra
-    )
-    return _finish(ctx, {"decision": "block", "reason": reason[:8000]})
+    # The budget comes before the weak-claim warning, and only the failures are cut to fit.
+    tail = ". Fix it and write again." + extra + (f" {weak}" if weak else "")
+    reason = _fit(f"{exc.code} ", failed, tail[: REASON_MAX // 2], REASON_MAX)
+    return _finish(ctx, {"decision": "block", "reason": reason})
