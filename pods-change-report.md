@@ -86,13 +86,4 @@ New or changed tests in `portal/src/screens/pods.test.tsx`: both lists in conten
 
 ## Screenshots
 
-At 1440 px from the demo build. Before: the old pods, from the redesign. After: `docs/pods-change/after/`.
-
-| Screen | Before | After |
-| --- | --- | --- |
-| Home pods section | [viewer_-1440.png](docs/redesign/after/viewer_-1440.png) | [Main.png](docs/pods-change/after/Main.png) |
-| Pods, Business | [viewer_pods-1440.png](docs/redesign/after/viewer_pods-1440.png) | [BizPods.png](docs/pods-change/after/BizPods.png) |
-| Pods, Engineer | [engineer_pods-1440.png](docs/redesign/after/engineer_pods-1440.png) | [EngPods.png](docs/pods-change/after/EngPods.png) |
-| Pod detail, Business | [viewer_pods_brownfield-change-pod-1440.png](docs/redesign/after/viewer_pods_brownfield-change-pod-1440.png) | [BizPodQA.png](docs/pods-change/after/BizPodQA.png), [BizPodDigitalTwin.png](docs/pods-change/after/BizPodDigitalTwin.png) |
-| Pod detail, Engineer | [engineer_pods_brownfield-change-pod-1440.png](docs/redesign/after/engineer_pods_brownfield-change-pod-1440.png) | [EngPodQA.png](docs/pods-change/after/EngPodQA.png), [EngPodModernization.png](docs/pods-change/after/EngPodModernization.png) |
-| One-pager | [viewer_pods_brownfield-change-pod_one-pager-1440.png](docs/redesign/after/viewer_pods_brownfield-change-pod_one-pager-1440.png) | [BizPodOnePagerQA.png](docs/pods-change/after/BizPodOnePagerQA.png) |
+Not committed. To see the screens, run the portal demo (`npm run demo` in `portal/`) or open the [design canvas](https://claude.ai/artifact/H1sbbAs5tZBihR6SqLi8uY).
