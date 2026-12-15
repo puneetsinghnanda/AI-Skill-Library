@@ -320,7 +320,7 @@ Route `/pods`, both views. **Portal content, no API call.** The five forward-dep
 
 ### 4.10 Pod detail (board PodDetail)
 
-Route `/pods/:podId`. The pod comes from `content/pods.json`; an id not in it (an old pod id included) shows "Pod not available". Engineer view calls `GET /v1/runs?pod={id}&status=open`. Design: `BizPod*.html`, `EngPod*.html` and `BizPodOnePager*.html` in [the pod designs](../pods-change/design/index.html).
+Route `/pods/:podId`. No API call: the pod comes from `content/pods.json`. An id not in it (an old pod id from a bookmark or an old link included) redirects to `/pods` without a message; so does `/pods/:podId/one-pager`. Design: `BizPod*.html`, `EngPod*.html` and `BizPodOnePager*.html` in [the pod designs](../pods-change/design/index.html).
 
 | Element | Field | Who |
 | --- | --- | --- |
@@ -329,8 +329,8 @@ Route `/pods/:podId`. The pod comes from `content/pods.json`; an id not in it (a
 | Who is in the pod: role cards with initials; the first is "Leads the pod" | `pod.team[]` | Both |
 | Truminds AI Skill Library: summary and skill-area chips; "Browse skills" → `/skills` (Engineer) | `pod.skill_library` | Both |
 | What business problems does it solve: numbered 01–N | `pod.business_problems[]` | Both |
-| Active runs: run, system, ticket, step "N of M", status; empty "None in your systems." | `GET /v1/runs?pod=&status=open` `items[]`; empty until runs record the new pod ids | Engineer |
-| Fit check for a chosen system | No API call: the pods declare no requirements, so "This pod declares no requirements." | Engineer |
+
+Active runs of the pod and the fit check are not shown: the insights service does not know the five pod ids, so neither could give a real answer. They come back with the backend change.
 
 The one-pager print view renders the team, skill-library summary and business problems from `content/pods.json`, always labelled "Internal only", with the footer "Truminds Software Systems · <date>".
 

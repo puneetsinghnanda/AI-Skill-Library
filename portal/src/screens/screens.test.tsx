@@ -357,14 +357,11 @@ describe('Pods', () => {
     expect(screen.getByText(/^Truminds Software Systems · /)).toBeInTheDocument();
   });
 
-  it('engineers see active runs and the fit check for a chosen system', async () => {
-    const user = userEvent.setup();
+  it('the engineer pod page shows neither active runs nor a fit check', async () => {
     renderApp('/pods/application-modernization-pod', { user: 'engineer' });
     await findH1('Enterprise Application Modernization Pod');
-    // No run uses a new pod id yet (runs record the pods the insights service knows).
-    expect(await screen.findByText('None in your systems.')).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'System' }), 'SYS-ORD');
-    expect(await screen.findByText('This pod declares no requirements.')).toBeInTheDocument();
+    expect(screen.queryByText('Active runs of this pod')).toBeNull();
+    expect(screen.queryByText('Fit check')).toBeNull();
   });
 
   it('the shared capability map never shows pilot skills', async () => {

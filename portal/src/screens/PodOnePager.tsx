@@ -1,7 +1,6 @@
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { BackLink } from '../components/TitleBand';
 import { PrintSheet } from '../components/Marketing';
-import { EmptyState } from '../components/States';
 import { Badge } from '../components/StatusBadge';
 import { findPod, podLook } from '../content/pods';
 import { localDate } from '../lib/format';
@@ -13,7 +12,9 @@ import { localDate } from '../lib/format';
 export default function PodOnePager() {
   const { podId = '' } = useParams();
   const p = findPod(podId);
-  const title = p?.name ?? 'Pod one-pager';
+  // Old pod ids go to the Pods list without a message, as on the pod page.
+  if (!p) return <Navigate to="/pods" replace />;
+  const title = p.name;
   return (
     <PrintSheet
       docTitle={`${title} one-pager`}
@@ -25,9 +26,7 @@ export default function PodOnePager() {
       badge={<Badge tone="input">Internal only</Badge>}
       footer={p ? `Truminds Software Systems · ${localDate(new Date().toISOString()) ?? ''}` : null}
     >
-      {!p ? (
-        <EmptyState title="Pod not available">This pod is not in the catalogue.</EmptyState>
-      ) : (
+      {
         <>
           {p.team.length ? (
             <section className="stack gap-8" aria-labelledby="op-who">
@@ -62,7 +61,7 @@ export default function PodOnePager() {
             </section>
           ) : null}
         </>
-      )}
+      }
     </PrintSheet>
   );
 }

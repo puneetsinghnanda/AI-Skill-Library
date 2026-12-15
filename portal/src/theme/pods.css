@@ -404,14 +404,6 @@
   gap: 24px;
 }
 
-.pod-eng-split > .side {
-  flex: 1 1 300px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 /* ---------------------------------------------------------------- one-pager */
 .pod-sheet-list {
   margin: 0;

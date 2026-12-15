@@ -134,8 +134,7 @@ function runsResponse(user: DemoUser, url: URL, request: Request, podId?: string
   const status = url.searchParams.get('status');
   const owner = url.searchParams.get('owner');
   let rows = RUN_ROWS.filter((r) => codes.includes(r.system));
-  const pod = podId ?? url.searchParams.get('pod');
-  if (pod) rows = rows.filter((r) => r.pod === pod);
+  if (podId) rows = rows.filter((r) => r.pod === podId);
   if (owner === 'me') rows = rows.filter((r) => r.engineer === user.me.pseudonym);
   if (status === 'open') rows = rows.filter((r) => r.status !== 'COMPLETED');
   else if (status === 'completed')

@@ -117,44 +117,39 @@ describe('Pods (portal content)', () => {
       expect(screen.queryByText(gone)).toBeNull();
   });
 
-  it('Engineer pod detail: lead label, skills link, problems, and no runs yet', async () => {
+  it('Engineer pod detail: lead label, skills link and problems', async () => {
     renderApp('/pods/qa-agentic-workflow-pod', { user: 'engineer' });
     await findH1('QA Agentic Workflow Pod');
     expect(screen.getByText('7 roles')).toBeInTheDocument();
     expect(screen.getAllByText('Leads the pod')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Browse skills' })).toHaveAttribute('href', '/skills');
-    expect(await screen.findByText('None in your systems.')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'System' })).toBeInTheDocument();
     expect(screen.queryByText(/\/truminds:run/)).toBeNull();
   });
 
-  it('an old pod id shows the not-found state, though the API still has that pod', async () => {
-    renderApp('/pods/brownfield-change-pod', { user: 'engineer' });
-    await findH1('Pod not available');
-    expect(screen.getByText('This pod is not in the catalogue')).toBeInTheDocument();
-    renderApp('/pods/brownfield-change-pod/one-pager', { user: 'viewer' });
-    expect(await screen.findByText('Pod not available')).toBeInTheDocument();
+  it('an old pod id goes to the Pods list without a message (detail and one-pager)', async () => {
+    const { router } = renderApp('/pods/brownfield-change-pod', { user: 'engineer' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pods'));
+    await findH1('Pods');
+    expect(screen.queryByText(/not available/i)).toBeNull();
+    const r2 = renderApp('/pods/quality-security-pod/one-pager', { user: 'viewer' });
+    await waitFor(() => expect(r2.router.state.location.pathname).toBe('/pods'));
   });
 
-  it('active runs come from /v1/runs filtered by pod, and the fit check calls no API', async () => {
-    const user = userEvent.setup();
+  it('the pod page has no active runs or fit check, and calls no pod or runs API', async () => {
     const seen: string[] = [];
     server.events.on('request:start', ({ request }) => {
-      seen.push(new URL(request.url).pathname + new URL(request.url).search);
+      seen.push(new URL(request.url).pathname);
     });
     renderApp('/pods/qa-agentic-workflow-pod', { user: 'engineer' });
     await findH1('QA Agentic Workflow Pod');
-    expect(await screen.findByText('None in your systems.')).toBeInTheDocument();
-    const runs = seen.find((u) => u.startsWith('/v1/runs?'));
-    expect(runs).toContain('pod=qa-agentic-workflow-pod');
-    expect(runs).toContain('status=open');
-    const box = screen.getByRole('combobox', { name: 'System' });
-    const first = within(box).getAllByRole('option')[1];
-    if (first) await user.selectOptions(box, first);
-    if (first) expect(screen.getByText('This pod declares no requirements.')).toBeInTheDocument();
-    expect(seen.some((u) => u.startsWith('/v1/pods/') || u.startsWith('/v1/catalogue/pods'))).toBe(
-      false,
-    );
+    expect(screen.queryByRole('heading', { name: 'Active runs of this pod' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Fit check' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'System' })).toBeNull();
+    expect(
+      seen.some(
+        (u) => u.startsWith('/v1/pods') || u.startsWith('/v1/catalogue/pods') || u === '/v1/runs',
+      ),
+    ).toBe(false);
     server.events.removeAllListeners();
   });
 

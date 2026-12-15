@@ -16,8 +16,8 @@ Read this section before merging.
 | 1 | The pod list is portal content, not catalogue data | `portal/src/content/pods.json`, `content/pods.ts` | Portal-only scope: the insights catalogue still has the old pods | A pod change needs a portal release, not a catalogue sync | Yes: move the pods into the catalogue later (backend change) |
 | 2 | Pods, Home pod tabs, Pod detail, the one-pager and top-bar search call no pod endpoint (E08, E09, E10, E13) | `Pods.tsx`, `HomeBusiness.tsx`, `PodDetail.tsx`, `PodOnePager.tsx`, `TopBar.tsx`, `app/routes.tsx` | Those endpoints serve the old pods | The old pods never appear on those screens | No |
 | 3 | Home "Ready-made pods" shows the number of content pods (5), not `summary.pods_ready` | `HomeBusiness.tsx` | `pods_ready` counts the 4 old pods | — | No |
-| 4 | Active runs of a pod come from `GET /v1/runs?pod=&status=open` instead of `GET /v1/pods/{id}/runs` | `PodDetail.tsx` | E11 returns 404 for a pod the service does not know | Shows "None in your systems." until runs record a new pod id | No |
-| 5 | Fit check makes no API call and always says "This pod declares no requirements." | `PodDetail.tsx` | E12 knows only the old pods; the new pods declare no requirements | — | No |
+| 4 | "Active runs of this pod" is hidden on the Engineer pod page | `PodDetail.tsx` | The insights service does not know the new ids, so the list could never show a run | Open runs still show in Runs, not grouped by pod. Active runs of the old pods show on no pod page | Restore with the backend change |
+| 5 | Fit check is hidden | `PodDetail.tsx` | E12 knows only the old pods, so any answer would be made up | — | Restore with the backend change |
 | 6 | No track record, first-try pass or engagements count on pod pages | `Pods.tsx`, `PodDetail.tsx` | The designs show none, and there is no data for the new ids | — | No |
 | 7 | Skill detail no longer lists the pods that include a skill ("Included in … pod", "See the pod") | `SkillDetail.tsx` | E05 `pods` names the old pods | A skill page does not name a pod | Yes: SDD-10 O-10 |
 | 8 | Home pod tabs are in content order, not "featured" | `HomeBusiness.tsx` | The design shows a fixed order | Tab order is stable | No |
@@ -42,7 +42,7 @@ pods, start runs without `--pod`.
 | Reference | Handling |
 | --- | --- |
 | Pods page, Home pod tabs, top-bar search | Not shown (content has only the five new pods); tested |
-| URLs `/pods/<old-id>` and `/pods/<old-id>/one-pager` | "Pod not available"; tested |
+| URLs `/pods/<old-id>` and `/pods/<old-id>/one-pager` | Redirect to `/pods` without a message (bookmarks and shared links land on the pod list); tested |
 | Runs in the database | Unchanged; they keep `pod_id` = the old id. Run screens do not show a pod |
 | Business Insights "Most-used pods" | Keeps the old names (run history, spec §3); labels only, no links; tested |
 | Business Insights "active pods on live engagements" | Unchanged; counts pods of runs in the period |
@@ -62,9 +62,8 @@ pods, start runs without `--pod`.
 ## Hidden sections and fallbacks
 
 - Detail page sections hide when their list is empty (team, skill library, problems). All five pods have every section.
-- Fit check: always "This pod declares no requirements." after a system is chosen (item 5).
+- Fit check and Active runs: hidden (items 4 and 5).
 - Workflows, agents, people accountable, status badges, kind pills, track record: not shown for the new pods.
-- Active runs: "None in your systems." when empty.
 
 ## Other references updated
 
@@ -78,11 +77,11 @@ Commands (in `portal/`): `npm run typecheck`, `npm run lint`, vitest on Node 20,
 
 | Suite | After |
 | --- | --- |
-| Portal vitest | 393 passed |
+| Portal vitest | 500 passed (after merging `main`) |
 | Portal e2e (Playwright, axe) | 49 passed |
 | Portal lint, types, build | Pass |
 
-New or changed tests in `portal/src/screens/pods.test.tsx`: both lists in content order, Home tabs with arrow/Home/End keys, "+ 3 more" and "+ 4 more", "Leads the pod", detail sections, an old id shows "Pod not available" (detail and one-pager), Active runs query `/v1/runs?pod=…&status=open` and no `/v1/pods` or `/v1/catalogue/pods` call, Home shows 5 tabs and no old pod even when the pod API fails, search finds a new pod and no old one, Business Insights still names an old pod in "Most-used pods", initials and summary helpers.
+New or changed tests in `portal/src/screens/pods.test.tsx`: both lists in content order, Home tabs with arrow/Home/End keys, "+ 3 more" and "+ 4 more", "Leads the pod", detail sections, an old id redirects to `/pods` (detail and one-pager), the pod page has no Active runs or Fit check and calls no `/v1/pods`, `/v1/catalogue/pods` or `/v1/runs`, Home shows 5 tabs and no old pod even when the pod API fails, search finds a new pod and no old one, Business Insights still names an old pod in "Most-used pods", initials and summary helpers.
 
 ## Screenshots
 
