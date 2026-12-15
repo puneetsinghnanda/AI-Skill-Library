@@ -107,10 +107,36 @@ def test_repair_clears_a_sync_an_older_tsl_left_unstarted(tmp_path: Path) -> Non
     assert g.leftovers()["rebase"] == "?" and g._unstarted_rebase() is not None
     assert g.run("rebase", "--abort", check=False).returncode != 0
     done = g.repair("main")
-    assert [d["what"] for d in done] == ["rebase", "stash"], done
-    assert g.leftovers()["rebase"] is None
+    # The files on disk still match git's autostash, so its copy is not kept in git stash.
+    assert [d["what"] for d in done] == ["rebase"], done
+    assert g.leftovers()["rebase"] is None and not git(work, "stash", "list")
     _files_kept(work, new)
     assert g.sync_push("main") is True, g.last_error  # and the next sync goes through
+    _files_kept(work, new)
+
+
+def test_the_autostash_copy_is_kept_when_files_changed_since(tmp_path: Path) -> None:
+    # A file written after the sync stopped (or a reset that wrote some files before it failed)
+    # no longer matches the autostash: its copy stays in git stash, never dropped.
+    work, other = _two_clones(tmp_path)
+    _retried(work, other)
+    Git(work).run("rebase", "-q", "--autostash", "origin/main", check=False)
+    (work / "runs" / "state.json").write_text('{"rev": "since"}\n', encoding="utf-8")
+    done = Git(work).repair("main")
+    assert [d["what"] for d in done] == ["rebase", "stash"], done
+    assert len(git(work, "stash", "list").splitlines()) == 1
+    assert (work / "runs" / "state.json").read_text(encoding="utf-8") == '{"rev": "since"}\n'
+
+
+def test_a_sync_clears_an_unstarted_rebase_an_older_tsl_left(tmp_path: Path) -> None:
+    # The approval commands rebase without repair() first: rebase() clears it itself.
+    work, other = _two_clones(tmp_path)
+    new = _retried(work, other)
+    Git(work).run("rebase", "-q", "--autostash", "origin/main", check=False)
+    assert Git(work).leftovers()["rebase"] == "?"
+    Git(work).rebase("origin/main")
+    assert Git(work).leftovers()["rebase"] is None
+    assert git(work, "log", "--format=%s").splitlines()[:2] == ["mine", "theirs"]
     _files_kept(work, new)
 
 
@@ -120,6 +146,54 @@ def test_a_started_rebase_is_never_taken_for_an_unstarted_one(tmp_path: Path) ->
     work, other = _two_clones(tmp_path)
     _half_sync(work, other)
     assert Git(work)._unstarted_rebase() is None
+
+
+def test_an_unstarted_rebase_is_found_in_either_folder_and_a_git_am_is_not(
+    tmp_path: Path,
+) -> None:
+    work, _other = _two_clones(tmp_path)
+    g = Git(work)
+    d = g.git_dir() / "rebase-apply"
+    d.mkdir()
+    (d / "autostash").write_text("0" * 40 + "\n", encoding="utf-8")
+    assert g._unstarted_rebase() == (d, "0" * 40)
+    (d / "applying").write_text("", encoding="utf-8")  # a git am in progress: someone's work
+    assert g._unstarted_rebase() is None
+
+
+def test_only_the_run_folders_are_staged(tmp_path: Path) -> None:
+    # A file untracked on purpose (git rm --cached) outside tsl's run folders stays untracked:
+    # git then cannot sync over it, and says which file, with nothing changed.
+    work, other = _two_clones(tmp_path)
+    new = _retried(work, other)
+    tip = git(work, "rev-parse", "HEAD")
+    (work / "notes.env").write_text("x\n", encoding="utf-8")
+    git(work, "add", "notes.env")
+    git(work, "commit", "-q", "-m", "notes")
+    git(work, "rm", "-q", "--cached", "notes.env")
+    assert "notes.env" not in Git(work).shadowed_untracked()
+    with pytest.raises(GitError) as e:
+        Git(work).rebase("origin/main")
+    assert e.value.detail == (
+        "the sync could not start, nothing was changed: git would have overwritten notes.env"
+    )
+    assert "notes.env" in git(work, "ls-files", "--others")
+    assert Git(work).leftovers()["rebase"] is None and git(work, "rev-parse", "HEAD~1") == tip
+    _files_kept(work, new)
+
+
+def test_the_hint_quotes_paths_with_spaces() -> None:
+    from tsl.gitops.git import rebase_refused_error
+
+    err = rebase_refused_error(
+        "error: untracked files would be overwritten by reset:\n\truns/r/a b.md\nAborting\n",
+        "C:/Users/First Last/companion",
+        started=False,
+    )
+    assert err.detail.startswith("the sync could not start, nothing was changed:")
+    assert (
+        err.next == 'git -C "C:/Users/First Last/companion" add -A -- "runs/r/a b.md", then repeat'
+    )
 
 
 def test_resume_after_a_retry_syncs(world: World, tmp_path: Path) -> None:
@@ -144,6 +218,9 @@ def test_resume_after_a_retry_syncs(world: World, tmp_path: Path) -> None:
     assert do_req_step(world, run_id, findings=[major])["code"] == 2  # retry
     art = do_req_step(world, run_id, until="written")["artifact"]
     written = (world.companion / art).read_text(encoding="utf-8")
+    # attempt 1 was moved on disk only: no staged delete under the new attempt's files
+    assert not git(world.companion, "diff", "--cached", "--diff-filter=D", "--name-only")
+    assert (world.companion / art.replace("/req.md", "/history/req/a1/req.md")).is_file()
     other = tmp_path / "other-companion"
     git(tmp_path, "clone", "-q", str(world.companion_remote), str(other))
     git(other, "config", "user.email", "t@example.com")
