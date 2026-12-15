@@ -175,6 +175,7 @@ SDD-04 owns the command surface (names, flags, envelope, exit codes). The "Logic
 | `tsl verify <artifact>` and `verify --inputs` (flags `--fast`, `--gates`, `--detach`, `--status`, `--ci`, `--self-check`, `--local`) | SDD-03 | SDD-04 §6.6 |
 | `tsl state start \| resume \| show \| unlock` | SDD-02 | SDD-04 §6.7 |
 | `tsl state cancel`, `state repair`, `state repin`, `state resume --take-over` | SDD-02 §11–§12 | SDD-04 §6.21 |
+| `tsl state retry`, `state rewind` | SDD-02 §8.3 | SDD-04 §6.21 |
 | `tsl next` | SDD-02 §6 | SDD-04 §6.8 |
 | `tsl review prepare \| record` | SDD-03 §7 | SDD-04 §6.9 |
 | `tsl decide` | SDD-03 | SDD-04 §6.10 |

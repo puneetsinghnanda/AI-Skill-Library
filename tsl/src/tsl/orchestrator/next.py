@@ -98,6 +98,10 @@ def pending_cause(ctx: RunCtx, sid: str) -> str:
     if st["status"] == "STALE":
         return "stale_rerun"
     a = latest(st)
+    # tsl state retry / rewind on this step since its last attempt started (SDD-02 §8.3)
+    for r in reversed(ctx.state.get("recoveries", [])):
+        if r.get("step") == sid and (a is None or str(r["at"]) >= str(a.get("started_at", ""))):
+            return "manual_retry" if r["kind"] == "retry" else "rewind"
     for g in reversed(ctx.state.get("gates", [])):
         if (
             g.get("step") == sid
@@ -162,11 +166,9 @@ def _open_attempt(ctx: RunCtx, sid: str, cause: str) -> None:
         if prev is not None:
             archive_attempt(ctx, sid, prev)
         fb = None
-        if prev is not None and prev.get("outcome") in (
-            "RETRY",
-            "ESCALATE",
-            "PASS",
-            "PASS-WITH-FINDINGS",
+        if prev is not None and (
+            prev.get("outcome") in ("RETRY", "ESCALATE", "PASS", "PASS-WITH-FINDINGS")
+            or cause == "rewind"  # the note, also on an attempt that never finished
         ):
             fp = feedback_path(ctx.run_id, sid, int(prev["n"]))
             fb = fp if ctx.comp.path(fp).is_file() else None

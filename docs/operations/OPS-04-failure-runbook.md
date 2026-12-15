@@ -253,6 +253,9 @@ The company seat has usage limits. A long workflow can hit one mid-run. `tsl` ha
 | Symptom | Cause | Fix | Code |
 | --- | --- | --- | --- |
 | Claude Code shows a usage-limit message mid-step | Seat limit reached | Stop. Later, `/truminds:resume <run_id>`. The run stays RUNNING, the lock stays held; the heartbeat keeps it from going stale for 24 h | — |
+| A step stopped half-way (session closed, network or tool failure) and nothing was decided | The attempt never reached `tsl decide` | `tsl state retry <run_id> --step <step> --reason "..."`: the step runs again on the same inputs; earlier steps stay (SDD-02 §8.3) | — |
+| A later step shows an earlier step's output was wrong | The input itself is wrong, so a retry would fail the same way | `tsl state rewind <run_id> --to <step> --note "what must change"`: that step and every step after it run again. Never edit a step's input by hand | — |
+| A new run on the ticket is refused: locked by your own old run | The old run was left, not cancelled | `tsl state cancel <old run_id> --reason "..."` frees the lock at once; then `tsl state start` | E-LOCK-01 |
 | Resume in a new session within 15 min refused | Old session still recorded as active | `tsl state resume <run_id> --take-over` | E-RUN-11 |
 | Limit will outlast 24 h | Lock may become stale and a tech lead may release it | Tell the tech lead; or `tsl state cancel` and restart later | E-LOCK-02 if released |
 | Limits hit often | Workflows too large for the plan | Report to the support owner with run ids; feed Q38 | — |

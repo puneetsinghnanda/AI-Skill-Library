@@ -39,7 +39,7 @@ from tsl.state.store import latest, open_steps
 SCHEMA = "next-action.v2"
 FIX_ROUNDS = 2  # self-check rounds per attempt before the full checks run anyway
 H3_ENV = ("E-H3-07", "E-H3-08", "E-H3-09")  # verifier could not run: H3 stays pending
-SEEDED_CAUSES = ("retry_checks", "retry_review", "retry_verifier", "gate_changes")
+SEEDED_CAUSES = ("retry_checks", "retry_review", "retry_verifier", "gate_changes", "rewind")
 MAX_HOPS = 50  # safety net: decisions and attempt openings per call
 
 

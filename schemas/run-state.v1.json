@@ -615,6 +615,13 @@
       },
       "minItems": 1
     },
+    "recoveries": {
+      "type": "array",
+      "description": "Each tsl state retry and tsl state rewind on this run, oldest first (SDD-02 §8.3). Optional (additive).",
+      "items": {
+        "$ref": "#/$defs/recovery"
+      }
+    },
     "gates": {
       "type": "array",
       "items": {
@@ -646,7 +653,8 @@
               "APPROVED",
               "CHANGES",
               "REJECTED",
-              "ABORTED"
+              "ABORTED",
+              "WITHDRAWN"
             ]
           },
           "artifacts": {
@@ -875,6 +883,59 @@
     }
   ],
   "$defs": {
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "step",
+        "attempt",
+        "by",
+        "at"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "retry",
+            "rewind"
+          ],
+          "description": "retry: the step's attempt never finished and runs again on the same inputs. rewind: the step runs again with a note, and every step after it runs again."
+        },
+        "step": {
+          "$ref": "#/$defs/step_id"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The attempt it replaces."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "retry: why the attempt did not finish."
+        },
+        "note_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "rewind: hash of the note, which is in runs/<run_id>/feedback/<step>.a<attempt>.json."
+        },
+        "invalidated": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step_id"
+          },
+          "description": "rewind: the later steps that had run and run again."
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Pseudonym of the run owner who asked for it."
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
     "attempt_cause": {
       "enum": [
         "first",
@@ -885,7 +946,9 @@
         "gate_changes",
         "gate_reject",
         "stale_rerun",
-        "repin"
+        "repin",
+        "manual_retry",
+        "rewind"
       ]
     },
     "band": {

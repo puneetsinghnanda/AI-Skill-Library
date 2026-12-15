@@ -21,7 +21,9 @@
       "enum": [
         "stale_input",
         "gate_reject",
-        "repin"
+        "repin",
+        "manual_retry",
+        "rewind"
       ]
     }
   },

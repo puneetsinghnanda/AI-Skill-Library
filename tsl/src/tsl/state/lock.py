@@ -41,14 +41,16 @@ def lock_body(rt: Runtime, run_id: str, holder: str, key_id: str) -> dict[str, A
 
 
 def _held(lock: dict[str, Any], ticket: str, workflow: str) -> TslError:
+    rid, holder = lock.get("run_id", "?"), lock.get("holder", "?")
+    # A new run instead: cancelling the old one frees the lock at once (issue #110). `next`
+    # stays the one command to run; the other way is in the message and data.cancel.
+    cancel = f'tsl state cancel {rid} --reason "..."'
     return TslError(
         "E-LOCK-01",
-        ticket=ticket,
-        workflow=workflow,
-        holder=lock.get("holder", "?"),
-        run_id=lock.get("run_id", "?"),
-        next=f"/truminds:resume {lock.get('run_id')}",
-        data={"run_id": lock.get("run_id"), "holder": lock.get("holder")},
+        f"{ticket} / {workflow} is locked by {holder} in {rid}. To start again instead, "
+        f"cancel that run first: {cancel}",
+        next=f"/truminds:resume {rid}",
+        data={"run_id": lock.get("run_id"), "holder": lock.get("holder"), "cancel": cancel},
     )
 
 

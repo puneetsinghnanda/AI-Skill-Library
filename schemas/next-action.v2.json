@@ -519,7 +519,9 @@
         "gate_changes",
         "gate_reject",
         "stale_rerun",
-        "repin"
+        "repin",
+        "manual_retry",
+        "rewind"
       ]
     },
     "rel_path": {

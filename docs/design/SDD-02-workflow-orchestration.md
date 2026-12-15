@@ -363,7 +363,7 @@ New fields are additive to Doc 5 §3.4.
 | `prs[]` | list | `{repo, number, url, draft}` |
 | `created_at`, `updated_at`, `heartbeat_at` | ISO 8601 UTC | |
 
-`cause` values: `first`, `retry_checks`, `retry_review`, `retry_verifier`, `input_answered`, `gate_changes`, `gate_reject`, `stale_rerun`, `repin`. The `cause` is also sent in `step.decided` (§12). SDD-11 needs it to tell a first try from a retry.
+`cause` values: `first`, `retry_checks`, `retry_review`, `retry_verifier`, `input_answered`, `gate_changes`, `gate_reject`, `stale_rerun`, `repin`, `manual_retry` and `rewind` (§8.3). The `cause` is also sent in `step.decided` (§12). SDD-11 needs it to tell a first try from a retry.
 
 ```json
 {
@@ -596,6 +596,26 @@ Rules:
 - The next artifact's envelope must list `resolves: [{id: F-2, how: "..."}]` for every id in `must_resolve` (additive envelope field). Missing entries fail H2.
 - `tsl review prepare` gives the reviewer the previous findings, so it can check they are fixed.
 - If the same finding id (same severity and the same citation) comes back on the next attempt, `tsl decide` escalates at once instead of spending the remaining budget.
+
+### 8.3 Recovering a run after a step failed
+
+A run never has to start again because one step failed: the steps that passed stay as they are, reviewed and recorded (issue #110). What to use depends on how the step failed:
+
+| The step | Use | What happens |
+| --- | --- | --- |
+| Was judged by `tsl decide` and can still retry (RETRY) | Nothing: `tsl next` opens the next attempt | The retry budgets (§8.1) |
+| Escalated (ESCALATE, budget used up or band Low) | The escalation gate `G-escalate-<step>-a<n>`: approve, `changes` (re-run with the comment), reject or abort (§9) | Signed by the gate's role |
+| Never finished: the session closed, a network or tool failure, a timeout, before `tsl decide` | `tsl state retry <run_id> --step <step> --reason <why>` | A new attempt on exactly the same inputs, from scratch (cause `manual_retry`); the unfinished attempt's files move to `history/` |
+| Ran on something wrong: an earlier step's output was wrong, or a later step showed it | `tsl state rewind <run_id> --to <earlier step> --note <what must change>` | That step runs again from its last attempt with the note as feedback (cause `rewind`); every step after it that had run is STALE and runs again (`stale_rerun`), and workflow gates after it are decided again |
+| Cannot go on: aborted (E-SEC, E-POL), the rework limit reached, or a fresh start is wanted | `tsl state cancel <run_id> --reason <why>`, then `tsl state start` | The lock is released at once; `state start` on a locked ticket says so |
+
+Rules:
+
+- **No command changes a step's inputs.** A step's inputs are the hashed outputs of the steps before it. The only new input `rewind` allows is the note: it is written to `runs/<run_id>/feedback/<step>.a<n>.json` (`feedback.v1`, kind `rework`) with its `comment_sha256`, as a gate's `changes` comment is, and the next attempt's record carries it.
+- **Every later step runs again** after a rewind. Keeping some of them would need a judgement of what the note changes; re-running is simpler and always correct.
+- **Budget:** each `retry` or `rewind` adds 1 to the step's `rework`, which `max_rework` (2 by default) also limits for gate decisions. After that the run is cancelled and a new one started.
+- **Who:** the run owner only, with the run's lock held and no other live session (`--take-over` as for `state resume`). `retry` needs a step whose attempt is undecided; `rewind` a step that has run. `rewind` is refused while the run waits for answers (answer them) or at a workflow gate (the approver's `changes` or `reject` is the way back there). At an escalation gate it is allowed: the waiting gate is withdrawn (status `WITHDRAWN`, never signed later) and the run is RUNNING again. Neither works after the pull request is opened.
+- **Records:** `state.json` lists each use in `recoveries` (`kind`, `step`, the `attempt` it replaces, `reason` or `note_sha256`, `invalidated`, `by`, `at`). The new attempt's `cause` is in its record and in `step.decided`; `step.invalidated` is sent with reason `manual_retry` or `rewind`.
 
 ## 9. Pauses: input and approval
 
