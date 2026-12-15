@@ -42,6 +42,45 @@ describe('Skills (board Skills)', () => {
     expect(await screen.findByText('Estimate review')).toBeInTheDocument();
     expect(screen.queryByText('Release notes')).toBeNull();
   });
+
+  it('Business view ends the card grid with coming-soon cards that are not links', async () => {
+    renderApp('/skills?role=security', { user: 'viewer' });
+    expect(await screen.findByText('Threat model')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Coming soon' })).toBeNull();
+    const cards = within(screen.getByRole('region', { name: 'Skill catalogue' })).getAllByRole(
+      'listitem',
+    );
+    const soon = cards.filter((c) => within(c).queryByText('Coming soon'));
+    expect(soon).toHaveLength(7);
+    expect(cards.slice(-7)).toEqual(soon);
+    soon.forEach((c) => expect(within(c).queryByRole('link')).toBeNull());
+    expect(within(soon[0]!).getByText('Dependency vulnerability review')).toBeInTheDocument();
+    expect(screen.getByText(/plus 7 skills coming soon/)).toBeInTheDocument();
+  });
+
+  it('coming-soon skills follow the search; none shows when nothing matches', async () => {
+    renderApp('/skills?q=rollback', { user: 'viewer' });
+    expect(await screen.findByText('Rollback plan')).toBeInTheDocument();
+    expect(screen.queryByText('Incident postmortem')).toBeNull();
+  });
+
+  it('shows the empty state when neither live nor coming-soon skills match', async () => {
+    renderApp('/skills?q=zzzz-nothing', { user: 'viewer' });
+    expect(await screen.findByText('No skills match')).toBeInTheDocument();
+    expect(screen.queryByText('Coming soon')).toBeNull();
+  });
+
+  it('Engineer view adds coming-soon rows at the end of the same table', async () => {
+    renderApp('/skills?role=devops', { user: 'engineer' });
+    const table = await screen.findByRole('table', { name: 'Skills' });
+    await within(table).findByText('Incident postmortem');
+    expect(screen.queryByRole('table', { name: 'Coming-soon skills' })).toBeNull();
+    const rows = within(table).getAllByRole('row').slice(1);
+    const soon = rows.filter((r) => within(r).queryByText('Coming soon'));
+    expect(soon).toHaveLength(7);
+    expect(rows.slice(-7)).toEqual(soon);
+    soon.forEach((r) => expect(within(r).queryByRole('link')).toBeNull());
+  });
 });
 
 describe('Skill detail (board SkillDetail)', () => {

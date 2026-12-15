@@ -11,8 +11,9 @@ import { TableRegion } from '../components/TableRegion';
 import { TitleBand } from '../components/TitleBand';
 import { StatusBadge } from '../components/StatusBadge';
 import { env } from '../config/env';
+import { COMING_SOON_SKILLS, matchesComingSoon } from '../content/coming-soon-skills';
 import { humanize, percent } from '../lib/format';
-import { skillStatus } from '../lib/status';
+import { COMING_SOON, skillStatus } from '../lib/status';
 
 /** Skills (board Skills; SDD-09 §4.6). Search is debounced 250 ms and kept in the URL. */
 export default function Skills() {
@@ -58,14 +59,17 @@ export default function Skills() {
   }
 
   const items = skills.data?.data.items ?? [];
+  const roleLabel = (id: string) =>
+    summary.data?.data.roles.find((r) => r.id === id)?.label ?? humanize(id);
+  // Planned skills are static content, filtered here with the same search and role as the API.
+  const soon = COMING_SOON_SKILLS.filter((s) =>
+    matchesComingSoon(s, urlQ, role, roleLabel(s.agent_role)),
+  );
+  const soonCount = `${soon.length} ${soon.length === 1 ? 'skill' : 'skills'} coming soon`;
 
   if (!eng) {
-    // Business view (design BizSkills.html). The headline count is the catalogue summary's
-    // production + pilot total, the same statuses this view lists.
+    // Business view (design BizSkills.html). The headline carries no count.
     const roles = summary.data?.data.roles ?? [];
-    const total = summary.data
-      ? roles.reduce((n, r) => n + r.skills_production + r.skills_pilot, 0)
-      : null;
     const roleTone = (id: string) =>
       Math.max(
         0,
@@ -77,11 +81,7 @@ export default function Skills() {
         <MkHero
           docTitle="Skills"
           kicker="Skill catalogue"
-          title={
-            total === null
-              ? 'AI skills, one for every step of delivery'
-              : `${total} AI skills, one for every step of delivery`
-          }
+          title="AI skills, one for every step of delivery"
           lead="Small, technology-independent skills by role and SDLC phase. Production skills can be offered to clients today."
           after={
             <form
@@ -134,10 +134,11 @@ export default function Skills() {
             <p className="body text-2 m-0" aria-live="polite">
               <strong className="strong">{skills.isPending ? '…' : items.length}</strong> skills ·
               production and pilot
+              {soon.length ? `, plus ${soonCount}` : null}
             </p>
             <Section query={skills} skeleton={<SkeletonGrid count={6} height={190} cls="g-290" />}>
               {() =>
-                items.length === 0 ? (
+                items.length + soon.length === 0 ? (
                   <EmptyState title="No skills match">
                     Try another word, or clear the role filter.
                   </EmptyState>
@@ -163,6 +164,25 @@ export default function Skills() {
                         </Link>
                       </Reveal>
                     ))}
+                    {/* Coming-soon skills come last; no detail page, so the card is not a link. */}
+                    {soon.map((s, n) => (
+                      <Reveal as="li" key={s.id} delay={(items.length + n) % 6}>
+                        <div className="mk-tile" style={{ height: '100%' }}>
+                          <span className="row between gap-8">
+                            <span className={`mk-role-dot t${roleTone(s.agent_role)}`}>
+                              {roleLabel(s.agent_role)}
+                            </span>
+                            <StatusBadge status={COMING_SOON} />
+                          </span>
+                          <span className="mk-tile-h sm">{s.title}</span>
+                          <span className="mk-tile-text grow">{s.summary}</span>
+                          <span className="row gap-6">
+                            <span className="mk-tag">{humanize(s.phase)}</span>
+                            <span className="mk-tag mono">Output: {s.output}</span>
+                          </span>
+                        </div>
+                      </Reveal>
+                    ))}
                   </ul>
                 )
               }
@@ -178,12 +198,7 @@ export default function Skills() {
       <TitleBand
         docTitle="Skills"
         title="Skills"
-        sub={
-          <span aria-live="polite">
-            <strong>{skills.isPending ? '…' : items.length}</strong> skills in production, pilot and
-            draft.
-          </span>
-        }
+        sub={'Every skill in production, pilot and draft, and the skills coming soon.'}
         actions={
           <a className="tm-btn btn-light" href={env.marketplaceRepoUrl}>
             View on GitHub
@@ -217,7 +232,7 @@ export default function Skills() {
         />
         <Section query={skills} skeleton={<Skeleton height={420} />}>
           {() =>
-            items.length === 0 ? (
+            items.length + soon.length === 0 ? (
               <EmptyState title="No skills match">
                 Try another word, or clear the role filter.
               </EmptyState>
@@ -251,6 +266,22 @@ export default function Skills() {
                         {x.id} v{x.current_version}
                       </td>
                       <td>{x.first_try_pass === null ? '—' : percent(x.first_try_pass)}</td>
+                    </tr>
+                  ))}
+                  {/* Coming-soon skills come last: no detail page, no version, no runs yet. */}
+                  {soon.map((x) => (
+                    <tr key={x.id}>
+                      <td style={{ maxWidth: 480 }}>
+                        <span className="strong">{x.title}</span>
+                        <span className="block small text-2">{x.summary}</span>
+                      </td>
+                      <td>{roleLabel(x.agent_role)}</td>
+                      <td>{humanize(x.phase)}</td>
+                      <td>
+                        <StatusBadge status={COMING_SOON} />
+                      </td>
+                      <td className="mono small">{x.id}</td>
+                      <td>—</td>
                     </tr>
                   ))}
                 </tbody>
