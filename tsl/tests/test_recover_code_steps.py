@@ -18,7 +18,9 @@ def _cli(world: World, *args: str, user: str = "eng") -> tuple[int, dict[str, An
 
 
 def _state(world: World, run_id: str) -> dict[str, Any]:
-    return json.loads((world.companion / f"runs/{run_id}/state.json").read_text(encoding="utf-8"))
+    text = (world.companion / f"runs/{run_id}/state.json").read_text(encoding="utf-8")
+    data: dict[str, Any] = json.loads(text)
+    return data
 
 
 def test_a_retried_code_step_starts_clean_and_keeps_its_edits_in_stash(world: World) -> None:

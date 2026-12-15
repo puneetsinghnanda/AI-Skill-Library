@@ -100,7 +100,7 @@ def _not_completed(ctx: RunCtx, cmd: str) -> None:
 
 
 def _skill_step(ctx: RunCtx, sid: str, cmd: str) -> dict[str, Any]:
-    st = next((s for s in ctx.state["steps"] if s["id"] == sid), None)
+    st: dict[str, Any] | None = next((s for s in ctx.state["steps"] if s["id"] == sid), None)
     if st is None or st.get("kind") != "skill":
         skills = [s["id"] for s in ctx.state["steps"] if s.get("kind") == "skill"]
         raise TslError(

@@ -142,7 +142,8 @@ class _Loop:
             return False
         if cause != "rewind":
             return True
-        prev = next((a for a in ctx.step(step).get("attempts", []) if int(a["n"]) == n - 1), {})
+        attempts = ctx.step(step).get("attempts", [])
+        prev: dict[str, Any] = next((a for a in attempts if int(a["n"]) == n - 1), {})
         return bool(prev.get("outcome"))
 
     def _retry(self, ctx: RunCtx, step: str, v1: dict[str, Any]) -> dict[str, Any] | None:

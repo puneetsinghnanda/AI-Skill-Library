@@ -19,7 +19,9 @@ def _cli(world: World, *args: str, user: str = "eng") -> tuple[int, dict[str, An
 
 
 def _state(world: World, run_id: str) -> dict[str, Any]:
-    return json.loads((world.companion / f"runs/{run_id}/state.json").read_text(encoding="utf-8"))
+    text = (world.companion / f"runs/{run_id}/state.json").read_text(encoding="utf-8")
+    data: dict[str, Any] = json.loads(text)
+    return data
 
 
 def _step(world: World, run_id: str, sid: str) -> dict[str, Any]:
