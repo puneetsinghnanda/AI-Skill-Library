@@ -191,9 +191,38 @@ def test_the_hint_quotes_paths_with_spaces() -> None:
         started=False,
     )
     assert err.detail.startswith("the sync could not start, nothing was changed:")
-    assert (
-        err.next == 'git -C "C:/Users/First Last/companion" add -A -- "runs/r/a b.md", then repeat'
+    assert err.next == (
+        'move "runs/r/a b.md" aside, or commit its removal, then repeat '
+        '(git -C "C:/Users/First Last/companion" status shows it)'
     )
+    assert "git add" not in err.next  # never brings back a file removed on purpose
+
+
+def test_an_unstarted_rebase_leaves_head_on_its_branch(tmp_path: Path) -> None:
+    # What tsl relies on to tell its own leftover from another branch's (Ekjot, PR #114).
+    work, other = _two_clones(tmp_path)
+    _retried(work, other)
+    Git(work).run("rebase", "-q", "--autostash", "origin/main", check=False)
+    assert Git(work)._unstarted_rebase() is not None
+    assert git(work, "symbolic-ref", "-q", "HEAD") == "refs/heads/main"
+
+
+def test_an_unstarted_rebase_of_another_branch_is_left_alone(tmp_path: Path) -> None:
+    work, other = _two_clones(tmp_path)
+    _retried(work, other)
+    git(work, "switch", "-q", "-c", "mine")
+    Git(work).run("rebase", "-q", "--autostash", "origin/main", check=False)
+    g = Git(work)
+    state_dir = g.git_dir() / "rebase-merge"
+    assert g._unstarted_rebase() is not None and state_dir.is_dir()
+    with pytest.raises(GitError) as e:
+        g.repair("main")
+    assert "refs/heads/mine" in e.value.detail and "not tsl's" in (e.value.next or "")
+    with pytest.raises(GitError) as e:
+        g.rebase("origin/main")
+    assert "refs/heads/mine" in e.value.detail
+    assert state_dir.is_dir() and (state_dir / "autostash").is_file()  # untouched
+    assert not git(work, "stash", "list")
 
 
 def test_resume_after_a_retry_syncs(world: World, tmp_path: Path) -> None:

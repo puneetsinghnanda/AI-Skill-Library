@@ -74,7 +74,10 @@ def rebase_refused_error(stderr: str, repo: Path | str, started: bool) -> GitErr
         return GitError(
             "rebase",
             f"{lead}, nothing was changed: git would have overwritten {first}{more}",
-            f"git -C {_quote(str(repo))} add -A -- {_quote(first)}, then repeat",
+            # Never git add it: a file removed from git on purpose (git rm --cached) would be
+            # recorded again by the next commit (Ekjot, PR #114).
+            f"move {_quote(first)} aside, or commit its removal, then repeat "
+            f"(git -C {_quote(str(repo))} status shows it)",
         )
     why = next(
         (ln for ln in lines if ln.startswith(("error:", "fatal:"))), lines[0] if lines else ""
@@ -338,15 +341,29 @@ class Git:
     def _stash_count(self) -> int:
         return len(self.run("stash", "list", check=False).stdout.splitlines())
 
-    def _clear_unstarted_rebase(self) -> dict[str, Any] | None:
+    def _clear_unstarted_rebase(self, branch: str | None) -> dict[str, Any] | None:
         """Clear a rebase that stopped before it started: git rebase --quit, which keeps its
         autostash in git stash. That copy is dropped again only when the tracked files on disk
         still match it exactly; otherwise (a reset that wrote some files before it failed, or
         files written since) it stays. None when there is no such rebase; raises GitError when
-        it cannot be cleared. Returns {"stash_kept": bool}."""
+        it cannot be cleared. Returns {"stash_kept": bool}.
+
+        Only tsl's own: with `branch`, HEAD must still be that branch (an unstarted rebase never
+        left it); a rebase of any other branch is its owner's, never touched, and reported
+        (SDD-02 §11). `branch` None is for the one rebase() itself just left, in this call."""
         found = self._unstarted_rebase()
         if found is None:
             return None
+        if branch is not None:
+            here = self.run("symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+            if here != f"refs/heads/{branch}":
+                raise GitError(
+                    "rebase",
+                    f"a rebase of {here or 'a detached HEAD'} stopped before it started in the "
+                    "companion repo",
+                    "It is not tsl's: clear it with git rebase --quit (or ask its owner), "
+                    "then repeat",
+                )
         d, stash = found
         before = self._stash_count()
         p = self.run("rebase", "--quit", check=False)
@@ -390,10 +407,22 @@ class Git:
             "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul", input_="\0".join(paths)
         )
 
-    def rebase(self, onto: str) -> None:
+    def rebase(self, onto: str, branch: str | None = None) -> None:
+        """Rebase the current branch onto `onto` with autostash. `branch` is the companion
+        branch (default: `onto` without its origin/), whose leftover unstarted rebase is
+        cleared first; one of another branch is left alone (GitError)."""
         if left := self.unmerged():
             raise conflict_error(left)
-        self._clear_unstarted_rebase()  # one an older tsl left (#109): nothing to undo
+        if branch is None and onto.startswith("origin/"):
+            branch = onto.removeprefix("origin/")
+        if branch is not None:
+            self._clear_unstarted_rebase(branch)  # one an older tsl left (#109)
+        elif self._unstarted_rebase() is not None:
+            raise GitError(
+                "rebase",
+                "a rebase that stopped before it started is in the companion repo",
+                "Clear it with git rebase --quit, then repeat",
+            )
         if shadowed := self.shadowed_untracked():
             # Staged, so the autostash keeps them and its reset --hard can put the old files
             # back under them; the run's next commit stages them anyway (#109).
@@ -402,7 +431,8 @@ class Git:
         if self.leftovers()["rebase"]:
             left = self.unmerged()
             text = p.stderr or p.stdout
-            if not left and self._clear_unstarted_rebase() is not None:
+            # The unstarted rebase this call just left is tsl's own, whatever the branch.
+            if not left and self._clear_unstarted_rebase(None) is not None:
                 raise rebase_refused_error(text, self.cwd, started=False)
             # A commit of ours and one on GitHub changed the same lines: undo the sync, so no
             # rebase is ever left half-finished by tsl itself (D2), and name the file. A rebase
@@ -558,7 +588,7 @@ class Git:
                     }
                 )
         head = left["rebase"]
-        if head and (cleared := self._clear_unstarted_rebase()) is not None:
+        if head and (cleared := self._clear_unstarted_rebase(branch)) is not None:
             # A sync that stopped before it started (an older tsl left it, #109): nothing to undo.
             done.append(
                 {
