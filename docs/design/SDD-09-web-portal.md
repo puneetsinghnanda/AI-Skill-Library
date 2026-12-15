@@ -225,21 +225,21 @@ Each screen below lists its route, who sees it, each data element, and its sourc
 
 ### 4.3 Home: Business (board HomeBusiness)
 
-Route `/`, Business view. Calls `GET /v1/catalogue/summary`, `GET /v1/insights/business?period=90d`, `GET /v1/catalogue/pods?limit=3&sort=featured`.
+Route `/`, Business view. Calls `GET /v1/catalogue/summary` and `GET /v1/insights/business?period=90d`. The pods come from portal content (§4.9), not from the API.
 
 | Element | Field | Metric |
 | --- | --- | --- |
 | Hero text, sample checked-step card | Static (labelled "Example") | — |
 | Skills in production, "across N roles and M phases" | `summary.skills_in_production`, `roles_covered`, `phases_covered` | M-01, M-02 |
-| Ready-made pods | `summary.pods_ready` | M-11 |
+| Ready-made pods | Number of pods in `content/pods.json` (5). `summary.pods_ready` still counts the insights service's old pods and is not shown | — |
 | First-try pass rate | `business.first_try_pass.value` | M-03 |
 | Pull requests delivered, last 90 days | `business.prs_delivered.value` | M-04 |
 | Four building blocks | Static | — |
 | Search skills input | Navigates to `/skills?q=` | — |
 | 8 role tiles: code, role, "N skills" | `summary.roles[]{code,label,skills_production,skills_pilot}` | — |
 | Domain chips | `summary.domains[]` (union of production skills' `domains`); row hidden if empty | — |
-| 3 featured pods: title, status, summary, agents | `pods.items[]` | — |
-| Open capability map, Request a pilot | `/insights`; `mailto:` from `VITE_PILOT_MAILTO` (SDD-10 §6.4) | — |
+| Pod tabs (`short_name`), content order: team, skill-library line, first 3 problems and "+ N more" | `content/pods.json` | — |
+| Open capability map, Talk to us | `/insights`; `mailto:` from `VITE_PILOT_MAILTO`, else `/get-started` | — |
 
 ### 4.4 Home: Engineer (board HomeEngineer)
 
@@ -294,7 +294,6 @@ Route `/skills/:skillId`. Calls `GET /v1/catalogue/skills/{id}`; the Quality tab
 | High confidence | `skill.quality.band_mix.high` | M-15 | Both |
 | Signed eval pass rate, version, cases | `skill.eval{pass_rate, cases, version}` | M-29 | Both |
 | Why clients care; What the client receives | `skill.portal.why_clients_care[]`, `client_receives[]` | — | Business |
-| Offer it: pods that include it, See the pod | `skill.pods[]{id,title}` | — | Business |
 | Download one-pager | Print view of this page (`print.css`) | — | Business |
 | Run command, SKILL.md on GitHub, Install plugin | Static template; `VITE_MARKETPLACE_REPO_URL` + `release_tag` | — | Engineer |
 | Tab Inputs and outputs | `skill.current.inputs[]`, `outputs[]`, `context_sections[]`, `size_budget_tokens`, `allowed_tools[]` | — | Engineer |
@@ -310,36 +309,32 @@ Route `/get-started`, both views. Calls `GET /v1/catalogue/releases?limit=1` to 
 
 ### 4.9 Pods (board Pods)
 
-Route `/pods`, both views. Calls `GET /v1/catalogue/pods`.
+Route `/pods`, both views. **Portal content, no API call.** The five forward-deployed pods are `portal/src/content/pods.json`, copied word for word from [`docs/pods-change/pods.json`](../pods-change/pods.json); `content/pods.ts` adds the accent colour and photo per pod id. The insights pod endpoints (E08–E13) and the `pod.v1` pods behind them are unchanged and still hold the old pods for run history; the Pods screens, Home and the top-bar search do not read them. Moving the five pods into the catalogue is a later backend change. Design: [BizPods](../pods-change/design/BizPods.html), [EngPods](../pods-change/design/EngPods.html).
 
 | Element | Field | Who |
 | --- | --- | --- |
-| Persona explainer strip | Static | Both |
-| Card: title, status badge, summary, agents | `items[]{title,status,summary,agents[]}` | Both |
-| Best for, first-try pass | `items[].best_for`, `items[].metrics.first_try_pass` (SDD-10 §6.2 minimum: 5 completed runs) | Business |
-| Workflows, skill count | `items[].workflows[]`, `skill_count` | Engineer |
-| People accountable | `items[].people[]` | Both |
+| Tile: photo, team avatars, name, description | `pods[]{id,name,description,team[]}` | Business |
+| "Team: N roles · Solves: N business problems" | `team.length`, `business_problems.length` | Business |
+| Card: name, description, team chips, skill-area chips | `pods[]{name,description,team[],skill_library.skills[]}` | Engineer |
 | "Build your own pod" card → `/pods/builder` | Static | Both |
 
 ### 4.10 Pod detail (board PodDetail)
 
-Route `/pods/:podId`. Calls `GET /v1/pods/{id}`, `GET /v1/pods/{id}/metrics?period=all`; Engineer view adds `GET /v1/pods/{id}/runs?status=open`.
+Route `/pods/:podId`. The pod comes from `content/pods.json`; an id not in it (an old pod id included) shows "Pod not available". Engineer view calls `GET /v1/runs?pod={id}&status=open`. Design: `BizPod*.html`, `EngPod*.html` and `BizPodOnePager*.html` in [the pod designs](../pods-change/design/index.html).
 
 | Element | Field | Who |
 | --- | --- | --- |
-| Kind, status, title, summary | `pod.*` | Both |
-| Download one-pager → `/pods/:podId/one-pager`; Request a pilot (`mailto:`) | `GET /v1/pods/{id}/one-pager` | Business |
-| Run command | `/truminds:run <pod.workflows[0]> <ticket>` | Engineer |
-| Who is in the pod: agent code, role, job | `pod.agents[]{code,role,job}` | Both |
-| Skills per agent | `pod.agents[].skills[]` | Engineer |
-| People accountable and what they decide | `pod.people_accountable[]{role,decides}` | Both |
-| Workflow strip (skills white, gates dashed) | `pod.flow[]{label, kind, who, step_id}`; ids Engineer only | Both |
-| What the client gets, Good fit when | `pod.client_gets[]`, `pod.good_fit[]` | Business |
-| Track record: first-try pass, systems served, PRs merged | `metrics.{first_try_pass, systems_served, prs_merged}` or `status:"no_data"` | Business |
-| Active runs: run, system, ticket, step "N of M", status | `runs.items[]` | Engineer |
-| Fit check for a chosen system | `GET /v1/pods/{id}/fit?system=` (SDD-10 §6.3) | Engineer |
+| Name, description | `pod.{name,description}` | Both |
+| "Talk to us about this pod" (`mailto:` or `/get-started`); Download one-pager → `/pods/:podId/one-pager` | Static | Business |
+| Who is in the pod: role cards with initials; the first is "Leads the pod" | `pod.team[]` | Both |
+| Truminds AI Skill Library: summary and skill-area chips; "Browse skills" → `/skills` (Engineer) | `pod.skill_library` | Both |
+| What business problems does it solve: numbered 01–N | `pod.business_problems[]` | Both |
+| Active runs: run, system, ticket, step "N of M", status; empty "None in your systems." | `GET /v1/runs?pod=&status=open` `items[]`; empty until runs record the new pod ids | Engineer |
+| Fit check for a chosen system | No API call: the pods declare no requirements, so "This pod declares no requirements." | Engineer |
 
-The one-pager print view renders the pod's `one-pager.md` text with the current metrics. A pilot pod prints the label "Pilot · internal only" (SDD-10 §6.4).
+The one-pager print view renders the team, skill-library summary and business problems from `content/pods.json`, always labelled "Internal only", with the footer "Truminds Software Systems · <date>".
+
+Business Insights keeps "Most-used pods" and "active pods" from `GET /v1/insights/business`: they are run history and may name the old pods.
 
 ### 4.11 Pod builder (board PodBuilder)
 

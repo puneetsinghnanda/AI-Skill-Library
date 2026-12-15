@@ -1,51 +1,53 @@
 # Pods change report
 
-Branch: `pods/forward-deployed-pods` (from `origin/main` at `5336768`) · Date: 2026-12-14
+Branch: `pods/forward-deployed-pods` (rebuilt from `origin/main` at `f049f1b`) · Date: 2026-12-15
+
+**Scope: portal only.** The portal shows the five forward-deployed pods. The insights service, its database, the
+`pod.v1` schema and the `pods/` catalogue folders are unchanged, so the four old pods stay in the database and run
+history keeps them. The first version of this branch also changed the backend (pod.v2, migration `0009_pods_v2`,
+sync); that work was taken out after review and is kept on the tag `backup/pods-forward-deployed-pods-full`.
 
 ## Functionality changed or missed
 
-Read this section before merging. Every item below is intended, and each one follows from the new pod data having no field for it.
+Read this section before merging.
 
-| # | What | Where | Why | Impact | How to restore | Decision needed |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | Pod metrics endpoint E10 `GET /v1/pods/{id}/metrics` removed, and with it the "Track record" and "First-try pass" blocks | `services/insights/app/api/v1/read/pods.py`; `portal/src/screens/PodDetail.tsx`, `Pods.tsx` | The new designs show no metrics; `pod.v2` has no status or workflows to measure | Pod pages show no run numbers. Runs can still carry a pod (`runs.pod_id`), and "Most-used pods" on Insights still works | Add the route back, computed from `mv_skill_daily` by `pod_id` (the view still groups by pod) | No |
-| 2 | One-pager endpoint E13 `GET /v1/pods/{id}/one-pager` and `one-pager.md` files removed | `pods.py`; `portal/src/screens/PodOnePager.tsx` | The one-pager now renders from the pod data (spec §2.4) | The one-pager has no free text beyond the pod fields | Add an optional text field to `pod.v2` | No |
-| 3 | Skills no longer link to pods: "Included in … pod", "See the pod" and the E05 `pods` key are gone | `portal/src/screens/SkillDetail.tsx:236`; `services/insights/app/api/v1/read/catalogue.py` | `pod.v2` skill areas are display text, not skill ids | A skill page cannot say which pod uses it. It now says "Run by the <role> agent." | Add skill ids to `pod.v2` | Yes: SDD-10 O-10 |
-| 4 | Draft and pilot gating of pods removed; Business users see all pods | `pods.py` (no `_visible`); migration drops `pods.status` | Your decision: all five pods are visible to everyone | No pod can be hidden from Business users | Add a status field back | No |
-| 5 | Home pod tabs are in catalogue order (`order` 1–5), not "featured" (by engagements) | `portal/src/screens/HomeBusiness.tsx:286` | The design shows the five pods in a fixed order; featured order would move tabs as usage changes | Tab order is stable | Pass `sort: 'featured'` (the API still supports it) | No |
-| 6 | Top-bar search over pods matches name, description, team and skill areas, not title, summary and agents | `portal/src/app/TopBar.tsx:66` | Old fields are gone | Search finds pods by role ("Performance Engineer") or skill area | — | No |
-| 7 | "Active runs of this pod" empty text is now "None in your systems." | `portal/src/screens/PodDetail.tsx:75` | Spec §2.6 | Copy only | — | No |
-| 8 | The fit check always returns no checks, so the portal shows "This pod declares no requirements." | `pods.py:154`; `PodDetail.tsx:48` | `pod.v2` has no `best_fit.requires` | The check has nothing to check, but the route and its access control stay | Add requirements to `pod.v2` | No |
-| 9 | Pod migration is forward-only and stops if any run still references a removed pod | `services/insights/alembic/versions/0009_pods_v2.py:36`, `:66` | You said no pod run has ever happened. I checked that in the code, not in the live database, so the migration refuses to drop links rather than doing it silently | If the onrender database has such a run, the deploy fails with the count and pod ids, and nothing changes | Decide what to do with those runs, then rerun the migration | Only if it fires |
-| 10 | Pod run command chip (`/truminds:run <workflow>`) removed from Engineer pod detail | `PodDetail.tsx` | Pods have no workflows | Engineers start runs from skills or workflows as before | — | No |
-| 11 | RP-V06 (pod agents vs role packs) retired; `role-pack.v1` no longer mentions pods | `plugins/truminds/tests/test_role_packs.py`; `schemas/role-pack.v1.json`; SDD-01 | Pods have no agents | None | — | No |
+| # | What | Where | Why | Impact | Decision needed |
+| --- | --- | --- | --- | --- | --- |
+| 1 | The pod list is portal content, not catalogue data | `portal/src/content/pods.json`, `content/pods.ts` | Portal-only scope: the insights catalogue still has the old pods | A pod change needs a portal release, not a catalogue sync | Yes: move the pods into the catalogue later (backend change) |
+| 2 | Pods, Home pod tabs, Pod detail, the one-pager and top-bar search call no pod endpoint (E08, E09, E10, E13) | `Pods.tsx`, `HomeBusiness.tsx`, `PodDetail.tsx`, `PodOnePager.tsx`, `TopBar.tsx`, `app/routes.tsx` | Those endpoints serve the old pods | The old pods never appear on those screens | No |
+| 3 | Home "Ready-made pods" shows the number of content pods (5), not `summary.pods_ready` | `HomeBusiness.tsx` | `pods_ready` counts the 4 old pods | — | No |
+| 4 | Active runs of a pod come from `GET /v1/runs?pod=&status=open` instead of `GET /v1/pods/{id}/runs` | `PodDetail.tsx` | E11 returns 404 for a pod the service does not know | Shows "None in your systems." until runs record a new pod id | No |
+| 5 | Fit check makes no API call and always says "This pod declares no requirements." | `PodDetail.tsx` | E12 knows only the old pods; the new pods declare no requirements | — | No |
+| 6 | No track record, first-try pass or engagements count on pod pages | `Pods.tsx`, `PodDetail.tsx` | The designs show none, and there is no data for the new ids | — | No |
+| 7 | Skill detail no longer lists the pods that include a skill ("Included in … pod", "See the pod") | `SkillDetail.tsx` | E05 `pods` names the old pods | A skill page does not name a pod | Yes: SDD-10 O-10 |
+| 8 | Home pod tabs are in content order, not "featured" | `HomeBusiness.tsx` | The design shows a fixed order | Tab order is stable | No |
+| 9 | Pod run command chip (`/truminds:run <workflow>`) removed from Engineer pod detail | `PodDetail.tsx` | The new pods have no workflows | Engineers start runs from skills or workflows as before | No |
 
-`tsl` is unchanged. `--pod` on `tsl state start` still records any id that matches the pattern, and E-POD-01 stays reserved (SDD-10 §5).
+**`tsl --pod`:** the insights service does not know the five new ids. A run started with `--pod application-modernization-pod`
+(or any new id) is parked as `unknown_pod` and never shows in Runs or Insights. Until the backend change adds the
+pods, start runs without `--pod`.
 
 ## Where pods are defined and what was changed
 
-- **Source of truth:** `pods/<id>/pod.yaml`, one file per pod, copied word for word from `docs/pods-change/pods.json`. Schema: `schemas/pod.v2.json`. Accent colours and photos live in the portal (`portal/src/content/pods.ts`), keyed by pod id (spec §1).
-- **Ids:** `application-modernization-pod`, `enterprise-ai-engineering-pod`, `embedding-agentic-workflow-pod`, `digital-twin-workflow-pod`, `qa-agentic-workflow-pod`. The `-pod` suffix keeps the `run.started` and `run-state` pattern `^[a-z][a-z0-9-]{2,35}-pod$` unchanged. `enterprise-application-modernization-pod` is longer than that pattern allows.
-- **Schema:** `pod.v1` and its fixtures deleted; `pod.v2` added with 2 valid and 11 invalid fixtures; `schemas/index.json`, `schemas/README.md` and registry §6 updated.
-- **Database:** migration `0009_pods_v2` drops `pod_versions`, `pod_agents`, `pod_agent_skills` and `pod_workflows`, deletes the old rows, drops `pods.kind`, `status`, `owner_pseudonym` and `current_version`, and adds `sort_order`, `definition` and `source_sha`. This is not additive: you asked to remove the old model. `runs.pod_id` and its foreign key stay.
-- **Sync:** `app/catalogue/sync.py` validates against `pod.v2`, upserts and deletes pods that left the repo when no run references them.
-- **API:** E08 and E09 return `id`, `name`, `short_name`, `description`, `team`, `skill_library`, `business_problems` (E08 adds `engagements`). E11 unchanged. E12 returns `checks: []`. `openapi.json` and `portal/src/api/schema.d.ts` regenerated.
-- **Portal:** Home pod tabs, Pods (both views), Pod detail (both views) and the one-pager rebuilt from the designs; new `content/pods.ts`, `theme/pods.css`, pod colour tokens with contrast pairs, and `assets/photos/hero.jpg`.
+- **Source:** `portal/src/content/pods.json`, the five pods copied word for word from `docs/pods-change/pods.json`, in its order. Accent colours and photos stay in `content/pods.ts`, keyed by pod id (spec §1).
+- **Ids:** `application-modernization-pod`, `enterprise-ai-engineering-pod`, `embedding-agentic-workflow-pod`, `digital-twin-workflow-pod`, `qa-agentic-workflow-pod`. The `-pod` suffix matches the `run.started` pod pattern `^[a-z][a-z0-9-]{2,35}-pod$`, so the same ids can move into the catalogue later.
+- **Portal API layer:** `api/schema.d.ts`, `types.ts`, `queries.ts` and the mocks match `main` (the backend contract is unchanged). `contract.test.ts` adds `status` and `pod` to the `/v1/runs` parameters the screens send; both exist in the OpenAPI.
+- **Portal screens:** Home pod tabs, Pods (both views), Pod detail (both views) and the one-pager rebuilt from the designs; `theme/pods.css`, pod colour tokens with contrast pairs, `assets/photos/hero.jpg`.
+- **Not changed:** `services/insights/` (no migration), `schemas/`, `pods/`, `plugins/`, `tsl`.
 
 ## Old pods
 
-`brownfield-change-pod`, `greenfield-feature-pod`, `quality-security-pod` and `ux-review-pod` were deleted with their folders, one-pagers and changelogs.
+`brownfield-change-pod`, `greenfield-feature-pod`, `quality-security-pod` and `ux-review-pod` stay in the insights database and in `pods/`.
 
 | Reference | Handling |
 | --- | --- |
-| Runs in the database | The migration stops if any run references them (item 9) |
-| Metrics (Most-used pods, Active pods) | Computed from `runs.pod_id`; with no old runs they show only new pods |
-| URLs `/pods/<old-id>` | Return the "Pod not available" state (API 404, `E-API-04`); tested |
-| Local seed data (`seed/generate.py`) | Uses `application-modernization-pod` |
-| Tests and mocks | All moved to the new ids; `test_read_api.py` keeps `OLD_POD_IDS` to assert they are gone |
-| Event fixtures (`run.started.v1`) | Example pod id changed to `application-modernization-pod` |
-| `quality-uplift` and the other three proposed workflows | Kept as workflows (your decision); comments now say they were written for the removed pod |
-| Old HTML prototypes (`docs/ux/prototype/`, `docs/redesign/design/`), `docs/archive/`, `docs/redesign/functional-inventory.md`, `docs/redesign/after/*.png` | Left as they are: they record earlier states |
+| Pods page, Home pod tabs, top-bar search | Not shown (content has only the five new pods); tested |
+| URLs `/pods/<old-id>` and `/pods/<old-id>/one-pager` | "Pod not available"; tested |
+| Runs in the database | Unchanged; they keep `pod_id` = the old id. Run screens do not show a pod |
+| Business Insights "Most-used pods" | Keeps the old names (run history, spec §3); labels only, no links; tested |
+| Business Insights "active pods on live engagements" | Unchanged; counts pods of runs in the period |
+| Pod API endpoints (E08–E13) | Unchanged; still serve the old pods |
+| Old HTML prototypes (`docs/ux/prototype/`, `docs/redesign/design/`), `docs/archive/`, `docs/redesign/after/*.png` | Left as they are: they record earlier states |
 
 ## Design not implemented or different
 
@@ -60,32 +62,27 @@ Read this section before merging. Every item below is intended, and each one fol
 ## Hidden sections and fallbacks
 
 - Detail page sections hide when their list is empty (team, skill library, problems). All five pods have every section.
-- Fit check: always "This pod declares no requirements." after a system is chosen (item 8).
-- Workflows, agents, people accountable, status badges, kind pills, track record: removed, not hidden.
+- Fit check: always "This pod declares no requirements." after a system is chosen (item 5).
+- Workflows, agents, people accountable, status badges, kind pills, track record: not shown for the new pods.
 - Active runs: "None in your systems." when empty.
 
 ## Other references updated
 
-- SDD-10 rewritten (control table, §13 and §14 kept). SDD-08, SDD-09, SDD-01, registry, PLN-01 (and `backlog.csv` regenerated), traceability, Doc 4 §2.0.3, TST-02, `training/business.md`, `REDESIGN-SPEC.md` (pod rows marked superseded), `README.md`, `plugins/truminds/README.md`, `deploy/render/README.md` ("5 pods").
+- SDD-09 §4.3, §4.7 (skill detail pod row), §4.9 and §4.10; `docs/pods-change/README.md`.
 - Portal copy outside pod screens: How it works step 2 and the client line (`content/how-it-works.ts`); Home "Pick a pod" step; Skill detail pod blocks removed.
-- Removed portal code: `WorkflowStrip`, `POD_KIND`, `podStatus`, metrics and one-pager queries and mocks.
+- Removed portal code: `WorkflowStrip`, `POD_KIND`, `podStatus`.
 
 ## Tests
 
-Commands: schemas `uv run --locked --python 3.12 pytest` in `schemas/`; plugin the same in `plugins/truminds/tests`; insights pytest against a throwaway `postgres:16` container; portal `npm run lint`, `npx tsc`, `check:api`, `check:tokens`, vitest on Node 20, `npm run build`, `npx playwright test`; docs `check_links`, `check_registry`, `check_docs`, `build_backlog --check`.
+Commands (in `portal/`): `npm run typecheck`, `npm run lint`, vitest on Node 20, `npm run build`, `npx playwright test`.
 
-| Suite | Before (on `main`) | After |
-| --- | --- | --- |
-| Schemas | Pass | 1187 passed |
-| Plugin | Pass | 5515 passed, 7 skipped |
-| Insights | 243 passed, 1 skipped | 245 passed, 1 skipped |
-| Deploy and ops | — | 29 passed, 4 skipped |
-| Portal vitest | 382 passed | 384 passed |
-| Portal e2e (Playwright, axe) | — | 49 passed |
-| Portal lint, types, `check:api`, `check:tokens`, build | Pass (68 token pairs) | Pass (94 token pairs) |
-| Docs checks | Pass (105 backlog rows) | Pass (0 findings; 105 rows) |
+| Suite | After |
+| --- | --- |
+| Portal vitest | 393 passed |
+| Portal e2e (Playwright, axe) | 49 passed |
+| Portal lint, types, build | Pass |
 
-New tests: `tests/test_pods_migration.py` (old rows and tables gone; a run on an old pod stops the upgrade); rewritten `test_pods_routes` (5 pods in order for a viewer, fields, fit `checks == []`, runs class B, 404 for old ids); POD-V01 to V05 in `test_structure.py`; `portal/src/screens/pods.test.tsx` (both lists in order, Home tabs with arrow/Home/End keys, "+ 3 more" and "+ 4 more", "Leads the pod", detail sections, one-pager, fit empty state, old id not found, initials and summary helpers). No page scrolls sideways at 360, 768, 1024 or 1440 px.
+New or changed tests in `portal/src/screens/pods.test.tsx`: both lists in content order, Home tabs with arrow/Home/End keys, "+ 3 more" and "+ 4 more", "Leads the pod", detail sections, an old id shows "Pod not available" (detail and one-pager), Active runs query `/v1/runs?pod=…&status=open` and no `/v1/pods` or `/v1/catalogue/pods` call, Home shows 5 tabs and no old pod even when the pod API fails, search finds a new pod and no old one, Business Insights still names an old pod in "Most-used pods", initials and summary helpers.
 
 ## Screenshots
 

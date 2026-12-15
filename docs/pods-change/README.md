@@ -8,5 +8,5 @@
 | `design/img/` | Photos (stock; confirm the licence or replace them) |
 
 The full-page 1440px screenshots from the handoff are not committed (12 MB); the prototype renders the same screens.
-The catalogue source of the pods is `pods/<id>/pod.yaml` (schema `pod.v2`, [SDD-10](../design/SDD-10-pods.md)).
+The portal shows the pods from `portal/src/content/pods.json` (the same copy, word for word; [SDD-09](../design/SDD-09-web-portal.md) §4.9). The insights catalogue (`pods/`, `pod.v1`) is unchanged for now.
 Design canvas: https://claude.ai/artifact/H1sbbAs5tZBihR6SqLi8uY
