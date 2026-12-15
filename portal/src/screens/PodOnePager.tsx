@@ -1,70 +1,67 @@
-import { useParams } from 'react-router-dom';
-import { usePod, usePodOnePager } from '../api/queries';
-import aiteam from '../assets/photos/aiteam.jpg';
+import { Navigate, useParams } from 'react-router-dom';
 import { BackLink } from '../components/TitleBand';
 import { PrintSheet } from '../components/Marketing';
-import { SafeMarkdown } from '../components/SafeMarkdown';
-import { ErrorState, Skeleton } from '../components/States';
 import { Badge } from '../components/StatusBadge';
-import { localDate, percent } from '../lib/format';
+import { findPod, podLook } from '../content/pods';
+import { localDate } from '../lib/format';
 
 /**
- * Pod one-pager print view (SDD-09 §4.10; design BizPodOnePager.html): the pod's one-pager.md with
- * the current metrics.
+ * Pod one-pager print view (SDD-09 §4.10; design BizPodOnePager*.html): the pod's team, skill
+ * library and business problems from the pod content (content/pods.json), printable or saved as PDF.
  */
 export default function PodOnePager() {
   const { podId = '' } = useParams();
-  const page = usePodOnePager(podId);
-  const pod = usePod(podId);
-  const title = pod.data?.data.title ?? 'Pod one-pager';
-  const d = page.data?.data;
+  const p = findPod(podId);
+  // Old pod ids go to the Pods list without a message, as on the pod page.
+  if (!p) return <Navigate to="/pods" replace />;
+  const title = p.name;
   return (
     <PrintSheet
       docTitle={`${title} one-pager`}
       back={<BackLink to={`/pods/${podId}`}>Back to the pod</BackLink>}
-      photo={aiteam}
+      photo={podLook(podId).photo}
       kicker="Pod one-pager"
       title={title}
-      badge={
-        d?.internal_only ? (
-          <Badge tone="input">
-            {d.status === 'pilot' ? 'Pilot · internal only' : 'Internal only'}
-          </Badge>
-        ) : null
-      }
-      footer={
-        page.data ? `Aggregates only · ${localDate(page.data.meta.generated_at) ?? ''}` : null
-      }
+      lead={p?.description ?? undefined}
+      badge={<Badge tone="input">Internal only</Badge>}
+      footer={p ? `Truminds Software Systems · ${localDate(new Date().toISOString()) ?? ''}` : null}
     >
-      {page.isPending ? (
-        <Skeleton height={320} />
-      ) : page.isError ? (
-        <ErrorState error={page.error} />
-      ) : (
+      {
         <>
-          <div className="mk-sheet-md">
-            {page.data.data.markdown ? (
-              <SafeMarkdown source={page.data.data.markdown} />
-            ) : (
-              <p className="body text-2 m-0">This pod has no one-pager text yet.</p>
-            )}
-          </div>
-          <div className="stack gap-6">
-            <h2 className="mk-sheet-h2">Track record</h2>
-            {page.data.data.metrics.status === 'no_data' ? (
-              <p className="body text-2 m-0">
-                No data yet. A track record appears after 5 completed runs.
-              </p>
-            ) : (
-              <p className="body m-0">
-                {percent(page.data.data.metrics.first_try_pass) ?? 'No data yet'} first-try pass ·{' '}
-                {page.data.data.metrics.systems_served} systems served ·{' '}
-                {page.data.data.metrics.prs_merged} PRs merged
-              </p>
-            )}
-          </div>
+          {p.team.length ? (
+            <section className="stack gap-8" aria-labelledby="op-who">
+              <h2 className="mk-sheet-h2" id="op-who">
+                Who is in the pod
+              </h2>
+              <ul className="pod-sheet-list">
+                {p.team.map((role) => (
+                  <li key={role}>{role}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {p.skill_library.summary ? (
+            <section className="stack gap-8" aria-labelledby="op-skills">
+              <h2 className="mk-sheet-h2" id="op-skills">
+                Truminds AI Skill Library
+              </h2>
+              <p className="body m-0">{p.skill_library.summary}</p>
+            </section>
+          ) : null}
+          {p.business_problems.length ? (
+            <section className="stack gap-8" aria-labelledby="op-problems">
+              <h2 className="mk-sheet-h2" id="op-problems">
+                What business problems does it solve?
+              </h2>
+              <ul className="pod-sheet-list">
+                {p.business_problems.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </>
-      )}
+      }
     </PrintSheet>
   );
 }

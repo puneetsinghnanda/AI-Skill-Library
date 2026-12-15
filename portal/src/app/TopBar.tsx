@@ -8,7 +8,8 @@ import {
 } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isAdmin } from '../api/admin';
-import { usePods, useSkills } from '../api/queries';
+import { useSkills } from '../api/queries';
+import { PODS } from '../content/pods';
 import { SearchIcon } from '../components/Icons';
 import { env } from '../config/env';
 import { BrandLockup } from '../components/BrandMark';
@@ -48,7 +49,6 @@ function Search() {
   const [touched, setTouched] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const skills = useSkills({ limit: 100 }, touched);
-  const pods = usePods({ limit: 100 }, touched);
   const needle = q.trim().toLowerCase();
   const results = useMemo(() => {
     if (!needle) return [];
@@ -61,14 +61,16 @@ function Search() {
       )
       .slice(0, 5)
       .map((k) => ({ to: `/skills/${k.id}`, label: k.title, kind: 'Skill' }));
-    const p = (pods.data?.data.items ?? [])
-      .filter((x) =>
-        [x.title, x.summary ?? '', ...x.agents].join(' ').toLowerCase().includes(needle),
-      )
+    const p = PODS.filter((x) =>
+      [x.name, x.description ?? '', ...x.team, ...x.skill_library.skills]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle),
+    )
       .slice(0, 3)
-      .map((x) => ({ to: `/pods/${x.id}`, label: x.title, kind: 'Pod' }));
+      .map((x) => ({ to: `/pods/${x.id}`, label: x.name, kind: 'Pod' }));
     return [...s, ...p];
-  }, [needle, skills.data, pods.data]);
+  }, [needle, skills.data]);
 
   function submit(e: FormEvent) {
     e.preventDefault();

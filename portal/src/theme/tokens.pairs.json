@@ -1,5 +1,5 @@
 {
-  "$comment": "Text/background pairs checked by `npm run check:tokens` (SDD-09 §9). min 4.5 for text, 3 for large text and UI parts.",
+  "$comment": "Text/background pairs checked by `npm run check:tokens` (SDD-09 \u00a79). min 4.5 for text, 3 for large text and UI parts.",
   "pairs": [
     {
       "fg": "--tm-text",
@@ -345,6 +345,136 @@
       "bg": "--tm-surface",
       "min": 1,
       "note": "secondary-button border, paired with text"
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-0",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-0",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-1",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-1",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-2",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-2",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-3",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-3",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-4",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-4",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-5",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-5",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-6",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-6",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-surface",
+      "bg": "--tm-pod-av-7",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-av-ink",
+      "bg": "--tm-pod-av-dark-7",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-accent-0",
+      "bg": "--tm-surface",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-glow-0",
+      "bg": "--tm-dark",
+      "min": 3
+    },
+    {
+      "fg": "--tm-pod-accent-1",
+      "bg": "--tm-surface",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-glow-1",
+      "bg": "--tm-dark",
+      "min": 3
+    },
+    {
+      "fg": "--tm-pod-accent-2",
+      "bg": "--tm-surface",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-glow-2",
+      "bg": "--tm-dark",
+      "min": 3
+    },
+    {
+      "fg": "--tm-pod-accent-3",
+      "bg": "--tm-surface",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-glow-3",
+      "bg": "--tm-dark",
+      "min": 3
+    },
+    {
+      "fg": "--tm-pod-accent-4",
+      "bg": "--tm-surface",
+      "min": 4.5
+    },
+    {
+      "fg": "--tm-pod-glow-4",
+      "bg": "--tm-dark",
+      "min": 3
     }
   ]
 }

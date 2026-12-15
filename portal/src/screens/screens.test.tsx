@@ -112,14 +112,13 @@ describe('Skill detail (board SkillDetail)', () => {
     expect(await screen.findByText(/Step 6 of 11, after the G-design gate/)).toBeInTheDocument();
   });
 
-  it('business view shows why clients care and the pods that include it', async () => {
+  it('business view shows why clients care and the role that runs it', async () => {
     renderApp('/skills/threat-model', { user: 'viewer' });
     await findH1('Threat model');
     expect(screen.getByText('Why clients care')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See the pod' })).toHaveAttribute(
-      'href',
-      '/pods/brownfield-change-pod',
-    );
+    // pod.v2 pods list skill areas as text, so a skill no longer links to a pod
+    expect(screen.queryByRole('link', { name: 'See the pod' })).toBeNull();
+    expect(screen.getAllByText(/^Run by the .+ agent\.$/).length).toBeGreaterThan(0);
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
@@ -343,20 +342,26 @@ describe('Pods', () => {
     expect(screen.getByRole('link', { name: 'Back to pods' })).toHaveAttribute('href', '/pods');
   });
 
-  it('a pilot pod one-pager prints the internal-only label', async () => {
-    renderApp('/pods/quality-security-pod/one-pager', { user: 'viewer' });
-    expect(await screen.findByText('Pilot · internal only')).toBeInTheDocument();
+  it('a pod one-pager prints the internal-only label and the pod data', async () => {
+    renderApp('/pods/qa-agentic-workflow-pod/one-pager', { user: 'viewer' });
+    expect(await screen.findByText('Internal only')).toBeInTheDocument();
+    await findH1('QA Agentic Workflow Pod');
+    expect(screen.getByRole('button', { name: 'Print or save as PDF' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Who is in the pod' })).toBeInTheDocument();
+    expect(await screen.findByText('Performance Engineer')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Challenges validating AI applications for accuracy, reliability and safety.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Truminds Software Systems · /)).toBeInTheDocument();
   });
 
-  it('engineers see active runs and the fit check for a chosen system', async () => {
-    const user = userEvent.setup();
-    renderApp('/pods/brownfield-change-pod', { user: 'engineer' });
-    await findH1('Brownfield Change Pod');
-    expect(
-      await screen.findByRole('table', { name: 'Active runs of this pod' }),
-    ).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'System' }), 'SYS-ORD');
-    expect(await screen.findByText('Confirm locally')).toBeInTheDocument();
+  it('the engineer pod page shows neither active runs nor a fit check', async () => {
+    renderApp('/pods/application-modernization-pod', { user: 'engineer' });
+    await findH1('Enterprise Application Modernization Pod');
+    expect(screen.queryByText('Active runs of this pod')).toBeNull();
+    expect(screen.queryByText('Fit check')).toBeNull();
   });
 
   it('the shared capability map never shows pilot skills', async () => {

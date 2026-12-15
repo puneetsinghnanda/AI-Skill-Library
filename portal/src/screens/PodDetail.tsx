@@ -1,504 +1,250 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { usePod, usePodFit, usePodMetrics, usePodRuns } from '../api/queries';
-import type { PodDetail as Pod, PodMetrics } from '../api/types';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { useView } from '../app/ViewContext';
-import { CodeChip } from '../components/CodeChip';
-import { PageTitle } from '../components/Heading';
-import testing from '../assets/photos/testing.jpg';
-import { ArrowRightIcon, BlockIcon, CheckIcon, PullRequestIcon } from '../components/Icons';
-import { MkHead, MkHero, MkPhoto, countWord } from '../components/Marketing';
+import { ArrowRightIcon } from '../components/Icons';
+import { MkCtaBand, MkHead, MkHero, MkPhoto } from '../components/Marketing';
 import { Reveal } from '../components/Motion';
-import { EmptyState, ErrorState, Section, Skeleton } from '../components/States';
-import { RunStatusPill, StatusBadge } from '../components/StatusBadge';
-import { TableRegion } from '../components/TableRegion';
-import { WorkflowStrip } from '../components/WorkflowStrip';
 import { pilotHref } from '../config/env';
-import { runCommand } from '../content/commands';
-import { POD_KIND } from '../content/labels';
-import { percent } from '../lib/format';
-import { RunId } from '../components/RunId';
-import { BackLink } from '../components/TitleBand';
-import { fitStatus, podStatus } from '../lib/status';
+import {
+  LEAD_LABEL,
+  avatarClass,
+  findPod,
+  podAccentClass,
+  podLook,
+  roleInitials,
+  type Pod,
+} from '../content/pods';
+import { BackLink, TitleBand } from '../components/TitleBand';
+import { TeamAvatars } from './Pods';
 
-function TrackRecord({ m }: { m: PodMetrics }) {
-  if (m.status === 'no_data') {
-    return (
-      <>
-        <p className="stat-value nodata m-0">No data yet</p>
-        <p className="m-0 small text-2">A track record appears after 5 completed runs.</p>
-      </>
-    );
-  }
-  return (
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const num = (i: number) => String(i + 1).padStart(2, '0');
+
+/** "Talk to us about this pod": the pilot contact if configured, else Get started (as on Home). */
+function TalkButton({ pod, cls }: { pod: Pod; cls: string }) {
+  const href = pilotHref(`About the ${pod.name}`) ?? '/get-started';
+  const label = (
     <>
-      <p className="m-0 tone-pass" style={{ fontSize: 32, fontWeight: 700 }}>
-        {percent(m.first_try_pass) ?? 'No data yet'}
-      </p>
-      <p className="m-0 small text-2">
-        first-try pass across {m.systems_served} {m.systems_served === 1 ? 'system' : 'systems'} ·{' '}
-        {m.prs_merged} PRs merged
-      </p>
+      Talk to us about this pod <ArrowRightIcon />
     </>
   );
-}
-
-function FitCheck({ pod }: { pod: Pod }) {
-  const { me } = useView();
-  const systems = me.scope.projects.flatMap((p) => p.systems.map((s) => s.code));
-  const [system, setSystem] = useState('');
-  const fit = usePodFit(pod.id, system);
-  return (
-    <div className="tm-card stack gap-12">
-      <h3 className="h3 sm">Fit check for a system</h3>
-      <label className="field">
-        System
-        <select value={system} onChange={(e) => setSystem(e.target.value)}>
-          <option value="">Choose a system</option>
-          {systems.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
-      {system === '' ? (
-        <p className="body text-2 m-0">Pick one of your systems to check what this pod needs.</p>
-      ) : (
-        <Section query={fit} skeleton={<Skeleton height={80} />}>
-          {(f) =>
-            f.data.checks.length === 0 ? (
-              <p className="body text-2 m-0">This pod declares no requirements.</p>
-            ) : (
-              <ul className="plain-list stack gap-8">
-                {f.data.checks.map((c) => (
-                  <li key={c.key} className="row between gap-8 inset">
-                    <span className="body">
-                      <span className="mono">{c.key}</span> · {c.detail}
-                    </span>
-                    <StatusBadge status={fitStatus(c.status)} />
-                  </li>
-                ))}
-              </ul>
-            )
-          }
-        </Section>
-      )}
-    </div>
+  return href.startsWith('mailto:') ? (
+    <a className={cls} href={href}>
+      {label}
+    </a>
+  ) : (
+    <Link className={cls} to={href}>
+      {label}
+    </Link>
   );
 }
 
-/** Pod detail (board PodDetail; SDD-09 §4.10). */
+/** Pod detail (SDD-09 §4.10; designs BizPod*.html and EngPod*.html). */
 export default function PodDetail() {
   const { podId = '' } = useParams();
   const { view } = useView();
   const eng = view === 'engineer';
-  const pod = usePod(podId);
-  const metrics = usePodMetrics(podId, 'all', !eng);
-  const runs = usePodRuns(podId, { status: 'open' }, eng);
-
-  if (pod.isPending) {
-    return (
-      <div className="tm-wrap pt-32 stack gap-24">
-        <PageTitle title="Pod">Pod</PageTitle>
-        <Skeleton height={200} />
-      </div>
-    );
-  }
-  if (pod.isError) {
-    return (
-      <div className="tm-wrap pt-32 pb-56 stack gap-16">
-        <BackLink to="/pods">All pods</BackLink>
-        <PageTitle title="Pod">Pod not available</PageTitle>
-        <ErrorState error={pod.error} />
-      </div>
-    );
-  }
-  const p = pod.data.data;
-  const workflow = p.workflows?.[0] ?? null;
-  const pilot = pilotHref(`Request a pilot: ${p.title}`);
+  const p = findPod(podId);
+  // An id not in the content (one of the four old pods, from a bookmark or an old link) goes to
+  // the Pods list without a message: the old pods are no longer offered.
+  if (!p) return <Navigate to="/pods" replace />;
+  const roles = plural(p.team.length, 'role', 'roles');
+  const accent = podAccentClass(p.id);
 
   if (!eng) {
-    // Business view (design BizPodDetail.html). Same pod and metrics queries as before.
-    const people = p.people_accountable.length;
-    const checked = p.flow.filter((f) => f.kind !== 'gate').length;
     return (
-      <div className="marketing">
+      <div className={`marketing ${accent}`}>
         <MkHero
-          docTitle={p.title}
+          docTitle={p.name}
           back={<BackLink to="/pods">All pods</BackLink>}
-          pre={
-            <>
-              <span className="mk-chip-s">{POD_KIND[p.kind] ?? p.kind}</span>
-              <StatusBadge status={podStatus(p.status)} />
-            </>
-          }
-          title={p.title}
-          lead={p.summary ?? undefined}
+          title={p.name}
+          lead={p.description ?? undefined}
           actions={
             <>
-              <Link className="tm-btn btn-accent mk-btn-lg" to={`/pods/${p.id}/one-pager`}>
-                Download one-pager <ArrowRightIcon />
+              <TalkButton pod={p} cls="tm-btn btn-accent mk-btn-lg" />
+              <Link className="tm-btn btn-on-dark mk-btn-lg" to={`/pods/${p.id}/one-pager`}>
+                Download one-pager
               </Link>
-              <Link className="tm-btn btn-on-dark mk-btn-lg" to="/insights">
-                Open capability map
-              </Link>
-              {pilot ? (
-                <a className="tm-btn btn-on-dark mk-btn-lg" href={pilot}>
-                  Request a pilot
-                </a>
-              ) : null}
             </>
           }
           media={
             <MkPhoto
-              src={testing}
+              src={podLook(p.id).photo}
               float={
-                <span className="row gap-12" style={{ flexWrap: 'nowrap' }}>
-                  <span className="mk-float-icon">
-                    <PullRequestIcon />
+                <>
+                  <span className="mk-float-label">The team</span>
+                  <TeamAvatars team={p.team} large />
+                  <span className="small">
+                    {roles} · {plural(p.skill_library.skills.length, 'skill area', 'skill areas')}
                   </span>
-                  <span className="small text-2">A reviewer merges every PR.</span>
-                </span>
+                </>
               }
             />
           }
         />
 
-        <section className="mk-section" aria-labelledby="pod-who">
-          <div className="tm-wrap">
-            <MkHead
-              id="pod-who"
-              kicker="Who is in the pod"
-              title={`${countWord(p.agents.length)} AI ${p.agents.length === 1 ? 'agent' : 'agents'}${
-                people
-                  ? `, ${countWord(people, true)} accountable ${people === 1 ? 'person' : 'people'}`
-                  : ''
-              }`}
-            />
-            <ul className="plain-list mk-grid-auto narrow mk-section-body">
-              {p.agents.map((a, i) => (
-                <Reveal as="li" className="mk-tile" key={a.key} delay={i}>
-                  <span className={`mk-square mk-sq-${i % 3}`} aria-hidden="true">
-                    {a.code}
-                  </span>
-                  <h3 className="mk-tile-h sm">{a.display_name}</h3>
-                  <p className="m-0 xsmall strong" style={{ color: 'var(--tm-blue)' }}>
-                    AI agent · runs in Claude Code
-                  </p>
-                  {a.job ? <p className="mk-tile-text">{a.job}</p> : null}
-                </Reveal>
-              ))}
-              <Reveal as="li" className="mk-panel mk-panel-green" delay={p.agents.length}>
-                <span className="mk-square mk-sq-1" aria-hidden="true">
-                  <BlockIcon kind="person" />
-                </span>
-                <h3>People accountable</h3>
-                {p.people_accountable.length ? (
-                  <ul className="plain-list stack gap-10">
-                    {p.people_accountable.map((x) => (
-                      <li key={x.role ?? x.decides.join()} className="body text-2">
-                        <strong className="strong" style={{ color: 'var(--tm-ink)' }}>
-                          {x.role}
-                        </strong>
-                        {x.decides.length ? ` ${x.decides.join(', ')}` : ''}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>Not listed yet.</p>
-                )}
-              </Reveal>
-            </ul>
-          </div>
-        </section>
-
-        <section className="mk-section mk-tint" aria-labelledby="pod-how">
-          <div className="tm-wrap">
-            <MkHead
-              id="pod-how"
-              kicker="How the pod works"
-              title={
-                p.flow.length
-                  ? `${countWord(checked)} checked ${checked === 1 ? 'step' : 'steps'} from ticket to pull request`
-                  : 'How the pod works'
-              }
-              sub={`${workflow ? `The ${workflow} workflow. ` : ''}Dashed amber boxes are human gates; every other box is checked by the harness.`}
-            />
-            <div className="mk-section-body">
-              {p.flow.length ? (
-                <ol aria-label="Workflow steps" className="mk-steps">
-                  {p.flow.map((f) => (
-                    <li key={`${f.seq}-${f.label}`} className={f.kind === 'gate' ? 'gate' : ''}>
-                      {f.kind === 'gate' ? null : (
-                        <span className="mk-tick" aria-hidden="true">
-                          <CheckIcon size={12} />
-                        </span>
-                      )}
-                      <p className="t">
-                        {f.kind === 'gate' ? <span className="sr-only">Human gate: </span> : null}
-                        {f.label}
-                      </p>
-                      <p className="d">{f.who}</p>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="body text-2">The workflow for this pod is not published yet.</p>
-              )}
+        {p.team.length ? (
+          <section className="mk-section" aria-labelledby="pod-who">
+            <div className="tm-wrap">
+              <MkHead
+                id="pod-who"
+                kicker="Who is in the pod"
+                title={`${roles}, one forward-deployed team`}
+              />
+              <ul className="plain-list pod-roles-grid mk-section-body">
+                {p.team.map((role, i) => (
+                  <Reveal as="li" className="pod-role-card mk-lift" key={role} delay={i}>
+                    <span className={`${avatarClass(i)} pod-square`} aria-hidden="true">
+                      {roleInitials(role)}
+                    </span>
+                    <span className="stack gap-4">
+                      <span className="name">{role}</span>
+                      {i === 0 ? <span className="pod-lead">{LEAD_LABEL}</span> : null}
+                    </span>
+                  </Reveal>
+                ))}
+              </ul>
             </div>
-          </div>
-        </section>
+          </section>
+        ) : null}
 
-        <section className="mk-section" aria-label="Fit and track record">
-          <div className="tm-wrap mk-grid-auto">
-            <Reveal className="mk-panel mk-panel-green">
-              <h2>What the client gets</h2>
-              {p.client_gets.length ? (
-                <ul>
-                  {p.client_gets.map((x) => (
-                    <li key={x}>{x}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p>Not written yet.</p>
-              )}
-            </Reveal>
-            <Reveal className="mk-panel mk-panel-cyan" delay={1}>
-              <h2>Good fit when</h2>
-              {p.good_fit.length ? (
-                <ul>
-                  {p.good_fit.map((x) => (
-                    <li key={x}>{x}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p>Not written yet.</p>
-              )}
-              {p.not_a_fit.length ? (
-                <>
-                  <h3 className="m-0 small strong" style={{ fontSize: 15 }}>
-                    Not a fit when
-                  </h3>
-                  <ul>
-                    {p.not_a_fit.map((x) => (
-                      <li key={x}>{x}</li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-            </Reveal>
-            <Reveal className="mk-panel mk-panel-warm" delay={2}>
-              <h2>Track record</h2>
-              <Section query={metrics} skeleton={<Skeleton height={80} />}>
-                {(m) => <TrackRecord m={m.data} />}
-              </Section>
-            </Reveal>
-          </div>
-        </section>
+        {p.skill_library.summary || p.skill_library.skills.length ? (
+          <section className="mk-section mk-dark on-dark" aria-labelledby="pod-skills">
+            <div className="tm-wrap">
+              <MkHead
+                id="pod-skills"
+                kicker="Truminds AI Skill Library"
+                title="Reusable skills, built into how the team works"
+                sub={p.skill_library.summary ?? undefined}
+              />
+              <ul className="plain-list pod-skill-chips mk-section-body" aria-label="Skill areas">
+                {p.skill_library.skills.map((s) => (
+                  <li key={s} className="pod-skill-chip">
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ) : null}
+
+        {p.business_problems.length ? (
+          <section className="mk-section pod-problems-band" aria-labelledby="pod-problems">
+            <div className="tm-wrap">
+              <MkHead
+                id="pod-problems"
+                kicker="What business problems does it solve?"
+                title="Built for these problems"
+              />
+              <ol className="plain-list pod-problems-grid mk-section-body">
+                {p.business_problems.map((x, i) => (
+                  <Reveal as="li" className="pod-problem-card mk-lift" key={x} delay={i}>
+                    <span className="n" aria-hidden="true">
+                      {num(i)}
+                    </span>
+                    <p>{x}</p>
+                  </Reveal>
+                ))}
+              </ol>
+            </div>
+          </section>
+        ) : null}
+
+        <MkCtaBand
+          id="pod-cta"
+          title={`Bring the ${p.name} to your organisation`}
+          sub="Tell us the problem. We will propose the team and a pilot with clear owners."
+          actions={
+            <>
+              <TalkButton pod={p} cls="tm-btn btn-accent mk-btn-lg" />
+              <Link className="tm-btn btn-on-dark mk-btn-lg" to="/pods">
+                All pods
+              </Link>
+            </>
+          }
+        />
       </div>
     );
   }
 
   return (
-    <div className="pb-56">
-      <section className="band-primary on-primary">
-        <div className="tm-wrap stack gap-14" style={{ paddingTop: 32, paddingBottom: 44 }}>
-          <BackLink to="/pods">All pods</BackLink>
-          <div className="row between align-end gap-20">
-            <div style={{ flex: '1 1 560px', minWidth: 0 }}>
-              <div className="row gap-8">
-                <span className="tm-badge b-on-primary">{POD_KIND[p.kind] ?? p.kind}</span>
-                <StatusBadge status={podStatus(p.status)} />
-              </div>
-              <PageTitle title={p.title} className="page-h1 mt-12">
-                {p.title}
-              </PageTitle>
-              {p.summary ? (
-                <p className="hero-lead mt-12" style={{ fontSize: 16, maxWidth: 760 }}>
-                  {p.summary}
-                </p>
-              ) : null}
+    <div className={accent}>
+      <TitleBand
+        docTitle={p.name}
+        back={<BackLink to="/pods">All pods</BackLink>}
+        title={p.name}
+        sub={p.description ?? undefined}
+      />
+      <div className="tm-wrap pt-24 pb-56 stack gap-24">
+        {p.team.length ? (
+          <section className="stack gap-14" aria-labelledby="pod-who">
+            <div className="row between align-end gap-12">
+              <h2 className="h2-md" id="pod-who">
+                Who is in the pod
+              </h2>
+              <p className="small text-2 m-0">{roles}</p>
             </div>
-          </div>
-          <CodeChip code={runCommand(workflow)} onDark />
-        </div>
-      </section>
+            <ul className="plain-list pod-eng-roles">
+              {p.team.map((role, i) => (
+                <li className="tm-card" key={role}>
+                  <div className="row gap-12" style={{ flexWrap: 'nowrap' }}>
+                    <span className={`${avatarClass(i)} pod-square sm`} aria-hidden="true">
+                      {roleInitials(role)}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <h3 className="m-0" style={{ fontSize: 15 }}>
+                        {role}
+                      </h3>
+                      {i === 0 ? <p className="m-0 small text-2">{LEAD_LABEL}</p> : null}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
-      <section className="tm-wrap pt-32">
-        <h2 className="h2-md">Who is in the pod</h2>
-        <div className="grid g-280 mt-16">
-          {p.agents.map((a, i) => (
-            <div className="tm-card stack gap-10" key={a.key}>
-              <div className="row gap-12" style={{ flexWrap: 'nowrap' }}>
-                <span className={`tm-icon eng-av av-${i % 4}`} aria-hidden="true">
-                  {a.code}
-                </span>
-                <div>
-                  <h3 className="m-0" style={{ fontSize: 16 }}>
-                    {a.display_name}
-                  </h3>
-                  <p className="m-0 xsmall text-2">AI agent · runs in Claude Code</p>
-                </div>
-              </div>
-              {a.job ? <p className="body text-2 m-0">{a.job}</p> : null}
-              {a.skills?.length ? (
+        <div className="pod-eng-split">
+          <div className="main">
+            {p.skill_library.summary || p.skill_library.skills.length ? (
+              <section className="tm-card stack gap-12" aria-labelledby="pod-skills">
+                <h2 className="h3" id="pod-skills">
+                  Truminds AI Skill Library
+                </h2>
+                {p.skill_library.summary ? (
+                  <p className="body text-2 m-0">{p.skill_library.summary}</p>
+                ) : null}
                 <div className="row gap-6">
-                  {a.skills.map((s) => (
+                  {p.skill_library.skills.map((s) => (
                     <span className="eng-chip mono" key={s}>
                       {s}
                     </span>
                   ))}
                 </div>
-              ) : null}
-            </div>
-          ))}
-          <div className="tm-card stack gap-10">
-            <div>
-              <h3 className="m-0" style={{ fontSize: 16 }}>
-                People accountable
-              </h3>
-              <p className="m-0 small text-2 mt-4">They make every decision.</p>
-            </div>
-            {p.people_accountable.length ? (
-              <ul className="plain-list stack gap-8">
-                {p.people_accountable.map((x) => (
-                  <li key={x.role ?? x.decides.join()} className="body text-2">
-                    <strong className="strong" style={{ color: 'var(--tm-text)' }}>
-                      {x.role}
-                    </strong>
-                    {x.decides.length ? `: ${x.decides.join(', ')}` : ''}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="body m-0">Not listed yet.</p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="tm-wrap pt-36">
-        <div className="row between align-end gap-12">
-          <h2 className="h2-md">How the pod works</h2>
-          <p className="small text-2 m-0">
-            {workflow ? `The ${workflow} workflow. ` : ''}Dashed amber boxes are human gates; every
-            other box is checked by the harness.
-          </p>
-        </div>
-        {p.flow.length ? (
-          <WorkflowStrip flow={p.flow} showIds={eng} />
-        ) : (
-          <p className="body text-2">The workflow for this pod is not published yet.</p>
-        )}
-      </section>
-
-      {eng ? (
-        <section className="tm-wrap pt-36 split">
-          <div className="main tm-card stack gap-12">
-            <h2 className="h3">Active runs of this pod</h2>
-            <div>
-              <Section query={runs} skeleton={<Skeleton height={160} />}>
-                {(r) =>
-                  r.data.items.length === 0 ? (
-                    <EmptyState title="No active runs of this pod in your systems">
-                      Start one in Claude Code with the command above.
-                    </EmptyState>
-                  ) : (
-                    <TableRegion label="Active runs of this pod" minWidth={720}>
-                      <thead>
-                        <tr>
-                          <th scope="col">Run</th>
-                          <th scope="col">System</th>
-                          <th scope="col">Ticket</th>
-                          <th scope="col">Step</th>
-                          <th scope="col">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {r.data.items.map((x) => (
-                          <tr key={x.run_id}>
-                            <td>
-                              <Link
-                                className="tm-link mono"
-                                style={{ fontSize: 13 }}
-                                to={`/runs/${x.run_id}`}
-                                title={x.run_id}
-                              >
-                                <RunId id={x.run_id} short />
-                              </Link>
-                            </td>
-                            <td className="mono">{x.system ?? '—'}</td>
-                            <td>{x.ticket_ref ?? '—'}</td>
-                            <td>
-                              {x.current_step
-                                ? `${x.current_step.step_id}${
-                                    x.current_step.position && x.current_step.step_count
-                                      ? ` (${x.current_step.position} of ${x.current_step.step_count})`
-                                      : ''
-                                  }`
-                                : '—'}
-                            </td>
-                            <td>
-                              <RunStatusPill label={x.status_label} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </TableRegion>
-                  )
-                }
-              </Section>
-            </div>
-          </div>
-          <aside className="side" aria-label="Fit check">
-            <FitCheck pod={p} />
-          </aside>
-        </section>
-      ) : (
-        <section className="tm-wrap pt-36 grid g-320">
-          <div className="tm-card stack gap-10">
-            <h2 className="h3">What the client gets</h2>
-            {p.client_gets.length ? (
-              <ul className="list">
-                {p.client_gets.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="body text-2 m-0">Not written yet.</p>
-            )}
-          </div>
-          <div className="tm-card stack gap-10">
-            <h2 className="h3">Good fit when</h2>
-            {p.good_fit.length ? (
-              <ul className="list">
-                {p.good_fit.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="body text-2 m-0">Not written yet.</p>
-            )}
-            {p.not_a_fit.length ? (
-              <>
-                <h3 className="m-0 small strong">Not a fit when</h3>
-                <ul className="list">
-                  {p.not_a_fit.map((x) => (
-                    <li key={x}>{x}</li>
+                <Link className="tm-link strong" to="/skills">
+                  Browse skills
+                </Link>
+              </section>
+            ) : null}
+            {p.business_problems.length ? (
+              <section className="tm-card stack gap-8" aria-labelledby="pod-problems">
+                <h2 className="h3" id="pod-problems">
+                  What business problems does it solve?
+                </h2>
+                <ol className="pod-eng-problems">
+                  {p.business_problems.map((x, i) => (
+                    <li key={x}>
+                      <span className="n" aria-hidden="true">
+                        {num(i)}
+                      </span>
+                      {x}
+                    </li>
                   ))}
-                </ul>
-              </>
+                </ol>
+              </section>
             ) : null}
           </div>
-          <div className="tm-card stack gap-10">
-            <h2 className="h3">Track record</h2>
-            <Section query={metrics} skeleton={<Skeleton height={80} />}>
-              {(m) => <TrackRecord m={m.data} />}
-            </Section>
-          </div>
-        </section>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

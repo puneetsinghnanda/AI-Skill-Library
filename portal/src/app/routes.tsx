@@ -93,14 +93,8 @@ export function buildRoutes({ qc, api, Gate, banner }: RouteDeps): RouteObject[]
         { path: 'get-started', element: <GetStarted /> },
         { path: 'pods', element: <Pods /> },
         { path: 'pods/builder', element: <PodBuilder /> },
-        {
-          path: 'pods/:podId',
-          element: <PodDetail />,
-          loader: ({ params }) => {
-            if (params.podId) prefetch(qc, q.pod(api, params.podId));
-            return null;
-          },
-        },
+        // Pod content is portal data (content/pods.json): nothing to prefetch.
+        { path: 'pods/:podId', element: <PodDetail /> },
         { path: 'pods/:podId/one-pager', element: <PodOnePager /> },
         { path: 'insights', element: <InsightsRoute /> },
         {

@@ -160,4 +160,34 @@
   --tm-focus: #22328a;
   --tm-focus-on-primary: #7fdde6;
   --tm-shadow: rgb(20 27 52 / 12%);
+
+  /* pods (docs/pods-change spec §2): role avatars on light and on dark, and one accent and glow per pod */
+  --tm-pod-av-0: #344da1;
+  --tm-pod-av-1: #00798a;
+  --tm-pod-av-2: #3a7a1e;
+  --tm-pod-av-3: #b8382b;
+  --tm-pod-av-4: #6e4bb5;
+  --tm-pod-av-5: #c2410c;
+  --tm-pod-av-6: #22328a;
+  --tm-pod-av-7: #0f766e;
+  --tm-pod-av-dark-0: #6e86e0;
+  --tm-pod-av-dark-1: #7fdde6;
+  --tm-pod-av-dark-2: #78c249;
+  --tm-pod-av-dark-3: #f25a4c;
+  --tm-pod-av-dark-4: #b39cf0;
+  --tm-pod-av-dark-5: #f2c14c;
+  --tm-pod-av-dark-6: #8fb3ff;
+  --tm-pod-av-dark-7: #5fd4c4;
+  --tm-pod-av-ink: #06101f;
+  --tm-pod-accent-0: #344da1;
+  --tm-pod-accent-1: #00798a;
+  --tm-pod-accent-2: #3a7a1e;
+  --tm-pod-accent-3: #b8382b;
+  --tm-pod-accent-4: #6b4600;
+  --tm-pod-glow-0: #6e86e0;
+  --tm-pod-glow-1: #03b2cb;
+  --tm-pod-glow-2: #78c249;
+  --tm-pod-glow-3: #f25a4c;
+  --tm-pod-glow-4: #f2c14c;
+  --tm-pod-problems: #fff5f1;
 }

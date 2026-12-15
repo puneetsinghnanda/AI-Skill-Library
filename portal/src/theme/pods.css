@@ -1,0 +1,419 @@
+/*
+ * Pods (docs/pods-change spec §2; designs Main, BizPods, BizPod*, BizPodOnePager*, EngPods, EngPod*).
+ * Colours are tokens (tokens.css "pods"); the pod's own accent comes from .pod-accent-N.
+ */
+
+/* ---------------------------------------------------------------- pod accent */
+.pod-accent-0 {
+  --pod-accent: var(--tm-pod-accent-0);
+  --pod-glow: var(--tm-pod-glow-0);
+}
+
+.pod-accent-1 {
+  --pod-accent: var(--tm-pod-accent-1);
+  --pod-glow: var(--tm-pod-glow-1);
+}
+
+.pod-accent-2 {
+  --pod-accent: var(--tm-pod-accent-2);
+  --pod-glow: var(--tm-pod-glow-2);
+}
+
+.pod-accent-3 {
+  --pod-accent: var(--tm-pod-accent-3);
+  --pod-glow: var(--tm-pod-glow-3);
+}
+
+.pod-accent-4 {
+  --pod-accent: var(--tm-pod-accent-4);
+  --pod-glow: var(--tm-pod-glow-4);
+}
+
+/* ---------------------------------------------------------------- role avatars */
+.pod-av,
+.pod-av-dark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.pod-av {
+  color: var(--tm-surface);
+}
+
+.pod-av-dark {
+  color: var(--tm-pod-av-ink);
+  font-weight: 800;
+}
+
+.pod-av.pod-av-0 {
+  background: var(--tm-pod-av-0);
+}
+
+.pod-av.pod-av-1 {
+  background: var(--tm-pod-av-1);
+}
+
+.pod-av.pod-av-2 {
+  background: var(--tm-pod-av-2);
+}
+
+.pod-av.pod-av-3 {
+  background: var(--tm-pod-av-3);
+}
+
+.pod-av.pod-av-4 {
+  background: var(--tm-pod-av-4);
+}
+
+.pod-av.pod-av-5 {
+  background: var(--tm-pod-av-5);
+}
+
+.pod-av.pod-av-6 {
+  background: var(--tm-pod-av-6);
+}
+
+.pod-av.pod-av-7 {
+  background: var(--tm-pod-av-7);
+}
+
+.pod-av-dark.pod-av-0 {
+  background: var(--tm-pod-av-dark-0);
+}
+
+.pod-av-dark.pod-av-1 {
+  background: var(--tm-pod-av-dark-1);
+}
+
+.pod-av-dark.pod-av-2 {
+  background: var(--tm-pod-av-dark-2);
+}
+
+.pod-av-dark.pod-av-3 {
+  background: var(--tm-pod-av-dark-3);
+}
+
+.pod-av-dark.pod-av-4 {
+  background: var(--tm-pod-av-dark-4);
+}
+
+.pod-av-dark.pod-av-5 {
+  background: var(--tm-pod-av-dark-5);
+}
+
+.pod-av-dark.pod-av-6 {
+  background: var(--tm-pod-av-dark-6);
+}
+
+.pod-av-dark.pod-av-7 {
+  background: var(--tm-pod-av-dark-7);
+}
+
+/* round, overlapping avatars (cards, hero float) */
+.pod-avatars {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.pod-avatars .pod-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--tm-surface);
+  font-size: 11px;
+}
+
+.pod-avatars.lg .pod-av {
+  width: 36px;
+  height: 36px;
+}
+
+.pod-avatars .pod-av + .pod-av {
+  margin-left: -8px;
+}
+
+/* rounded squares (role cards) */
+.pod-square {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  font-family: var(--tm-display);
+  font-size: 15px;
+}
+
+.pod-square.sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+/* ---------------------------------------------------------------- Home pod card (Main.html) */
+.mk-pod-card.pod-accent-0 .mk-pod-glow,
+.mk-pod-card.pod-accent-1 .mk-pod-glow,
+.mk-pod-card.pod-accent-2 .mk-pod-glow,
+.mk-pod-card.pod-accent-3 .mk-pod-glow,
+.mk-pod-card.pod-accent-4 .mk-pod-glow {
+  background: var(--pod-glow);
+  filter: blur(110px);
+  opacity: 0.55;
+}
+
+.pod-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 999px;
+  background: var(--tm-overlay);
+  border: 1px solid var(--tm-overlay-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pod-role-chip .pod-av-dark {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 11px;
+}
+
+.pod-skill-line {
+  margin: 0;
+  font-size: 15px;
+  color: rgb(255 255 255 / 70%);
+}
+
+.pod-skill-line strong {
+  color: var(--tm-on-dark);
+}
+
+.pod-problems-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pod-problems-mini .kicker-line {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--tm-accent-on-primary);
+}
+
+.pod-problems-mini li {
+  display: flex;
+  gap: 10px;
+  font-size: 15px;
+  color: rgb(255 255 255 / 86%);
+}
+
+.pod-problems-mini li::before {
+  content: '';
+  flex: none;
+  margin-top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tm-accent);
+}
+
+.pod-problems-mini .more {
+  margin: 0;
+  font-size: 14px;
+  color: rgb(255 255 255 / 60%);
+}
+
+/* ---------------------------------------------------------------- Business Pods list (BizPods.html) */
+.pod-tile-photo {
+  position: relative;
+  height: 180px;
+  overflow: hidden;
+}
+
+.pod-tile-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pod-tile-photo::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: var(--pod-accent);
+}
+
+/* ---------------------------------------------------------------- Business Pod detail */
+.pod-role-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-border);
+}
+
+.pod-role-card .name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pod-lead {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tm-blue);
+}
+
+.pod-roles-grid {
+  display: grid;
+  gap: 16px;
+  /* at most 3 columns, as in the design */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(260px, calc((100% - 32px) / 3))), 1fr)
+  );
+}
+
+.pod-skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pod-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--tm-overlay);
+  border: 1px solid rgb(255 255 255 / 16%);
+  color: var(--tm-on-dark);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pod-skill-chip::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pod-glow);
+}
+
+.pod-problems-band {
+  background: var(--tm-pod-problems);
+}
+
+.pod-problems-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(260px, calc((100% - 36px) / 3))), 1fr)
+  );
+}
+
+.pod-problem-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px;
+  border-radius: 20px;
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-border);
+}
+
+.pod-problem-card .n {
+  font-family: var(--tm-display);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--pod-accent);
+}
+
+.pod-problem-card p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- Engineer Pods list and detail */
+.pod-eng-card {
+  border-top: 4px solid var(--pod-accent);
+}
+
+.pod-eng-roles {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(240px, calc((100% - 24px) / 3))), 1fr)
+  );
+}
+
+.pod-eng-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.pod-eng-problems li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--tm-retry-soft);
+  font-size: 14px;
+}
+
+.pod-eng-problems .n {
+  flex: none;
+  width: 24px;
+  font-family: var(--tm-display);
+  font-weight: 700;
+  color: var(--pod-accent);
+}
+
+.pod-eng-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.pod-eng-split > .main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ---------------------------------------------------------------- one-pager */
+.pod-sheet-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* the skill-library sentence on the dark band (design: light text, not the light-page grey) */
+.mk-dark .mk-head .mk-sub {
+  color: var(--tm-on-dark-body);
+}

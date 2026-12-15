@@ -65,11 +65,6 @@ export function skillStatus(s: SkillStatus): StatusWord {
 /** A planned skill that is not built yet (content/coming-soon-skills.ts). Not an API status. */
 export const COMING_SOON: StatusWord = { tone: 'cancel', word: 'Coming soon' };
 
-/** Pods use "Available" for production, as the prototype boards do (Doc 4 §2.0.3). */
-export function podStatus(s: SkillStatus): StatusWord {
-  return s === 'production' ? { tone: 'pass', word: 'Available' } : skillStatus(s);
-}
-
 /** The API sends High, Medium or Low; compare without case so no band falls through to Low. */
 export function bandStatus(b: Band | null | undefined): StatusWord | null {
   if (!b) return null;

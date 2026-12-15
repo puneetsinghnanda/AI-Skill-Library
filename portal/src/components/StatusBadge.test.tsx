@@ -6,7 +6,6 @@ import {
   bandStatus,
   outcomeStatus,
   packStatus,
-  podStatus,
   runStatus,
   skillStatus,
 } from '../lib/status';
@@ -31,7 +30,6 @@ describe('StatusBadge (TC-POR-007: a word, never colour alone)', () => {
     skillStatus('pilot'),
     skillStatus('draft'),
     skillStatus('deprecated'),
-    podStatus('production'),
     bandStatus('High')!,
     bandStatus('Medium')!,
     bandStatus('Low')!,

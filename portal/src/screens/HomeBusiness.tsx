@@ -1,18 +1,25 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useBusiness, usePods, useSummary } from '../api/queries';
-import type { PodCard } from '../api/types';
+import { useBusiness, useSummary } from '../api/queries';
 import { PageTitle } from '../components/Heading';
 import team from '../assets/photos/team.jpg';
-import testing from '../assets/photos/testing.jpg';
 import { CheckIcon } from '../components/Icons';
-import { MkCtaBand, MkPhoto, initials } from '../components/Marketing';
+import { MkCtaBand, MkPhoto } from '../components/Marketing';
 import { CountUp, Reveal, reducedMotion } from '../components/Motion';
 import { Section, SkeletonGrid } from '../components/States';
-import { Badge, StatusBadge } from '../components/StatusBadge';
+import { Badge } from '../components/StatusBadge';
 import { pilotHref } from '../config/env';
+import {
+  HOME_PROBLEMS,
+  PODS,
+  avatarClass,
+  podAccentClass,
+  podLook,
+  roleInitials,
+  skillSummaryShort,
+  type Pod,
+} from '../content/pods';
 import { count, humanize, percent } from '../lib/format';
-import { podStatus } from '../lib/status';
 
 /* Marketing copy from the design (Main.html). Copy only: every number below comes from the API. */
 const ROTATING = ['requirements', 'design', 'code', 'tests', 'security'];
@@ -38,7 +45,7 @@ const MOVES = [
   },
   {
     t: 'Pick a pod',
-    d: 'Choose the team the change needs: AI agents per role, with proven workflows.',
+    d: 'Choose the forward-deployed team for your problem, backed by reusable AI skills.',
   },
   {
     t: 'Every step checked',
@@ -153,20 +160,32 @@ function PipelineCard() {
   );
 }
 
-/** Pods tab switcher over the featured pods the page already loads. */
-function PodTabs({ items, talk }: { items: PodCard[]; talk: (p: PodCard) => string }) {
+/** Pods tab switcher over the pods the page already loads, in catalogue order. */
+function PodTabs({ items, talk }: { items: readonly Pod[]; talk: (p: Pod) => string }) {
   const [sel, setSel] = useState(0);
   const base = useId();
   const pod = items[sel] ?? items[0];
   function onKey(e: KeyboardEvent<HTMLButtonElement>) {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const last = items.length - 1;
+    const next =
+      e.key === 'ArrowRight'
+        ? (sel + 1) % items.length
+        : e.key === 'ArrowLeft'
+          ? (sel + last) % items.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
     e.preventDefault();
-    const next = (sel + (e.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length;
     setSel(next);
     document.getElementById(`${base}-t${next}`)?.focus();
   }
   if (!pod) return null;
   const external = talk(pod).startsWith('mailto:');
+  const more = pod.business_problems.length - HOME_PROBLEMS;
+  const skills = skillSummaryShort(pod.skill_library.summary);
   return (
     <>
       <div className="mk-pod-tabs" role="tablist" aria-label="Pods">
@@ -182,38 +201,47 @@ function PodTabs({ items, talk }: { items: PodCard[]; talk: (p: PodCard) => stri
             onClick={() => setSel(i)}
             onKeyDown={onKey}
           >
-            {p.title.replace(/ Pod$/, '')}
+            {p.short_name}
           </button>
         ))}
       </div>
       <div
-        className="mk-pod-card on-dark"
+        className={`mk-pod-card on-dark ${podAccentClass(pod.id)}`}
         role="tabpanel"
         id={`${base}-p`}
         aria-labelledby={`${base}-t${sel}`}
       >
         <span className="mk-pod-glow" aria-hidden="true" />
         <div className="mk-pod-text-col">
-          <div className="row gap-10">
-            <h3 className="mk-pod-title">{pod.title}</h3>
-            <StatusBadge status={podStatus(pod.status)} />
-          </div>
-          {pod.summary ? <p className="mk-pod-text">{pod.summary}</p> : null}
-          <ul className="plain-list row gap-8" aria-label="AI agents in the pod">
-            {pod.agents.map((a, i) => (
-              <li key={a} className="mk-agent">
-                <span className={`mk-agent-av av-${i % 4}`} aria-hidden="true">
-                  {pod.code[i] ?? initials(a)}
+          <h3 className="mk-pod-title">{pod.name}</h3>
+          {pod.description ? <p className="mk-pod-text">{pod.description}</p> : null}
+          <ul className="plain-list row gap-10" aria-label="Roles in the pod">
+            {pod.team.map((role, i) => (
+              <li key={role} className="pod-role-chip">
+                <span className={avatarClass(i, true)} aria-hidden="true">
+                  {roleInitials(role)}
                 </span>
-                {a}
+                {role}
               </li>
             ))}
           </ul>
-          {pod.people.filter(Boolean).length ? (
-            <p className="mk-pod-people">
-              <strong>Your people stay accountable:</strong>{' '}
-              {pod.people.filter(Boolean).join(', ').toLowerCase()}
+          {skills ? (
+            <p className="pod-skill-line">
+              <strong>Truminds AI Skill Library:</strong> {skills}
             </p>
+          ) : null}
+          {pod.business_problems.length ? (
+            <div className="pod-problems-mini">
+              <p className="kicker-line" id={`${base}-pr`}>
+                PROBLEMS IT SOLVES
+              </p>
+              <ul className="plain-list stack gap-8" aria-labelledby={`${base}-pr`}>
+                {pod.business_problems.slice(0, HOME_PROBLEMS).map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+              {more > 0 ? <p className="more">+ {more} more</p> : null}
+            </div>
           ) : null}
           <div className="row gap-12">
             {external ? (
@@ -226,12 +254,12 @@ function PodTabs({ items, talk }: { items: PodCard[]; talk: (p: PodCard) => stri
               </Link>
             )}
             <Link className="tm-btn btn-on-dark" to={`/pods/${pod.id}`}>
-              View pod<span className="sr-only">: {pod.title}</span>
+              View pod<span className="sr-only">: {pod.name}</span>
             </Link>
           </div>
         </div>
         <div className="mk-pod-photo">
-          <img src={testing} alt="" loading="lazy" decoding="async" />
+          <img src={podLook(pod.id).photo} alt="" loading="lazy" decoding="async" />
         </div>
       </div>
     </>
@@ -256,11 +284,10 @@ function BigStat({ value, label, tone }: { value: string | null; label: string; 
 export default function HomeBusiness() {
   const summary = useSummary();
   const business = useBusiness('90d');
-  const pods = usePods({ limit: 3, sort: 'featured' });
   const pilot = pilotHref('Request a pilot: AI-augmented pod');
   // "Book a demo" has no target of its own: the pilot contact if configured, else Get started.
   const demo = pilotHref('Book a demo: AI-augmented pod');
-  const talk = (p: PodCard) => pilotHref(`About the ${p.title}`) ?? '/get-started';
+  const talk = (p: Pod) => pilotHref(`About the ${p.name}`) ?? '/get-started';
 
   const demoBtn = (cls: string) =>
     demo ? (
@@ -383,28 +410,18 @@ export default function HomeBusiness() {
             <Reveal className="mk-head center">
               <p className="kicker kicker-coral">AI pods</p>
               <h2 className="mk-h2" id="mk-pods">
-                A delivery team, ready on day one
+                Five teams, one for every kind of problem
               </h2>
               <p className="mk-sub">
-                AI agents for each role, the workflows they run, and your people in charge of every
-                decision.
+                Forward-deployed Truminds engineers in every role, with reusable skills from the
+                Truminds AI Skill Library built into how they work.
               </p>
             </Reveal>
             <Link className="tm-link" to="/pods">
               All pods
             </Link>
           </div>
-          <Section query={pods} skeleton={<SkeletonGrid count={1} height={260} />}>
-            {(p) =>
-              p.data.items.length === 0 ? (
-                <p className="body text-2 mt-16">
-                  No pods are published yet. Check back after the next catalogue release.
-                </p>
-              ) : (
-                <PodTabs items={p.data.items} talk={talk} />
-              )
-            }
-          </Section>
+          <PodTabs items={PODS} talk={talk} />
         </div>
       </section>
 
@@ -474,7 +491,7 @@ export default function HomeBusiness() {
                   />
                   <BigStat
                     tone={1}
-                    value={count(s.data.pods_ready)}
+                    value={count(PODS.length)}
                     label="ready-made AI-augmented delivery teams"
                   />
                 </>
