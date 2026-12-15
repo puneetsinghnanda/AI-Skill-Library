@@ -59,10 +59,12 @@ export default function Skills() {
   }
 
   const items = skills.data?.data.items ?? [];
-  // Planned skills are static content, filtered here with the same search and role as the API.
-  const soon = COMING_SOON_SKILLS.filter((s) => matchesComingSoon(s, urlQ, role));
   const roleLabel = (id: string) =>
     summary.data?.data.roles.find((r) => r.id === id)?.label ?? humanize(id);
+  // Planned skills are static content, filtered here with the same search and role as the API.
+  const soon = COMING_SOON_SKILLS.filter((s) =>
+    matchesComingSoon(s, urlQ, role, roleLabel(s.agent_role)),
+  );
   const soonCount = `${soon.length} ${soon.length === 1 ? 'skill' : 'skills'} coming soon`;
 
   if (!eng) {

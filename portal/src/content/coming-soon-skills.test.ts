@@ -42,13 +42,22 @@ describe('coming-soon skills', () => {
     },
   );
 
-  it('matches by role and by every search word', () => {
+  it('matches by role and by the whole query, as the catalogue API does', () => {
     const rb = COMING_SOON_SKILLS.find((s) => s.id === 'rollback-plan')!;
     expect(matchesComingSoon(rb, '', '')).toBe(true);
     expect(matchesComingSoon(rb, '', 'devops')).toBe(true);
     expect(matchesComingSoon(rb, '', 'security')).toBe(false);
-    expect(matchesComingSoon(rb, 'ROLLBACK data', '')).toBe(true);
+    expect(matchesComingSoon(rb, 'ROLLBACK', '')).toBe(true);
     expect(matchesComingSoon(rb, 'rollback-plan.v1', '')).toBe(true);
+    // One substring, not separate words: the API returns nothing for these either.
+    expect(matchesComingSoon(rb, 'rollback data', '')).toBe(false);
     expect(matchesComingSoon(rb, 'rollback zzz', '')).toBe(false);
+  });
+
+  it('matches the role label, as the catalogue API does', () => {
+    const rb = COMING_SOON_SKILLS.find((s) => s.id === 'rollback-plan')!;
+    expect(matchesComingSoon(rb, 'devops', '', 'DevOps')).toBe(true);
+    const ba = COMING_SOON_SKILLS.find((s) => s.agent_role === 'business-analyst')!;
+    expect(matchesComingSoon(ba, 'business analyst', '', 'Business Analyst')).toBe(true);
   });
 });

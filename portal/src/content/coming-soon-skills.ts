@@ -4,8 +4,6 @@
  * delete its entry here; `coming-soon-skills.test.ts` fails while an id is also a skill folder in
  * plugins/truminds/skills.
  */
-import { searchWords } from '../lib/skillSearch';
-
 export type ComingSoonRole =
   | 'business-analyst'
   | 'solution-architect'
@@ -449,15 +447,21 @@ export const COMING_SOON_SKILLS: readonly ComingSoonSkill[] = [
 ];
 
 /**
- * True when the skill is in the role (or no role is set) and every search word appears in its
- * title, summary, phase, output or id. Same word splitting as the live catalogue search.
+ * True when the skill is in the role (or no role is set) and the whole query, lowercased, appears in
+ * its id, title, summary, role label, phase or output. Same rule as the catalogue API
+ * (services/insights/app/api/v1/read/catalogue.py), so live and coming-soon results agree.
  */
-export function matchesComingSoon(skill: ComingSoonSkill, query: string, role: string): boolean {
+export function matchesComingSoon(
+  skill: ComingSoonSkill,
+  query: string,
+  role: string,
+  roleLabel = '',
+): boolean {
   if (role && skill.agent_role !== role) return false;
-  const words = searchWords(query);
-  if (words.length === 0) return true;
-  const hay = [skill.id, skill.title, skill.summary, skill.phase, skill.output]
+  const needle = query.toLowerCase();
+  if (!needle) return true;
+  const hay = [skill.id, skill.title, skill.summary, roleLabel, skill.phase, skill.output]
     .join(' ')
     .toLowerCase();
-  return words.every((w) => hay.includes(w));
+  return hay.includes(needle);
 }
