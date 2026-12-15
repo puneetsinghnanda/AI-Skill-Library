@@ -30,9 +30,15 @@ def failed_gates(comp: Companion, rel: str, attempt: int) -> list[str]:
 
 
 def _budget(ctx: RunCtx, sid: str) -> dict[str, str]:
+    """Retries used of each budget. `write` is the current attempt's rejected writes in the
+    post-write hook (attempts[-1].write_rejects), kept apart from budget_used (issue #108)."""
     lim = ctx.retry_limits(sid)
     used = ctx.step(sid).get("budget_used") or {}
-    return {k: f"{used.get(k, 0)}/{lim[k]}" for k in ("checks", "review", "verifier")}
+    out = {k: f"{used.get(k, 0)}/{lim[k]}" for k in ("checks", "review", "verifier")}
+    if "write" in lim:
+        a = latest(ctx.step(sid)) or {}
+        out["write"] = f"{int(a.get('write_rejects', 0))}/{lim['write']}"
+    return out
 
 
 def _action_for_attempt(ctx: RunCtx, sid: str, action: str) -> dict[str, Any]:

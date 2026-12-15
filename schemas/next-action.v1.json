@@ -153,6 +153,11 @@
         "verifier": {
           "type": "string",
           "pattern": "^[0-9]+/[0-9]+$"
+        },
+        "write": {
+          "type": "string",
+          "pattern": "^[0-9]+/[0-9]+$",
+          "description": "Rejected writes of the current attempt in the post-write hook (attempts[-1].write_rejects) of retry.write. Separate from checks, which counts decide retries. Optional (additive)."
         }
       }
     },

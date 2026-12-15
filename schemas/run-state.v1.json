@@ -497,7 +497,7 @@
                 "write_rejects": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Fast-check rejections of this attempt in the post-write hook; counted against retry.write, not retry.checks. Optional (additive)."
+                  "description": "Rejected Writes of this attempt in the post-write hook (fast checks failed on the whole file); counted against retry.write, not retry.checks. Fast checks failing after an Edit are feedback and are not counted. Optional (additive)."
                 },
                 "record_rejects": {
                   "type": "integer",

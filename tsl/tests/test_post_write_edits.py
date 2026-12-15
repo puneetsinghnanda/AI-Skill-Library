@@ -1,0 +1,111 @@
+"""Post-write hook: a change made in several Edits is not rejected on its in-between versions, and
+every budget message names the counter it used (issue #108, run HMS-48)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from e2e_steps import do_req_step, hook, next_action, start_run
+from helpers import World
+
+
+def _change(w: World, art: str, text: str, tool: str) -> str:
+    """What Claude does for one Edit or Write: pre-tool hook, the change, post-write hook.
+
+    The test workflow's requirement-review step lists Write but not Edit (change-plan, where
+    HMS-48 happened, lists both), so an Edit skips the pre-tool hook: post-write does not
+    depend on it."""
+    target = str(w.companion / art)
+    if tool == "Write":
+        out, code = hook(
+            w,
+            "pre-tool",
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": tool,
+                "tool_input": {"file_path": target},
+            },
+        )
+        assert out == "" and code == 0, out
+    (w.companion / art).write_text(text, encoding="utf-8")
+    out, code = hook(
+        w,
+        "post-write",
+        {"hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": {"file_path": target}},
+    )
+    assert code == 0
+    return out
+
+
+def _attempt(w: World, run_id: str) -> dict[str, Any]:
+    state = json.loads((w.companion / f"runs/{run_id}/state.json").read_text(encoding="utf-8"))
+    step = state["steps"][0]
+    return {"step": step["id"], "budget_used": step["budget_used"], **step["attempts"][-1]}
+
+
+def _broken(text: str) -> str:
+    """The artifact without its Unknown section heading: H2 fails (E-CHK-01)."""
+    assert "## Unknown" in text
+    return text.replace("## Unknown", "## Not yet sorted", 1)
+
+
+def _written(world: World) -> tuple[str, str, str]:
+    run_id = start_run(world)
+    art = do_req_step(world, run_id, until="written")["artifact"]
+    return run_id, art, (world.companion / art).read_text(encoding="utf-8")
+
+
+def test_a_change_in_several_edits_is_not_rejected_on_its_way(world: World) -> None:
+    run_id, art, good = _written(world)
+    # Edit 1 leaves the file failing on its own (as HMS-48's plan cited answers it had not
+    # listed yet): feedback, no block, no budget.
+    out = _change(world, art, _broken(good), "Edit")
+    msg = json.loads(out)
+    assert "decision" not in msg, msg
+    ctx = msg["hookSpecificOutput"]["additionalContext"]
+    assert ctx.startswith("tsl fast checks fail on this version of req.md (E-CHK-01")
+    assert "not a rejection" in ctx and "H2 failed" in ctx and "carry on" in ctx
+    out = _change(world, art, _broken(good) + "\n", "Edit")  # still in between
+    assert "decision" not in json.loads(out)
+    # The last Edit completes the change: it passes, and nothing was counted.
+    assert _change(world, art, good, "Edit") == ""
+    a = _attempt(world, run_id)
+    assert int(a.get("write_rejects", 0)) == 0
+    assert a["budget_used"]["checks"] == 0
+
+
+def test_a_rejected_write_names_its_budget_and_count(world: World) -> None:
+    run_id, art, good = _written(world)
+    step = _attempt(world, run_id)["step"]
+    out = json.loads(_change(world, art, _broken(good), "Write"))
+    assert out["decision"] == "block"
+    where = f"steps[{step}].attempts[-1].write_rejects; not budget_used.checks"
+    assert f"(1 of 4 rejected writes in this attempt, {where}.)" in out["reason"]
+    for _ in range(2):
+        _change(world, art, _broken(good), "Write")
+    out = json.loads(_change(world, art, _broken(good), "Write"))
+    assert out["decision"] == "block"
+    assert (
+        f"Retry budget used up: 4 of 4 rejected writes in this attempt ({where}). "
+        f"Run tsl decide {art} now."
+    ) in out["reason"]
+    a = _attempt(world, run_id)
+    assert a["write_rejects"] == 4 and a["budget_used"]["checks"] == 0
+
+
+def test_tsl_next_shows_the_write_budget(world: World) -> None:
+    run_id, art, good = _written(world)
+    _change(world, art, _broken(good), "Write")
+    code, env = next_action(world, run_id)
+    assert code == 0, env
+    budget = env["data"]["budget"]
+    assert budget["write"] == "1/4", budget
+    assert budget["checks"] == "0/2"
+
+
+def test_a_secret_added_by_an_edit_still_blocks(world: World) -> None:
+    _run_id, art, good = _written(world)
+    canary = "AKIA" + "Z" * 16  # generated at run time, never committed (TC-SEC-004)
+    out = json.loads(_change(world, art, good + f"\nkey {canary}\n", "Edit"))
+    assert out["decision"] == "block" and out["reason"].startswith("E-SEC-01"), out

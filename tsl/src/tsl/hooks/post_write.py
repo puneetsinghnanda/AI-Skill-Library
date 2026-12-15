@@ -54,6 +54,8 @@ def handle(ctx: Ctx) -> tuple[str, int]:
                 },
             )
         except TslError as exc:
+            if exc.code == "E-CHK-01" and ctx.tool != "Write":
+                return _in_progress(ctx, raw, exc)
             if exc.code in ("E-CHK-01", "E-SEC-01", "E-SEC-02") or exc.code.startswith("E-POL-"):
                 return _block(ctx, comp, rel, m.group("step"), exc)
             if exc.code in ("E-RUN-09", "E-LOCK-02", "E-RUN-04"):
@@ -95,19 +97,51 @@ def _weak_claims(ctx: Ctx, comp: Any, rel: str) -> str:
     )
 
 
+def _failures(exc: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """The failing gates of a check error, and one line per gate with every detail (B5)."""
+    gates = [g for g in (exc.data or {}).get("gates", []) if g.get("status") == "fail"]
+    parts = [
+        f"{g['id']} failed: " + "; ".join(g.get("details") or [g.get("detail", "")]) for g in gates
+    ]
+    return gates, parts
+
+
+def _in_progress(ctx: Ctx, raw: str, exc: Any) -> tuple[str, int]:
+    """Fast checks that fail after an Edit: feedback, not a rejection (issue #108).
+
+    A change made in several Edits passes through versions that fail on their own: in run HMS-48
+    the plan cited two new answers in one edit and listed them in a later one, and each version
+    between was rejected (6 rejections, limit 4) although the final file passed. An Edit therefore
+    gets the failures as context, without blocking and without using the write budget. The whole
+    file is checked again by `tsl verify` before review and decide, and a Write (the whole file at
+    once) is still rejected and counted. Secrets and policy breaches still block (_block)."""
+    ctx.decision, ctx.code = "feedback", exc.code
+    _gates, parts = _failures(exc)
+    name = raw.rsplit("/", 1)[-1]
+    text = (
+        f"tsl fast checks fail on this version of {name} ({exc.code}; not a rejection and not "
+        "counted against any retry budget): "
+        + ("; ".join(parts) if parts else exc.message)
+        + ". If this change needs more edits to the file, carry on and make them; otherwise fix "
+        "these now. The whole file is checked again by tsl verify."
+    )
+    return _finish(
+        ctx,
+        {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text[:4000]}},
+    )
+
+
 def _block(ctx: Ctx, comp: Any, rel: str, step: str, exc: Any) -> tuple[str, int]:
     from tsl.orchestrator.run import RunCtx
     from tsl.state.store import latest
 
-    gates = [g for g in (exc.data or {}).get("gates", []) if g.get("status") == "fail"]
-    # Every failing gate, with every detail (B5): one write can fix them all.
-    parts = [
-        f"{g['id']} failed: " + "; ".join(g.get("details") or [g.get("detail", "")]) for g in gates
-    ]
+    gates, parts = _failures(exc)
     extra = ""
     if exc.code == "E-CHK-01":
-        # Fast-check rejections count against retry.write, per attempt (B5). retry.checks is
-        # left for the decide-time retries, so a write rejected here costs no decide retry.
+        # A rejected Write counts against retry.write, per attempt (B5). retry.checks is left for
+        # the decide-time retries, so a write rejected here costs no decide retry. The message
+        # names the counter: an agent that read budget_used.checks (0 of 2) took "budget used up"
+        # for a mistake and carried on (issue #108).
         is_h3 = any(g["id"] == "H3" for g in gates)
         ctx_run = RunCtx(ctx.rt, comp, ctx.run_id or "")
         used: dict[str, int] = {}
@@ -127,8 +161,19 @@ def _block(ctx: Ctx, comp: Any, rel: str, step: str, exc: Any) -> tuple[str, int
         ctx_run.store.update(bump)
         lims = ctx_run.retry_limits(step)
         lim = lims["verifier"] if is_h3 else lims.get("write", lims["checks"])
-        if used.get("n", 0) >= lim:
-            extra = f" Retry budget used up: run tsl decide {rel} now."
+        n = used.get("n", 0)
+        if is_h3:
+            what, where = "verifier retries", f"steps[{step}].budget_used.verifier"
+        else:
+            what = "rejected writes"
+            where = f"steps[{step}].attempts[-1].write_rejects; not budget_used.checks"
+        if n >= lim:
+            extra = (
+                f" Retry budget used up: {n} of {lim} {what} in this attempt ({where}). "
+                f"Run tsl decide {rel} now."
+            )
+        elif n:
+            extra = f" ({n} of {lim} {what} in this attempt, {where}.)"
     ctx.decision, ctx.code = "feedback", exc.code
     weak = _weak_claims(ctx, comp, rel) if exc.code == "E-CHK-01" else ""
     reason = (
