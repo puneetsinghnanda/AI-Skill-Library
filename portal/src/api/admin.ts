@@ -10,6 +10,7 @@
  * The lists (`GET /v1/admin/...`, app/api/v1/admin_lists.py) use the ordinary `Portal.Read` token,
  * page with `next_cursor` and are refreshed after every successful admin action.
  */
+import { useEffect } from 'react';
 import {
   infiniteQueryOptions,
   useInfiniteQuery,
@@ -17,7 +18,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type { components } from './schema';
-import type { ApiClient, PostBody, PostPath, QueryOf } from './client';
+import type { ApiClient, PatchBody, PatchPath, PostBody, PostPath, QueryOf } from './client';
 import { useApi } from './queries';
 import type { MeData } from './types';
 
@@ -29,6 +30,8 @@ export type SystemIn = Schemas['SystemIn'];
 export type RepoIn = Schemas['RepoIn'];
 export type GrantIn = Schemas['GrantIn'];
 export type ReasonIn = Schemas['ReasonIn'];
+export type RenameIn = Schemas['RenameIn'];
+export type ClientRenameIn = Schemas['ClientRenameIn'];
 export type KeyRevokeIn = Schemas['RevokeBody'];
 
 export type GrantRole = GrantIn['role'];
@@ -40,7 +43,14 @@ export type KeyRevokeReason = KeyRevokeIn['reason'];
 export interface ClientCreated {
   id: string;
   code: string;
+  name: string;
   denylist_version: number;
+}
+export interface Renamed {
+  code: string;
+  name: string;
+  /** Client renames only: the new name is added to the deny-list; the old one stays. */
+  denylist_version?: number;
 }
 export interface ConsentResult {
   code: string;
@@ -50,11 +60,13 @@ export interface ConsentResult {
 export interface ProjectCreated {
   id: string;
   code: string;
+  name: string;
   client: string;
 }
 export interface SystemCreated {
   id: string;
   code: string;
+  name: string;
   project: string;
 }
 export interface GrantCreated {
@@ -95,6 +107,36 @@ export const PATTERNS = {
   grantId: /^[0-9a-f-]{36}$/,
   keyId: /^key_[0-9A-HJKMNP-TV-Z]{26}$/,
 } as const;
+
+/** Name lengths from admin.py: client names up to 200 characters, project and system names 80. */
+export const NAME_MAX = { client: 200, project: 80, system: 80 } as const;
+
+/** "Name (CODE)" for an admin picker; the code alone for a record not yet named. */
+export function nameWithCode(name: string | null | undefined, code: string): string {
+  const n = name?.trim();
+  return n ? `${n} (${code})` : code;
+}
+
+const CODE_IN_TEXT = /\b(CL|PRJ|SYS)[-_][0-9A-Z]{2,8}\b/i;
+/** Lower case, punctuation as spaces, single spaces: the deny-list's word split (SEC-01 §7.4). */
+const words = (t: string) =>
+  t
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ');
+
+/**
+ * True when a client name or alias holds a code, or is the client's own code written another way
+ * ("cl demo" for CL-DEMO). Client names go on the deny-list word by word, so a code there would
+ * block its own words ("cl", "demo") in every event, for good.
+ */
+export function hasCode(text: string, ownCode?: string): boolean {
+  if (CODE_IN_TEXT.test(text)) return true;
+  return ownCode !== undefined && words(text) !== '' && words(text) === words(ownCode);
+}
 
 export const CONSENT_SCOPES: { value: ConsentScope; label: string }[] = [
   { value: 'code_processing', label: 'Code processing' },
@@ -143,6 +185,10 @@ export function isAdmin(me: MeData): boolean {
 /* ------------------------------------------------------------------ calls */
 type Call<I, O> = (api: ApiClient, input: I) => Promise<O>;
 
+function patch<P extends PatchPath>(path: P): Call<{ code: string; body: PatchBody<P> }, Renamed> {
+  return (api, input) => api.patch<P, Renamed>(path, input.body, { code: input.code });
+}
+
 function post<P extends PostPath, I, O>(
   path: P,
   pick: (input: I) => { body: PostBody<P>; path?: Record<string, string> },
@@ -169,6 +215,9 @@ export const admin = {
   createSystem: post<'/v1/admin/systems', SystemIn, SystemCreated>('/v1/admin/systems', (b) => ({
     body: b,
   })),
+  renameClient: patch('/v1/admin/clients/{code}'),
+  renameProject: patch('/v1/admin/projects/{code}'),
+  renameSystem: patch('/v1/admin/systems/{code}'),
   grantRole: post<'/v1/admin/role-grants', GrantIn, GrantCreated>('/v1/admin/role-grants', (b) => ({
     body: b,
   })),
@@ -204,6 +253,13 @@ export const ADMIN_ROUTES: PostPath[] = [
   '/v1/admin/role-grants/{grant_id}/revoke',
   '/v1/admin/users/{pseudonym}/deactivate',
   '/v1/keys/{key_id}/revoke',
+];
+
+/** Every PATCH route the admin screens call (checked against the OpenAPI by contract.test.ts). */
+export const ADMIN_PATCH_ROUTES: PatchPath[] = [
+  '/v1/admin/clients/{code}',
+  '/v1/admin/projects/{code}',
+  '/v1/admin/systems/{code}',
 ];
 
 /** One mutation per admin action. Writes are never retried automatically; lists refresh after. */
@@ -302,3 +358,31 @@ export const useAdminUsers = (q: UsersQuery = {}) =>
   useInfiniteQuery(adminLists.users(useApi(), q));
 export const useAdminKeys = (pseudonym: string, q: KeysQuery = {}) =>
   useInfiniteQuery(adminLists.keys(useApi(), pseudonym, q));
+
+/**
+ * Every client, project or system, for the pickers in the admin forms. Lists page at 100 at most,
+ * so the remaining pages are fetched one after another until the list is complete.
+ */
+function useWholeList<T>(q: {
+  data: { pages: { data: { items: T[] } }[] } | undefined;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  fetchNextPage: () => unknown;
+  isPending: boolean;
+  isError: boolean;
+}): { items: T[]; loading: boolean; failed: boolean } {
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, isError } = q;
+  useEffect(() => {
+    // A failed page leaves hasNextPage true; stop there instead of asking again forever.
+    if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, isError]);
+  return {
+    items: q.data?.pages.flatMap((p) => p.data.items) ?? [],
+    loading: q.isPending || (hasNextPage && !isError),
+    failed: isError,
+  };
+}
+
+export const useAllClients = () => useWholeList(useAdminClients({ limit: 100 }));
+export const useAllProjects = () => useWholeList(useAdminProjects({ limit: 100 }));
+export const useAllSystems = () => useWholeList(useAdminSystems({ limit: 100 }));

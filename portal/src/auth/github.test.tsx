@@ -53,7 +53,7 @@ describe('ApiClient in cookie mode', () => {
 
   it('adds X-Requested-With: truminds-portal on writes', async () => {
     const { api, fetchImpl } = cookieClient([json({ id: 'g1' }, 201)]);
-    await api.post('/v1/admin/projects', { client: 'CL-DEMO', code: 'PRJ-NEW' });
+    await api.post('/v1/admin/projects', { client: 'CL-DEMO', code: 'PRJ-NEW', name: 'New' });
     const init = fetchImpl.mock.calls[0]?.[1] as RequestInit;
     const h = init.headers as Record<string, string>;
     expect(init.method).toBe('POST');

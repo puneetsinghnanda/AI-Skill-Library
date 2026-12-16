@@ -26,6 +26,10 @@ class SystemInfo:
     client_code: str
     domain: str
     companion_repo: str
+    # Readable names for the portal (C-09); None for a project or system not yet named.
+    name: str | None = None
+    project_name: str | None = None
+    client_name: str | None = None
 
 
 @dataclass
@@ -67,7 +71,8 @@ def load_systems(conn: Connection) -> dict[str, SystemInfo]:
     rows = conn.execute(
         text(
             "SELECT s.id::text AS id, s.code, p.id::text AS project_id, p.code AS project_code, "
-            "c.id::text AS client_id, c.code AS client_code, s.domain, s.companion_repo "
+            "c.id::text AS client_id, c.code AS client_code, s.domain, s.companion_repo, "
+            "s.name, p.name AS project_name, c.name AS client_name "
             "FROM systems s JOIN projects p ON p.id = s.project_id JOIN clients c ON c.id = "
             "p.client_id"
         )
@@ -82,6 +87,9 @@ def load_systems(conn: Connection) -> dict[str, SystemInfo]:
             r.client_code,
             r.domain,
             r.companion_repo,
+            r.name,
+            r.project_name,
+            r.client_name,
         )
         for r in rows
     }

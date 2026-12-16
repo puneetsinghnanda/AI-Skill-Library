@@ -2,11 +2,15 @@
  * Admin lists (SDD-09 §4.16 "Lists", SDD-13 §5.3 and §7.2): tables over the `GET /v1/admin/...`
  * routes, with per-row actions (revoke grant, revoke key, deactivate user) that open the same
  * confirmation dialog as the forms. Lists use the `Portal.Read` token; only the confirmed action
- * asks for `Portal.Write`. Codes and pseudonyms only: these screens never request names.
+ * asks for `Portal.Write`. Clients, projects and systems show their code and their readable name
+ * (only the name can be changed); engineers show by pseudonym: these screens never request
+ * engineers' names.
  */
 import { useRef, useState, type ReactNode } from 'react';
 import {
   ADMIN_KEY_REASONS,
+  NAME_MAX,
+  hasCode,
   ROLE_LABELS,
   admin,
   useAdminAction,
@@ -153,96 +157,234 @@ function focusInvalid(root: HTMLElement | null) {
 }
 
 /* ------------------------------------------------------------------ clients, projects, systems */
+type Entity = 'client' | 'project' | 'system';
+const RENAME = {
+  client: admin.renameClient,
+  project: admin.renameProject,
+  system: admin.renameSystem,
+} as const;
+
+/** Name cell: a record made before names existed shows "Not named" until an admin names it. */
+function NameCell({ name }: { name: string | null | undefined }) {
+  return <td>{name?.trim() ? name : <span className="text-2">Not named</span>}</td>;
+}
+
+/**
+ * "Rename…" per row. Only the name changes; the code is the identifier tsl, events and grants use
+ * and never changes. A client rename adds the new name to the deny-list and keeps the old one.
+ */
+function useRename(entity: Entity) {
+  const [target, setTarget] = useState<{ code: string; name: string | null } | null>(null);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | undefined>();
+  const box = useRef<HTMLDivElement>(null);
+  const m = useAdminAction(RENAME[entity]);
+
+  function open(code: string, current: string | null) {
+    m.reset();
+    setName(current ?? '');
+    setError(undefined);
+    setTarget({ code, name: current });
+  }
+  function confirm() {
+    if (!target) return;
+    const v = name.trim();
+    const e =
+      !v || v.length > NAME_MAX[entity]
+        ? `Enter a name (up to ${NAME_MAX[entity]} characters).`
+        : v === (target.name ?? '').trim()
+          ? 'Enter a new name.'
+          : entity === 'client' && hasCode(v, target.code)
+            ? "A client name can't contain a code."
+            : undefined;
+    setError(e);
+    if (e) return focusInvalid(box.current);
+    m.mutate({ code: target.code, body: { name: v } }, { onSettled: () => setTarget(null) });
+  }
+
+  const button = (code: string, current: string | null) => (
+    <button
+      type="button"
+      className="tm-btn btn-ghost"
+      aria-label={`Rename ${entity} ${code}`}
+      onClick={() => open(code, current)}
+    >
+      Rename…
+    </button>
+  );
+
+  const ui = (
+    <>
+      <ConfirmDialog
+        open={target !== null}
+        title={`Rename ${entity} ${target?.code ?? ''}`}
+        confirmLabel="Save name"
+        busy={m.isPending}
+        onCancel={() => setTarget(null)}
+        onConfirm={confirm}
+      >
+        <p className="m-0">
+          The code <span className="mono">{target?.code}</span> stays the same. People see the new
+          name across the portal.
+          {entity === 'client'
+            ? ' The new name is added to the client deny-list; the old name stays on it.'
+            : ''}
+        </p>
+        <TextField
+          id={`rename-${entity}-name`}
+          label="Name"
+          value={name}
+          onChange={setName}
+          error={error}
+        />
+      </ConfirmDialog>
+      {m.isSuccess ? (
+        <Result>
+          <p className="m-0">
+            <span className="mono">{m.data.code}</span> is now named {m.data.name}.
+          </p>
+        </Result>
+      ) : null}
+      {m.isError ? <ActionError error={m.error} /> : null}
+    </>
+  );
+  return { box, button, ui };
+}
+
 export function ClientsList() {
+  const rename = useRename('client');
   const [consent, setConsent] = useState<ConsentStatus | 'all'>('all');
   const q = useAdminClients(consent === 'all' ? {} : { consent });
   return (
-    <ListCard
-      title="Clients"
-      id="list-clients"
-      filter={
-        <SelectField
-          id="list-clients-consent"
-          label="Consent"
-          value={consent}
-          options={[
-            { value: 'all', label: 'All clients' },
-            { value: 'recorded', label: 'Recorded' },
-            { value: 'withdrawn', label: 'Withdrawn' },
-            { value: 'none', label: 'Not recorded' },
+    <div ref={rename.box}>
+      <ListCard
+        title="Clients"
+        id="list-clients"
+        filter={
+          <SelectField
+            id="list-clients-consent"
+            label="Consent"
+            value={consent}
+            options={[
+              { value: 'all', label: 'All clients' },
+              { value: 'recorded', label: 'Recorded' },
+              { value: 'withdrawn', label: 'Withdrawn' },
+              { value: 'none', label: 'Not recorded' },
+            ]}
+            onChange={setConsent}
+          />
+        }
+      >
+        <ListTable
+          label="Client list"
+          query={q}
+          head={[
+            'Code',
+            'Name',
+            'Consent',
+            'Reference',
+            'Scopes',
+            'Recorded',
+            'Projects',
+            'Actions',
           ]}
-          onChange={setConsent}
+          empty="No clients match."
+          minWidth={820}
+          row={(c) => (
+            <tr key={c.code}>
+              <td className="mono">{c.code}</td>
+              <NameCell name={c.name} />
+              <td>
+                <StatusBadge status={CONSENT_WORD[c.consent.status]} />
+              </td>
+              <td className="mono">{c.consent.ref ?? '—'}</td>
+              <td className="small">{c.consent.scope.join(', ') || '—'}</td>
+              <td>{when(c.consent.recorded_at)}</td>
+              <td>{c.projects}</td>
+              <td>{rename.button(c.code, c.name)}</td>
+            </tr>
+          )}
         />
-      }
-    >
-      <ListTable
-        label="Client list"
-        query={q}
-        head={['Code', 'Consent', 'Reference', 'Scopes', 'Recorded', 'Projects']}
-        empty="No clients match."
-        row={(c) => (
-          <tr key={c.code}>
-            <td className="mono">{c.code}</td>
-            <td>
-              <StatusBadge status={CONSENT_WORD[c.consent.status]} />
-            </td>
-            <td className="mono">{c.consent.ref ?? '—'}</td>
-            <td className="small">{c.consent.scope.join(', ') || '—'}</td>
-            <td>{when(c.consent.recorded_at)}</td>
-            <td>{c.projects}</td>
-          </tr>
-        )}
-      />
-    </ListCard>
+        {rename.ui}
+      </ListCard>
+    </div>
   );
 }
 
 export function ProjectsList() {
   const q = useAdminProjects();
+  const rename = useRename('project');
   return (
-    <ListCard title="Projects" id="list-projects">
-      <ListTable
-        label="Project list"
-        query={q}
-        head={['Code', 'Client', 'Systems']}
-        empty="No projects yet."
-        minWidth={420}
-        row={(p) => (
-          <tr key={p.code}>
-            <td className="mono">{p.code}</td>
-            <td className="mono">{p.client}</td>
-            <td>{p.systems}</td>
-          </tr>
-        )}
-      />
-    </ListCard>
+    <div ref={rename.box}>
+      <ListCard title="Projects" id="list-projects">
+        <ListTable
+          label="Project list"
+          query={q}
+          head={['Code', 'Name', 'Client', 'Systems', 'Actions']}
+          empty="No projects yet."
+          minWidth={560}
+          row={(p) => (
+            <tr key={p.code}>
+              <td className="mono">{p.code}</td>
+              <NameCell name={p.name} />
+              <td>
+                {p.client_name} <span className="mono small">{p.client}</span>
+              </td>
+              <td>{p.systems}</td>
+              <td>{rename.button(p.code, p.name)}</td>
+            </tr>
+          )}
+        />
+        {rename.ui}
+      </ListCard>
+    </div>
   );
 }
 
 export function SystemsList() {
   const q = useAdminSystems();
+  const rename = useRename('system');
   return (
-    <ListCard title="Systems" id="list-systems">
-      <ListTable
-        label="System list"
-        query={q}
-        head={['Code', 'Project', 'Client', 'Domain', 'Companion repo', 'Product repos']}
-        empty="No systems yet."
-        minWidth={760}
-        row={(s) => (
-          <tr key={s.code}>
-            <td className="mono">{s.code}</td>
-            <td className="mono">{s.project}</td>
-            <td className="mono">{s.client}</td>
-            <td>{s.domain}</td>
-            <td className="mono small">{s.companion_repo}</td>
-            <td className="mono small">
-              {s.product_repos.map((r) => r.github_full_name).join(', ') || '—'}
-            </td>
-          </tr>
-        )}
-      />
-    </ListCard>
+    <div ref={rename.box}>
+      <ListCard title="Systems" id="list-systems">
+        <ListTable
+          label="System list"
+          query={q}
+          head={[
+            'Code',
+            'Name',
+            'Project',
+            'Client',
+            'Domain',
+            'Companion repo',
+            'Product repos',
+            'Actions',
+          ]}
+          empty="No systems yet."
+          minWidth={980}
+          row={(s) => (
+            <tr key={s.code}>
+              <td className="mono">{s.code}</td>
+              <NameCell name={s.name} />
+              <td>
+                {s.project_name ? `${s.project_name} ` : ''}
+                <span className="mono small">{s.project}</span>
+              </td>
+              <td>
+                {s.client_name} <span className="mono small">{s.client}</span>
+              </td>
+              <td>{s.domain}</td>
+              <td className="mono small">{s.companion_repo}</td>
+              <td className="mono small">
+                {s.product_repos.map((r) => r.github_full_name).join(', ') || '—'}
+              </td>
+              <td>{rename.button(s.code, s.name)}</td>
+            </tr>
+          )}
+        />
+        {rename.ui}
+      </ListCard>
+    </div>
   );
 }
 
@@ -307,7 +449,8 @@ export function GrantsList() {
                   'Whole organisation'
                 ) : (
                   <>
-                    {g.scope_type} <span className="mono">{g.scope ?? '—'}</span>
+                    {g.scope_type} {g.scope_name ? `${g.scope_name} ` : ''}
+                    <span className="mono">{g.scope ?? '—'}</span>
                   </>
                 )}
               </td>

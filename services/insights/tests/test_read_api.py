@@ -440,7 +440,6 @@ def test_read_role_privileges(owner_db: Engine, migrated: Any) -> None:
         "SELECT display_name_enc FROM users LIMIT 1",
         "SELECT 1 FROM ingest_tokens LIMIT 1",
         "SELECT secret_enc FROM github_hooks LIMIT 1",
-        "SELECT display_name_enc FROM clients LIMIT 1",
     ):
         with eng.connect() as c, pytest.raises(ProgrammingError):
             c.execute(text(sql))

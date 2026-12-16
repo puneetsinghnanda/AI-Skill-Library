@@ -2,9 +2,10 @@
 
 ``GET /v1/admin/...``: ``Portal.Read`` scope and the ``admin`` grant (``403 E-API-03`` otherwise).
 Read API conventions (SDD-09 §5.1): the ``data.items`` envelope, ``limit`` 1-100 (default 25) and
-an opaque ``cursor`` bound to the filters. Codes and pseudonyms only: client display names are
-never returned, and engineers' real names only with ``include=names`` to a caller whose grants hold
-a role in ``rd1_name_reveal_roles`` (RD-1), read through the audited reveal path.
+an opaque ``cursor`` bound to the filters. Clients, projects and systems come with their code and
+their readable name (null for a project or system made before names existed). Engineers' real
+names only with ``include=names`` to a caller whose grants hold a role in
+``rd1_name_reveal_roles`` (RD-1), read through the audited reveal path.
 Responses are ``Cache-Control: no-store`` so a list is fresh after an admin action.
 """
 
@@ -80,7 +81,7 @@ def list_clients(
     with tx("read", s) as conn:
         rows = conn.execute(
             text(
-                "SELECT c.code, c.consent_ref, c.consent_scope, c.consent_recorded_at, "
+                "SELECT c.code, c.name, c.consent_ref, c.consent_scope, c.consent_recorded_at, "
                 "c.consent_withdrawn_at, c.created_at, "
                 "(SELECT count(*) FROM projects pr WHERE pr.client_id = c.id) AS projects "
                 f"FROM clients c WHERE {' AND '.join(where)} ORDER BY c.code LIMIT :n"
@@ -90,6 +91,7 @@ def list_clients(
     items = [
         {
             "code": r.code,
+            "name": r.name,
             "consent": {
                 "status": consent_status(r.consent_recorded_at, r.consent_withdrawn_at),
                 "ref": r.consent_ref,
@@ -129,14 +131,23 @@ def list_projects(
     with tx("read", s) as conn:
         rows = conn.execute(
             text(
-                "SELECT pr.code, c.code AS client, "
+                "SELECT pr.code, pr.name, c.code AS client, c.name AS client_name, "
                 "(SELECT count(*) FROM systems sy WHERE sy.project_id = pr.id) AS systems "
                 "FROM projects pr JOIN clients c ON c.id = pr.client_id "
                 f"WHERE {' AND '.join(where)} ORDER BY pr.code LIMIT :n"
             ),
             params,
         ).all()
-    items = [{"code": r.code, "client": r.client, "systems": int(r.systems)} for r in rows]
+    items = [
+        {
+            "code": r.code,
+            "name": r.name,
+            "client": r.client,
+            "client_name": r.client_name,
+            "systems": int(r.systems),
+        }
+        for r in rows
+    ]
     items, pg = page(items, n, lambda it: [it["code"]], filters)
     return envelope({"items": items}, meta=_meta(), page=pg)
 
@@ -168,7 +179,8 @@ def list_systems(
     with tx("read", s) as conn:
         rows = conn.execute(
             text(
-                "SELECT sy.id::text AS id, sy.code, pr.code AS project, c.code AS client, "
+                "SELECT sy.id::text AS id, sy.code, sy.name, pr.code AS project, "
+                "pr.name AS project_name, c.code AS client, c.name AS client_name, "
                 "sy.domain, sy.companion_repo, sy.lifecycle_state, sy.created_at "
                 "FROM systems sy JOIN projects pr ON pr.id = sy.project_id "
                 "JOIN clients c ON c.id = pr.client_id "
@@ -191,8 +203,11 @@ def list_systems(
     items = [
         {
             "code": r.code,
+            "name": r.name,
             "project": r.project,
+            "project_name": r.project_name,
             "client": r.client,
+            "client_name": r.client_name,
             "domain": r.domain,
             "companion_repo": r.companion_repo,
             "lifecycle_state": r.lifecycle_state,
@@ -241,6 +256,8 @@ def list_grants(
                 "SELECT g.id::text AS id, u.pseudonym AS user, g.role, g.scope_type, "
                 "CASE g.scope_type WHEN 'client' THEN c.code WHEN 'project' THEN pr.code "
                 "WHEN 'system' THEN sy.code ELSE g.scope_id END AS scope, "
+                "CASE g.scope_type WHEN 'client' THEN c.name WHEN 'project' THEN pr.name "
+                "WHEN 'system' THEN sy.name END AS scope_name, "
                 "g.granted_at, b.pseudonym AS granted_by, g.revoked_at "
                 "FROM role_grants g JOIN users u ON u.id = g.user_id "
                 "LEFT JOIN users b ON b.id = g.granted_by "
@@ -260,6 +277,7 @@ def list_grants(
             "role": r.role,
             "scope_type": r.scope_type,
             "scope": r.scope,
+            "scope_name": r.scope_name,
             "status": "revoked" if r.revoked_at is not None else "active",
             "granted_at": iso(r.granted_at),
             "granted_by": r.granted_by,

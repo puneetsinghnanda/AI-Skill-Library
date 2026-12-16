@@ -158,3 +158,16 @@ export function browserTimeZone(): string {
     return 'UTC';
   }
 }
+
+/**
+ * Clients, projects and systems are shown by their readable name outside the admin screens
+ * (C-09). Codes stay the identifiers sent to the API; a record made before names existed has no
+ * name yet, so its code is shown until an admin names it.
+ */
+export function entityName(
+  name: string | null | undefined,
+  code: string | null | undefined,
+): string {
+  const n = name?.trim();
+  return n || code || '—';
+}

@@ -18,7 +18,7 @@ def _p(token: TokenFactory, p: Person) -> dict[str, str]:
 def test_admin_only(client: TestClient, token: TokenFactory, people: dict[str, Person]) -> None:
     r = client.post(
         "/v1/admin/projects",
-        json={"client": "CL-DEMO", "code": "PRJ-NOPE"},
+        json={"client": "CL-DEMO", "code": "PRJ-NOPE", "name": "Nope"},
         headers=_p(token, people["lead"]),
     )
     assert r.status_code == 403 and r.json()["code"] == "E-API-03"
@@ -90,7 +90,7 @@ def test_consent_and_system_record(
         client.post(
             "/v1/admin/clients",
             headers=h,
-            json={"code": "CL-T2", "display_name": "Zephyrine Quarto"},
+            json={"code": "CL-T2", "name": "Zephyrine Quarto"},
         ).status_code
         == 201
     )
@@ -103,9 +103,7 @@ def test_consent_and_system_record(
     r = client.post("/v1/admin/clients/CL-T2/consent", headers=h, json={"action": "withdraw"})
     assert r.status_code == 200 and r.json()["withdrawn_at"]
     assert (
-        client.post(
-            "/v1/admin/clients", headers=h, json={"code": "CL-T2", "display_name": "x"}
-        ).status_code
+        client.post("/v1/admin/clients", headers=h, json={"code": "CL-T2", "name": "x"}).status_code
         == 400
     )
     with owner_db.connect() as c:

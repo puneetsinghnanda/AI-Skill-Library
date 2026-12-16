@@ -13,7 +13,15 @@ import { TableCard } from '../components/TableCard';
 import { TableRegion } from '../components/TableRegion';
 import { BackLink, TitleBand } from '../components/TitleBand';
 import { askRoleLabel, signalLabel } from '../content/labels';
-import { compactTokens, duration, localTime, minutes, relativeTime, usd } from '../lib/format';
+import {
+  compactTokens,
+  duration,
+  entityName,
+  localTime,
+  minutes,
+  relativeTime,
+  usd,
+} from '../lib/format';
 import {
   runActivity,
   runProgress,
@@ -356,7 +364,7 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
         sub={[
           r.ticket_ref,
           r.workflow ? `${r.workflow}${r.workflow_version ? ` ${r.workflow_version}` : ''}` : null,
-          r.system ? `system ${r.system}` : null,
+          r.system ? `system ${entityName(r.system_name, r.system)}` : null,
           `engineer ${engineer}`,
           `context pack ${pack.word.toLowerCase()}${d.pack.signed_by ? ` (signed by ${d.pack.signed_by})` : ''}`,
         ]

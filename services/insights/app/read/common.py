@@ -72,16 +72,18 @@ def scope_meta(sc: Scope | None, class_a: bool = False) -> dict[str, Any]:
     if class_a or sc is None:
         return {"level": "org"}
     if sc.all_systems:
-        return {
-            "level": "all",
-            "projects": sorted({i.project_code for i in sc.catalogue.values()}),
-            "systems": sorted(i.code for i in sc.catalogue.values()),
-        }
-    infos = [sc.catalogue[x] for x in sc.systems if x in sc.catalogue]
+        level, infos = "all", list(sc.catalogue.values())
+    else:
+        level, infos = "systems", [sc.catalogue[x] for x in sc.systems if x in sc.catalogue]
     return {
-        "level": "systems",
+        "level": level,
         "projects": sorted({i.project_code for i in infos}),
         "systems": sorted(i.code for i in infos),
+        # Readable names by code, for the portal to show in place of codes (C-09).
+        "names": {
+            **{i.project_code: i.project_name for i in infos if i.project_name},
+            **{i.code: i.name for i in infos if i.name},
+        },
     }
 
 

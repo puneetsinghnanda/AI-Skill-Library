@@ -3,8 +3,9 @@ import { ADMIN_NAV, AdminPage } from './parts';
 
 const WHAT: Record<string, string> = {
   '/admin/clients':
-    'Create a client (its name is encrypted and added to the deny-list) and record or withdraw its consent.',
-  '/admin/projects': 'Create projects under a client and systems with their product repos.',
+    'Create or rename a client (its name is added to the deny-list) and record or withdraw its consent.',
+  '/admin/projects':
+    'Create or rename projects under a client, and systems with their product repos. Codes never change.',
   '/admin/roles':
     'See every grant, active and revoked. Grant a role at a scope, within the user’s Entra app roles. Revoke a grant with a reason.',
   '/admin/users':

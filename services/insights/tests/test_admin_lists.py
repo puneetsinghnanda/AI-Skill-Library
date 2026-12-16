@@ -77,7 +77,7 @@ def test_clients_with_consent_status(
 ) -> None:
     h = _h(token, people["admin"])
     for code in ("CL-LSTA", "CL-LSTB"):
-        r = client.post("/v1/admin/clients", headers=h, json={"code": code, "display_name": "Zz"})
+        r = client.post("/v1/admin/clients", headers=h, json={"code": code, "name": f"Zz {code}"})
         assert r.status_code in (201, 400)
     client.post(
         "/v1/admin/clients/CL-LSTA/consent",
@@ -98,7 +98,8 @@ def test_clients_with_consent_status(
         "recorded_at": None,
         "withdrawn_at": None,
     }
-    assert all("display_name" not in c for c in items)  # codes only, never a client name
+    assert by["CL-DEMO"]["name"] == "Northwind Quillfeather"
+    assert by["CL-LSTA"]["name"] == "Zz CL-LSTA"
     none = client.get("/v1/admin/clients", headers=h, params={"consent": "none"}).json()
     assert {c["consent"]["status"] for c in none["data"]["items"]} == {"none"}
     wd = client.get("/v1/admin/clients", headers=h, params={"consent": "withdrawn"}).json()
@@ -112,7 +113,13 @@ def test_projects_and_systems_filter(
 ) -> None:
     h = _h(token, people["admin"])
     projects = _all(client, "/v1/admin/projects", h, client="CL-DEMO")
-    assert {"code": world.project, "client": "CL-DEMO", "systems": 2} in projects
+    assert {
+        "code": world.project,
+        "name": "Demo project",
+        "client": "CL-DEMO",
+        "client_name": "Northwind Quillfeather",
+        "systems": 2,
+    } in projects
     assert all(p["client"] == "CL-DEMO" for p in projects)
     r = client.get("/v1/admin/projects", headers=h, params={"client": "CL-NOPE"})
     assert r.status_code == 200 and r.json()["data"]["items"] == []
@@ -121,6 +128,11 @@ def test_projects_and_systems_filter(
     assert {s["code"] for s in systems} == {world.system, world.other_system}
     sa = next(s for s in systems if s["code"] == world.system)
     assert sa["client"] == "CL-DEMO" and sa["domain"] == "digital"
+    assert (sa["name"], sa["project_name"], sa["client_name"]) == (
+        "Order tracking",
+        "Demo project",
+        "Northwind Quillfeather",
+    )
     assert sa["product_repos"] == [
         {"name": "orders-api", "github_full_name": "example-org/orders-api", "kind": "product"}
     ]

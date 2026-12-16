@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { HANDLED_ROUTES } from '../mocks/handlers';
 import { USERS } from '../mocks/fixtures';
 import type { ResponseMap } from './types';
-import { ADMIN_LIST_ROUTES, ADMIN_ROUTES } from './admin';
+import { ADMIN_LIST_ROUTES, ADMIN_PATCH_ROUTES, ADMIN_ROUTES } from './admin';
 
 const spec = JSON.parse(
   readFileSync(resolve(__dirname, '../../../services/insights/openapi/openapi.json'), 'utf8'),
@@ -92,14 +92,22 @@ describe('contract with services/insights/openapi/openapi.json', () => {
     expect(names.filter((n) => !declared.includes(n))).toEqual([]);
   });
 
-  it('the only non-GET routes are the admin POST routes (SDD-09 §1.3, §4.16)', () => {
+  it('the only non-GET routes are the admin POST and PATCH routes (SDD-09 §1.3, §4.16)', () => {
     const writes = HANDLED_ROUTES.filter((r) => r.method !== 'GET');
-    expect(writes.every((r) => r.method === 'POST')).toBe(true);
-    expect(writes.map((r) => r.path).sort()).toEqual([...ADMIN_ROUTES].sort());
+    const posts = writes.filter((r) => r.method === 'POST').map((r) => r.path);
+    const patches = writes.filter((r) => r.method === 'PATCH').map((r) => r.path);
+    expect(posts.length + patches.length).toBe(writes.length);
+    expect(posts.sort()).toEqual([...ADMIN_ROUTES].sort());
+    expect(patches.sort()).toEqual([...ADMIN_PATCH_ROUTES].sort());
   });
 
   it.each(ADMIN_ROUTES)('admin route %s is a POST in the OpenAPI', (path) => {
     expect(spec.paths[path]?.post).toBeDefined();
+  });
+
+  it.each(ADMIN_PATCH_ROUTES)('admin rename route %s is a PATCH in the OpenAPI', (path) => {
+    expect(path.startsWith('/v1/admin/')).toBe(true);
+    expect(spec.paths[path]?.patch).toBeDefined();
   });
 
   it('admin list routes are GETs under /v1/admin/ and are all mocked', () => {

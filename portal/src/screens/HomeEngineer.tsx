@@ -13,7 +13,7 @@ import { TitleBand } from '../components/TitleBand';
 import { env } from '../config/env';
 import { RUN_TEMPLATE } from '../content/commands';
 import { askRoleLabel, signalLabel } from '../content/labels';
-import { browserTimeZone, count, daysAgo, percent, relativeTime } from '../lib/format';
+import { browserTimeZone, count, daysAgo, entityName, percent, relativeTime } from '../lib/format';
 import { RunId } from '../components/RunId';
 import { packStatus, type StatusWord } from '../lib/status';
 
@@ -356,7 +356,7 @@ export default function HomeEngineer() {
                     <ul className="plain-list stack gap-10">
                       {h.data.systems.map((s) => (
                         <li key={s.system} className="row between gap-8">
-                          <span className="mono">{s.system}</span>
+                          <span>{entityName(s.system_name, s.system)}</span>
                           <StatusBadge status={packWords(s)} />
                         </li>
                       ))}

@@ -633,7 +633,7 @@ telemetry: {enabled: true}
 | Key | Type / rule | Req | Default |
 | --- | --- | --- | --- |
 | `schema` | const `tsl-config.v1` | yes | — |
-| `system.code`, `.project`, `.client` | `^[A-Z][A-Z0-9-]{1,31}$`: codes, never names (C-09) | yes | — |
+| `system.code`, `.project`, `.client` | `^[A-Z][A-Z0-9-]{1,31}$`: codes, never names (C-09; names are shown in the portal only) | yes | — |
 | `companion.repo` | `owner/name` | yes | — |
 | `companion.default_branch` | string | no | `main` |
 | `product_repos[]` | 1–10 items | yes | — |

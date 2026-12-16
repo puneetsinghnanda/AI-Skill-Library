@@ -21,7 +21,13 @@ export interface PeriodMeta {
 
 export type ScopeMeta =
   | { level: 'org' }
-  | { level: 'all' | 'systems'; projects: string[]; systems: string[] }
+  | {
+      level: 'all' | 'systems';
+      projects: string[];
+      systems: string[];
+      /** Readable project and system names by code; codes without a name are absent. */
+      names?: Record<string, string>;
+    }
   | { level: 'skills' };
 
 export interface Meta {
@@ -75,6 +81,21 @@ export interface MeRole {
   role: RoleName;
   scope_type: 'org' | 'client' | 'project' | 'system' | 'skill' | 'stage';
   scope: string | null;
+  /** Readable name of the client, project or system the role applies to, if set. */
+  scope_name?: string | null;
+}
+
+/** A system the user can see. `name` is null until an admin names it; the code stays the id. */
+export interface MeSystem {
+  code: string;
+  name?: string | null;
+  domain: string | null;
+}
+
+export interface MeProject {
+  code: string;
+  name?: string | null;
+  systems: MeSystem[];
 }
 
 export interface MeData {
@@ -86,7 +107,7 @@ export interface MeData {
   default_view: ViewName;
   can_switch_view: boolean;
   can_reveal_names: boolean;
-  scope: { projects: { code: string; systems: { code: string; domain: string | null }[] }[] };
+  scope: { projects: MeProject[] };
   app_roles: string[];
 }
 
@@ -307,6 +328,7 @@ export interface PodDetail {
 export interface PodFit {
   pod_id: string;
   system: string;
+  system_name?: string | null;
   checks: {
     key: string;
     required: unknown;
@@ -387,6 +409,7 @@ export interface HomeData {
   waiting: WaitingItem[];
   systems: {
     system: string;
+    system_name?: string | null;
     pack_status: PackStatus | null;
     pack_signed_at: Iso | null;
     days_since_signed: number | null;
@@ -439,6 +462,7 @@ export interface EngUsage {
 export interface EngHealth {
   packs: {
     system: string;
+    system_name?: string | null;
     status: PackStatus | null;
     days_since_signed: number | null;
     drift_files: number | null;
@@ -468,7 +492,9 @@ export interface NextAction {
 export interface RunItem {
   run_id: string;
   project: string | null;
+  project_name?: string | null;
   system: string | null;
+  system_name?: string | null;
   ticket_ref: string | null;
   workflow: string | null;
   workflow_version: string | null;
@@ -630,7 +656,12 @@ export interface ImprovementReport {
     share: number | null;
     workflows: string[];
     positions: number[];
-    references: { system: string | null; run_id: string; step: string; attempt: number }[];
+    references: {
+      system: string | null;
+      run_id: string;
+      step: string;
+      attempt: number;
+    }[];
   }[];
   version_comparison: {
     current: Record<string, number | null>;
@@ -653,6 +684,7 @@ export interface ImprovementReport {
 export type ConsentStatus = 'recorded' | 'withdrawn' | 'none';
 export interface AdminClientRow {
   code: string;
+  name: string;
   consent: {
     status: ConsentStatus;
     ref: string | null;
@@ -663,15 +695,21 @@ export interface AdminClientRow {
   projects: number;
   created_at: Iso | null;
 }
+/** `name` is null for a project or system made before names existed, until an admin sets one. */
 export interface AdminProjectRow {
   code: string;
+  name: string | null;
   client: string;
+  client_name: string;
   systems: number;
 }
 export interface AdminSystemRow {
   code: string;
+  name: string | null;
   project: string;
+  project_name: string | null;
   client: string;
+  client_name: string;
   domain: string;
   companion_repo: string;
   lifecycle_state: string;
@@ -684,6 +722,7 @@ export interface AdminGrantRow {
   role: string;
   scope_type: string;
   scope: string | null;
+  scope_name: string | null;
   status: 'active' | 'revoked';
   granted_at: Iso | null;
   granted_by: string | null;
