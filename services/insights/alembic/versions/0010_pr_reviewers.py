@@ -25,8 +25,9 @@ row a webhook stored, unlinked, while their first sign-in was still open.
 
 `login` is a name: the read role gets every pr_reviewers column but `login` (column grants, as
 for users), and the reveal role reads `login` on the audited name path only (SDD-09 §5.3).
-pull_requests.reviewers_tracked is false for PRs reviewed before this migration: their
-reviewers were never stored.
+pull_requests.reviewers_tracked is false for PRs stored before this migration: their reviewers
+were never stored. The first requested_reviewers list applied to such a PR sets it back to true
+when the PR had no reviews before (the list is then complete).
 
 Rows go with their PR (ON DELETE CASCADE), so run retention needs no change.
 
@@ -127,7 +128,9 @@ def upgrade() -> None:
     _exec("CREATE INDEX ON pr_reviewers (user_id)")  # erasure
     _exec("ALTER TABLE pull_requests ADD COLUMN reviewers_snapshot_at timestamptz")
     _exec("ALTER TABLE pull_requests ADD COLUMN reviewers_tracked boolean NOT NULL DEFAULT true")
-    _exec("UPDATE pull_requests SET reviewers_tracked = false WHERE review_count > 0")
+    # No PR stored so far had its reviewers recorded. The first requested_reviewers list
+    # applied to one makes it recorded again, unless it already had reviews (they are missing).
+    _exec("UPDATE pull_requests SET reviewers_tracked = false")
     # The GitHub numeric id of a user who signed in with GitHub (erasure finds their reviewer
     # rows by it). Not granted to the read role.
     _exec("ALTER TABLE users ADD COLUMN github_id bigint UNIQUE")

@@ -366,14 +366,17 @@ function PrReviewers({ pr }: { pr: Run['pull_requests'][number] }) {
       </p>
     );
   }
-  let unnamed = 0;
   return (
     <>
       <ul className="plain-list stack gap-4" aria-label={`Reviewers of ${pr.repo} #${pr.number}`}>
         {list.map((v, i) => {
-          const name = v.person.display_name ?? v.person.pseudonym ?? `Reviewer ${(unnamed += 1)}`;
+          const name =
+            v.person.display_name ?? v.person.pseudonym ?? `Reviewer ${v.reviewer_no ?? i + 1}`;
           return (
-            <li key={i} className="row between gap-8 small">
+            <li
+              key={v.person.pseudonym ?? `reviewer-${v.reviewer_no ?? i}`}
+              className="row between gap-8 small"
+            >
               <span className={v.person.display_name ? '' : 'mono'}>{name}</span>
               {v.waiting && v.state ? (
                 // Asked to review again after their review: the PR waits on them.

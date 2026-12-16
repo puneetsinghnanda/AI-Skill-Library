@@ -370,6 +370,16 @@ def _reviewer_row(conn: Connection, pr_id: str, gid: int, login: str, sets: str,
     )
 
 
+PR_EVENTS = ("pull_request", "pull_request_review", "pull_request_review_comment")
+
+
+def _pr_number(payload: dict[str, Any]) -> int | None:
+    """The payload's PR number; None when it is missing or not a positive integer."""
+    pr = payload.get("pull_request")
+    n = pr.get("number") if isinstance(pr, dict) else None
+    return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None
+
+
 def _pr_lock(conn: Connection, full_name: str, number: int) -> None:
     """Serialize deliveries for one PR (released at commit).
 
@@ -405,8 +415,14 @@ def _apply_list(
         if stored is not None and at < stored:
             continue  # an older list than the one stored
         tie = stored is not None and at == stored
+        # A PR stored before migration 0010 is not recorded; a full list makes it recorded
+        # unless a review was counted (and so possibly missed) before.
         conn.execute(
-            text("UPDATE pull_requests SET reviewers_snapshot_at = :t WHERE id = CAST(:p AS uuid)"),
+            text(
+                "UPDATE pull_requests SET reviewers_snapshot_at = :t, "
+                "reviewers_tracked = reviewers_tracked OR review_count = 0 "
+                "WHERE id = CAST(:p AS uuid)"
+            ),
             {"p": pr_id, "t": at},
         )
         for gid, login in people:
@@ -739,24 +755,29 @@ def handle(
                 metrics.CATALOGUE_UNSYNCED.set(1)
         else:
             repos = _repos(conn, full_name)
+            number = _pr_number(payload)
             if not repos:
                 result, status = "unknown_repo", 204
+            elif event in PR_EVENTS and number is None:
+                result, status = "ignored", 204  # no PR number: nothing to join it to
             elif event == "pull_request" and action.startswith("review_request"):
-                _pr_lock(conn, full_name, int(payload["pull_request"]["number"]))
+                assert number is not None  # noqa: S101
+                _pr_lock(conn, full_name, number)
                 result, status = _review_request(conn, payload, full_name, repos), 200
             elif event == "pull_request":
+                assert number is not None  # noqa: S101
                 pr = payload["pull_request"]
-                _pr_lock(conn, full_name, int(pr["number"]))
+                _pr_lock(conn, full_name, number)
                 result, status = (
                     _pull_request(conn, action, payload, full_name, repos),
                     200,
                 )
                 if result == "stored":  # the PR's requested reviewers, also those set at opening
-                    pr_ids = _pr_ids(conn, repos, int(pr["number"]))
-                    _apply_kept_list(conn, full_name, int(pr["number"]), pr_ids)
+                    pr_ids = _pr_ids(conn, repos, number)
+                    _apply_kept_list(conn, full_name, number, pr_ids)
                     _review_snapshot(conn, pr_ids, pr)
             elif event in ("pull_request_review", "pull_request_review_comment"):
-                number = int((payload.get("pull_request") or {}).get("number", 0))
+                assert number is not None  # noqa: S101
                 _pr_lock(conn, full_name, number)
                 result, status = _review(conn, event, payload, repos), 200
             else:

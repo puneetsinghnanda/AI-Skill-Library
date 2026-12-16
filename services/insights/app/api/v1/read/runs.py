@@ -544,6 +544,15 @@ def run_detail(
         person = {"pseudonym": v.pseudonym, "display_name": None}
         d = {"person": person, "state": v.review_state, "waiting": bool(v.waiting)}
         by_pr.setdefault(v.pr_id, []).append((d, v))
+    # A reviewer with no portal user is "Reviewer N", numbered once per run by GitHub id, so
+    # the same person has the same number on every PR (the id itself is not returned).
+    numbers: dict[int, int] = {}
+    for x in prs:
+        for d, v in by_pr.get(x.id, []):
+            if v.user_id is None:
+                d["reviewer_no"] = numbers.setdefault(int(v.github_id), len(numbers) + 1)
+            else:
+                d["reviewer_no"] = None
     data = {
         "run": item,
         "pack": {

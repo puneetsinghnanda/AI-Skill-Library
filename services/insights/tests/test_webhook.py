@@ -1579,15 +1579,93 @@ def test_request_before_pr_row_is_kept_until_opened(
             == 0
         )
 
-    # A kept list names a person: erasing them drops it.
+    # A kept list names a person: erasing them drops their login only; the list stays.
     gid = random.randint(1_000_000, 9_999_999)
     pseudonym = _github_user(owner_db, migrated, gid, "kept-rev", "Kept Reviewer")
     other = random.randint(10_000, 99_999)
-    kept = _pr_event("review_requested", other, now_iso(), [_gh(gid, "kept-rev"), rev])
+    kept = _pr_event("review_requested", other, now_iso(-30), [_gh(gid, "kept-rev"), rev])
     assert send(client, "pull_request", kept).status_code == 200
-    q = text("SELECT count(*) FROM pr_review_lists_pending WHERE number = :n")
-    with owner_db.connect() as c:
-        assert c.execute(q, {"n": other}).scalar_one() == 1
     assert admin_main(["user", "erase", pseudonym], migrated) == 0
     with owner_db.connect() as c:
-        assert c.execute(q, {"n": other}).scalar_one() == 0
+        people_kept = c.execute(
+            text("SELECT people FROM pr_review_lists_pending WHERE number = :n"), {"n": other}
+        ).scalar_one()
+    assert sorted(people_kept, key=lambda p: p["id"]) == [
+        {"id": 9201, "login": "late-rev"},
+        {"id": gid, "login": None},
+    ]
+    opened = _pr_event("opened", other, now_iso(-40), [], marker)
+    assert send(client, "pull_request", opened).status_code == 200
+    assert _rows(owner_db, other) == {9201: ("late-rev", None, True), gid: (None, None, True)}
+
+
+def test_anonymous_reviewer_numbers_are_per_run(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+) -> None:
+    """ "Reviewer N" is the same person on every PR of the run."""
+    run_id = _linked_run(client, token, people, world, migrated)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    n1, n2 = sorted(random.sample(range(10_000, 99_999), 2))
+    x, y = _gh(9301, "anon-x"), _gh(9302, "anon-y")
+    for n, listed in [(n1, [x]), (n2, [y, x])]:
+        opened = _pr_event("opened", n, now_iso(-60), listed, marker)
+        assert send(client, "pull_request", opened).status_code == 200
+    h = bearer(token(people["englead"].oid, people["englead"].roles, client="portal"))
+    prs = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]["pull_requests"]
+    by_number = {pr["number"]: sorted(r["reviewer_no"] for r in pr["reviewers"]) for pr in prs}
+    assert by_number == {n1: [1], n2: [1, 2]}  # anon-x is Reviewer 1 on both
+    assert "9301" not in json.dumps(prs)  # the GitHub id is not returned
+
+
+def test_payload_without_pr_number_is_ignored(client: TestClient, hook: int) -> None:
+    for action in ("review_requested", "opened"):
+        p = _pr_event(action, 1, now_iso(), [])
+        del p["pull_request"]["number"]
+        assert send(client, "pull_request", p).status_code == 204
+    review = _review_event(1, _gh(9401, "rev"), "approved", now_iso(), [])
+    review["pull_request"]["number"] = "12"
+    assert send(client, "pull_request_review", review).status_code == 204
+
+
+def test_pr_from_before_migration_is_recorded_after_a_full_list(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+    owner_db: Engine,
+) -> None:
+    """Migration 0010 marks stored PRs not recorded; a full list makes one recorded again,
+    unless it had reviews before (they are missing)."""
+    run_id = _linked_run(client, token, people, world, migrated)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    quiet, reviewed = sorted(random.sample(range(10_000, 99_999), 2))
+    for n in (quiet, reviewed):
+        opened = _pr_event("opened", n, now_iso(-600), [], marker)
+        assert send(client, "pull_request", opened).status_code == 200
+    with owner_db.begin() as c:  # as migration 0010 leaves PRs stored before it
+        c.execute(
+            text(
+                "UPDATE pull_requests SET reviewers_tracked = false, "
+                "review_count = CASE WHEN number = :r THEN 1 ELSE 0 END "
+                "WHERE number IN (:q, :r)"
+            ),
+            {"q": quiet, "r": reviewed},
+        )
+    h = bearer(token(people["englead"].oid, people["englead"].roles, client="portal"))
+
+    def recorded() -> dict[int, bool]:
+        prs = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]["pull_requests"]
+        return {pr["number"]: pr["reviewers_recorded"] for pr in prs}
+
+    assert recorded() == {quiet: False, reviewed: False}
+    for n in (quiet, reviewed):
+        req = _pr_event("review_requested", n, now_iso(-60), [_gh(9501, "rev-q")])
+        assert send(client, "pull_request", req).status_code == 200
+    assert recorded() == {quiet: True, reviewed: False}

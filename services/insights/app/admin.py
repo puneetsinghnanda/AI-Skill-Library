@@ -161,11 +161,16 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
                     {"u": uid, "gid": row.old_gid},
                 )
                 if row.old_gid is not None:  # lists kept for PRs not stored yet
+                    # Only this person's login goes; the list and the others in it stay.
                     conn.execute(
                         text(
-                            "DELETE FROM pr_review_lists_pending WHERE people @> CAST(:j AS jsonb)"
+                            "UPDATE pr_review_lists_pending SET people = ("
+                            "SELECT jsonb_agg(CASE WHEN (p->>'id')::bigint = :gid "
+                            "THEN jsonb_set(p, '{login}', 'null') ELSE p END) "
+                            "FROM jsonb_array_elements(people) AS p) "
+                            "WHERE people @> CAST(:j AS jsonb)"
                         ),
-                        {"j": json.dumps([{"id": int(row.old_gid)}])},
+                        {"gid": int(row.old_gid), "j": json.dumps([{"id": int(row.old_gid)}])},
                     )
                 audit(conn, SVC_ENTRA_SYNC_ID, "erase_user", "user", a.pseudonym)
         _out({"pseudonym": a.pseudonym, "erased": bool(uid)})

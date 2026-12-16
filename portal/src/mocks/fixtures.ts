@@ -1458,6 +1458,7 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
                       },
                       state: 'approved' as const,
                       waiting: false,
+                      reviewer_no: null,
                     },
                     {
                       person: {
@@ -1466,6 +1467,7 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
                       },
                       state: 'commented' as const,
                       waiting: false,
+                      reviewer_no: 1,
                     },
                   ]
                 : [
@@ -1476,6 +1478,7 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
                       },
                       state: 'changes_requested' as const,
                       waiting: true,
+                      reviewer_no: null,
                     },
                     {
                       person: {
@@ -1484,6 +1487,7 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
                       },
                       state: null,
                       waiting: true,
+                      reviewer_no: null,
                     },
                   ],
             reviewers_recorded: r.pr.state !== 'merged',

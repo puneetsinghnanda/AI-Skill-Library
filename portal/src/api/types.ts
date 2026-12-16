@@ -625,8 +625,14 @@ export interface RunDetail {
      * their display_name is the GitHub @login. */
     /** `state`: last review, null before any; `waiting`: the PR waits on them (a request, or a
      * re-request after their review). */
-    reviewers: { person: Person; state: PrReviewerState | null; waiting: boolean }[];
-    /** False when the PR was reviewed before the service stored reviewers. */
+    reviewers: {
+      person: Person;
+      state: PrReviewerState | null;
+      waiting: boolean;
+      /** A reviewer with no portal user: "Reviewer N", the same N on every PR of the run. */
+      reviewer_no: number | null;
+    }[];
+    /** False when the PR's reviewers were not all stored (it predates reviewer recording). */
     reviewers_recorded: boolean;
   }[];
   step_metrics: StepMetricsTotals | null;

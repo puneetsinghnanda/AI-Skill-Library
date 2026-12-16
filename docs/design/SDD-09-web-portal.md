@@ -393,7 +393,7 @@ Route `/runs/:runId`, Engineer view only. Calls `GET /v1/runs/{run_id}`.
 | Check record panel for the chosen step | `steps[i].attempts[last].record{decided_by, key_id, verification_sha256, signals S1–S6, gate_failures, caps, reasons, findings, findings_dropped, ci_verified}` |
 | Open question card | `questions[]{question_id, step, blocking, ask_role, evidence_ref, age_s, file_url}`; no question text (X-06) |
 | Approvals | `approvals[]{gate, reason_code, requested_at, decision, approver, recorded_at}` |
-| Pull requests, with reviewers and approvers | `pull_requests[]{repo, number, state, url, ci_result, reviewers[]{person, state, waiting}, reviewers_recorded}`; `state` is the last review (`approved`, `changes_requested`, `commented`, `dismissed`, or null before any), decisions first; `waiting` that the PR waits on them ("Review requested", with the earlier review when re-requested). A reviewer's name, or the GitHub `@login` of one with no portal user, only on the name path (§5.3), counted in the same audit row; otherwise the pseudonym, or "Reviewer N". `reviewers_recorded` is false for a PR reviewed before reviewers were stored: the card says "Reviewers not recorded for this PR" when the list is empty, else "Earlier reviews not recorded" under the list |
+| Pull requests, with reviewers and approvers | `pull_requests[]{repo, number, state, url, ci_result, reviewers[]{person, state, waiting, reviewer_no}, reviewers_recorded}`; `state` is the last review (`approved`, `changes_requested`, `commented`, `dismissed`, or null before any), decisions first; `waiting` that the PR waits on them ("Review requested", with the earlier review when re-requested). A reviewer's name, or the GitHub `@login` of one with no portal user, only on the name path (§5.3), counted in the same audit row; otherwise the pseudonym, or "Reviewer N" (`reviewer_no`: numbered once per run by GitHub id, so the same person has the same N on every PR; the id is not returned). `reviewers_recorded` is false for a PR stored before reviewers were recorded, until a full requested-reviewers list arrives for a PR that had no reviews yet: the card says "Reviewers not recorded for this PR" when the list is empty, else "Earlier reviews not recorded" under the list |
 | Tokens and cost | `usage{tokens_in, tokens_out, cost_usd}` (M-32) |
 
 ### 4.15 Persona map (board PersonaMap)
@@ -788,7 +788,7 @@ Run outside scope or unknown → `E-API-04`. `is_partial` runs show "Some events
      "approver": null, "recorded_at": null}],
   "pull_requests": [{"repo": "orders-api", "number": 482, "state": "open", "draft": false,
      "url": "https://github.com/<org>/<repo>/pull/482", "ci_result": "pass?",
-     "reviewers": [{"person": {"pseudonym": "eng-7a1c", "display_name": null}, "state": "approved", "waiting": false}],
+     "reviewers": [{"person": {"pseudonym": "eng-7a1c", "display_name": null}, "state": "approved", "waiting": false, "reviewer_no": null}],
      "reviewers_recorded": true}],
   "step_metrics": {"attempts": 5, "retries": 1, "measured_attempts": 5, "token_attempts": 5,
      "ai_ms": 1080000, "wait_s": 378, "calls": 115, "subagent_calls": 25,
