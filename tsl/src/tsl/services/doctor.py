@@ -410,13 +410,16 @@ def doctor(
         checks.append(_chk("key", "fail", exc.code, "tsl login"))
     stats = rt.outbox().stats()
     age = rt.outbox().oldest_pending_age()
-    ok = stats["dead"] == 0 and (age is None or age < timedelta(hours=24))
+    blocked = stats["auth_blocked"]
+    ok = stats["dead"] == 0 and not blocked and (age is None or age < timedelta(hours=24))
     checks.append(
         _chk(
             "outbox",
             "pass" if ok else "warn",
-            f"{stats['pending']} pending, {stats['dead']} dead",
-            "tsl events flush",
+            f"{stats['pending']} pending"
+            + (f" ({blocked} waiting on login)" if blocked else "")
+            + f", {stats['dead']} dead",
+            "tsl login" if blocked else "tsl events flush",
         )
     )
     from tsl.approvals import ide_questions

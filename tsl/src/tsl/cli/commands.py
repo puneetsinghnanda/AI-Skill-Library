@@ -180,6 +180,7 @@ SENDS_EVENTS = {
     "gate",
     "pr",
     "pr_sync",
+    "next_",  # in code mode it starts and decides steps (step.started, step.decided)
 }
 
 

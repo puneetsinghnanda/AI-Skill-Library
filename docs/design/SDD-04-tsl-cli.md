@@ -707,7 +707,7 @@ CREATE TABLE event (
   attempts        INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TEXT NOT NULL,
   lease_until     TEXT,
-  last_error      TEXT,                           -- code only, e.g. 'HTTP-503', 'E-SCH'
+  last_error      TEXT,                           -- code only, e.g. 'HTTP-503', 'E-SCH', 'AUTH'
   created_at      TEXT NOT NULL,
   sent_at         TEXT
 );
@@ -719,8 +719,10 @@ CREATE INDEX event_due ON event (status, next_attempt_at);
 **Enqueue** (any command): build the body, validate it against its event schema, and check the free-text rules (Doc 5 §5.3: ≤ 200 chars, deny list). Then `INSERT`. An invalid body raises E-INT-01 in tests. In production it logs and drops that single event with a `hook.log` line, because sending bad data is worse than losing one metric.
 
 **Flush:** at session start and end (hooks), after every run-changing command (`state start`, `state resume`,
-`state cancel`, `state unlock`, `decide`, `approve`, `pr`; best effort, silent, never fails the command, so the portal
-shows run changes without waiting for the session to end), and on `tsl events flush`.
+`state cancel`, `state unlock`, `next`, `decide`, `gate`, `pr`, `pr-sync`; best effort, silent, never fails the command, so the portal
+shows run changes without waiting for the session to end), and on `tsl events flush`. The send after a run-changing command
+is a quick send: it runs only when an event is due and not held for sign-in (`last_error='AUTH'`), caps each POST at 2 s,
+and on a 401 holds the batch for sign-in without a token refresh; the session hooks and `tsl events flush` refresh.
 
 ```text
 deadline = now + max_seconds (session hooks: 1.5 s; run-changing commands: 2 s; CLI: 30 s)
@@ -731,10 +733,12 @@ loop while now < deadline:
     mark rows status='sending', lease_until = now + 60 s
   COMMIT
   if no rows: break
-  token = silent token (SDD-07 §4.4); none -> release rows, return E-AUTH-01
+  token = silent token (SDD-07 §4.4); provider unreachable (E-NET-02) -> as a network failure below;
+    none -> release rows with last_error='AUTH' (attempts unchanged), return E-AUTH-01
   POST /v1/events {events: rows}
   202 -> accepted and duplicates -> 'sent'; rejected E-ING-02 -> 'pending' with back-off (SDD-08 §4.3); other rejected -> 'dead' with code
-  401 -> one silent refresh and retry once; else release, return E-AUTH-01
+  401 -> one silent refresh and retry once; else release with last_error='AUTH', return E-AUTH-01
+  any answer but 401 -> clear last_error='AUTH' on every queued row (the token works)
   413 -> split the batch in half and retry
   429/5xx/timeout -> attempts+1; next_attempt_at = now + min(2^attempts s, 300 s) or Retry-After
 ```

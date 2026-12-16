@@ -46,6 +46,21 @@ def test_doctor(world: World) -> None:
     assert code == 3 and env is not None and env["code"] == "E-ENV-01"
 
 
+def test_doctor_outbox_names_events_waiting_on_login(world: World) -> None:
+    box = world.rt().outbox()
+    box.enqueue("hook.decision", {"hook": "pre-tool", "decision": "allow", "code": None})
+
+    def no_token(force: bool) -> str:
+        raise TslError("E-AUTH-01")
+
+    box.flush(no_token, world.insights.post_events, 5)
+    _, env, _, err = world.cli(["doctor", "--json"])
+    assert env is not None, err
+    chk = {c["id"]: c for c in env["data"]["checks"]}["outbox"]
+    assert chk["status"] == "warn" and "1 waiting on login" in chk["detail"]
+    assert chk["fix"] == "tsl login"
+
+
 def _doctor_login(world: World) -> tuple[int, dict[str, Any], dict[str, str]]:
     code, env, _, err = world.cli(["doctor", "--json"])
     assert env is not None, err

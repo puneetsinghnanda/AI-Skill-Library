@@ -51,6 +51,8 @@ LEASE = timedelta(seconds=60)
 MAX_BACKOFF = 300
 # Per-event ingest codes that keep the event queued instead of dead (SDD-08 §4.3)
 KEEP_QUEUED = frozenset({"E-ING-02"})
+# last_error of events held back because the token could not be got or refreshed
+AUTH = "AUTH"
 
 
 class InvalidEvent(ValueError):
@@ -221,12 +223,22 @@ class Outbox:
 
     def stats(self) -> dict[str, Any]:
         if not self.path.exists():
-            return {"pending": 0, "dead": 0, "oldest_pending_at": None, "sent": 0}
+            return {
+                "pending": 0,
+                "dead": 0,
+                "oldest_pending_at": None,
+                "sent": 0,
+                "auth_blocked": 0,
+            }
         c = self._conn()
         try:
             rows = dict(c.execute("SELECT status, COUNT(*) FROM event GROUP BY status").fetchall())
             oldest = c.execute(
                 "SELECT MIN(created_at) FROM event WHERE status IN ('pending','sending')"
+            ).fetchone()[0]
+            auth_blocked = c.execute(
+                "SELECT COUNT(*) FROM event WHERE status IN ('pending','sending') AND last_error=?",
+                (AUTH,),
             ).fetchone()[0]
         finally:
             c.close()
@@ -235,7 +247,28 @@ class Outbox:
             "dead": int(rows.get("dead", 0)),
             "sent": int(rows.get("sent", 0)),
             "oldest_pending_at": oldest,
+            "auth_blocked": int(auth_blocked),
         }
+
+    def due(self) -> int:
+        """Events a send would try now, leaving out those held for sign-in (they wait for a full
+        flush: session start or end, `tsl events flush`, or a new event's send)."""
+        if not self.path.exists():
+            return 0
+        now = iso(self.clock())
+        c = self._conn()
+        try:
+            return int(
+                c.execute(
+                    "SELECT COUNT(*) FROM event WHERE "
+                    "((status='pending' AND next_attempt_at <= ?) "
+                    "OR (status='sending' AND lease_until < ?)) "
+                    "AND (last_error IS NULL OR last_error != ?)",
+                    (now, now, AUTH),
+                ).fetchone()[0]
+            )
+        finally:
+            c.close()
 
     def events(self, status: str | None = None) -> list[dict[str, Any]]:
         if not self.path.exists():
@@ -325,8 +358,11 @@ class Outbox:
                     (attempts, iso(now + timedelta(seconds=delay)), error, eid),
                 )
             else:
+                # no attempt counted (a login unblocks it at once); keep any earlier error code
                 c.execute(
-                    "UPDATE event SET status='pending', lease_until=NULL WHERE event_id=?", (eid,)
+                    "UPDATE event SET status='pending', lease_until=NULL, "
+                    "last_error=COALESCE(?, last_error) WHERE event_id=?",
+                    (error, eid),
                 )
 
     def flush(
@@ -334,8 +370,11 @@ class Outbox:
         token: Callable[[bool], str],
         post: Callable[[str, list[dict[str, Any]]], HttpResult],
         max_seconds: float = 30.0,
+        refresh: bool = True,
     ) -> FlushResult:
-        """SDD-04 §8.3. `token(force_refresh)` raises TslError E-AUTH-01 when it cannot refresh."""
+        """SDD-04 §8.3. `token(force_refresh)` raises TslError E-AUTH-01 when it cannot refresh,
+        E-NET-02 when the sign-in provider cannot be reached. With ``refresh`` False a 401 holds
+        the batch for sign-in without a refresh (the quick send after a run-changing command)."""
         res = FlushResult()
         deadline = time.monotonic() + max_seconds
         c = self._conn()
@@ -355,7 +394,7 @@ class Outbox:
                     }
                     for r in rows
                 ]
-                if not self._send(c, batch, token, post, res):
+                if not self._send(c, batch, token, post, res, refresh):
                     break
             self.housekeep(c)
         finally:
@@ -375,38 +414,41 @@ class Outbox:
         token: Callable[[bool], str],
         post: Callable[[str, list[dict[str, Any]]], HttpResult],
         res: FlushResult,
+        refresh: bool = True,
     ) -> bool:
         ids = [e["event_id"] for e in batch]
         try:
             tok = token(False)
-        except TslError:
-            self._release(c, ids, None, backoff=False)
-            res.auth_failed = True
-            return False
+        except TslError as exc:
+            return self._token_failed(c, ids, exc, res)
         try:
             r = post(tok, batch)
             if r.status == 401:
+                if not refresh:
+                    return self._held_for_sign_in(c, ids, res)
                 try:
                     tok = token(True)
-                except TslError:
-                    self._release(c, ids, None, backoff=False)
-                    res.auth_failed = True
-                    return False
+                except TslError as exc:
+                    return self._token_failed(c, ids, exc, res)
                 r = post(tok, batch)
                 if r.status == 401:
-                    self._release(c, ids, None, backoff=False)
-                    res.auth_failed = True
-                    return False
+                    return self._held_for_sign_in(c, ids, res)
         except InsightsUnavailable:
             self._release(c, ids, "NET", backoff=True)
             res.offline = True
             return False
+        # the service took the token: no event still waits on a login
+        c.execute(
+            "UPDATE event SET last_error=NULL "
+            "WHERE last_error=? AND status IN ('pending','sending')",
+            (AUTH,),
+        )
         if r.status == 413 and len(batch) > 1:
             self._release(c, ids, None, backoff=False)
             half = len(batch) // 2
-            return self._send(c, self._relock(c, batch[:half]), token, post, res) and self._send(
-                c, self._relock(c, batch[half:]), token, post, res
-            )
+            return self._send(
+                c, self._relock(c, batch[:half]), token, post, res, refresh
+            ) and self._send(c, self._relock(c, batch[half:]), token, post, res, refresh)
         if r.status == 202 and isinstance(r.body, dict):
             now = iso(self.clock())
             rejected = {
@@ -447,6 +489,22 @@ class Outbox:
                 retry_after = None
         self._release(c, ids, f"HTTP-{r.status}", backoff=True, retry_after=retry_after)
         res.offline = True
+        return False
+
+    def _token_failed(
+        self, c: sqlite3.Connection, ids: list[str], exc: TslError, res: FlushResult
+    ) -> bool:
+        """No token: a sign-in provider that cannot be reached (E-NET-02) is a network failure,
+        with back-off; anything else holds the events for sign-in."""
+        if exc.code == "E-NET-02":
+            self._release(c, ids, "NET", backoff=True)
+            res.offline = True
+            return False
+        return self._held_for_sign_in(c, ids, res)
+
+    def _held_for_sign_in(self, c: sqlite3.Connection, ids: list[str], res: FlushResult) -> bool:
+        self._release(c, ids, AUTH, backoff=False)
+        res.auth_failed = True
         return False
 
     def _relock(self, c: sqlite3.Connection, batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
