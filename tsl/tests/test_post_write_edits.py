@@ -138,7 +138,7 @@ def test_only_edit_gets_feedback(world: World) -> None:
 
 def test_a_passing_version_starts_the_count_again(world: World) -> None:
     # A long but correct change: failing edits, a passing version, more failing edits. The cap
-    # is for edits failing in a row, so none of them is rejected (Sparsh, PR #112).
+    # is for edits failing in a row, so none of them is rejected (PR #112 review).
     run_id, art, good = _written(world)
     bad = _broken(good)
     for i in range(8):

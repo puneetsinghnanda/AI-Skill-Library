@@ -13,10 +13,9 @@ from tsl.approvals import approvals_md, questions_md
 from tsl.core.clock import iso, parse_iso
 from tsl.core.errors import TslError
 from tsl.core.hashing import sha256_file
-from tsl.core.jsonio import dump_yaml, dumps, read_json, write_json
+from tsl.core.jsonio import dump_yaml, dumps, read_json
 from tsl.core.paths import (
     approvals_path,
-    feedback_path,
     lock_path,
     questions_path,
     snapshot_path,
@@ -538,20 +537,16 @@ def _apply_decision(
     if decision == "changes" and target:
         last = latest(ctx.step(target))
         if last is not None:
-            fb = {
-                "schema": "feedback.v1",
-                "run_id": ctx.run_id,
-                "step": target,
-                "from_attempt": int(last["n"]),
-                "kind": "rework",
-                "gate_failures": [],
-                "findings": [],
-                "dropped": [],
-                "must_resolve": [],
-                "comment_sha256": block["comment_sha256"],
-                "comment": entry.get("comment"),
-            }
-            write_json(ctx.comp.path(feedback_path(ctx.run_id, target, int(last["n"]))), fb)
+            from tsl.state.recover import rework_feedback
+
+            rework_feedback(
+                ctx.comp,
+                ctx.run_id,
+                target,
+                int(last["n"]),
+                entry.get("comment"),
+                block["comment_sha256"],
+            )
     stale: list[str] = []
     if decision == "reject" and target and kind == "workflow":
         stale = [target, *wfmod.downstream(ctx.snapshot, target)]
@@ -720,6 +715,10 @@ def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, 
         if not memod.has_grant(me, {"tech_lead"}, comp.config.system.code):
             raise
     prev = ctx.state["status"]
+    # The product clones stay as they are: the developer decides what to do with their edits,
+    # and a new run's first code step refuses a clone with uncommitted changes (#110). The run's
+    # local branches, named here, keep its checkpoint commits (never pushed).
+    branches = {r: str(b["name"]) for r, b in sorted((ctx.state.get("branch") or {}).items())}
 
     def apply(st: dict[str, Any]) -> None:
         st["status"], st["end_reason"] = "COMPLETED", "cancelled"
@@ -742,6 +741,7 @@ def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, 
         "status": "COMPLETED",
         "end_reason": "cancelled",
         "repaired": repaired,
+        "branches": branches,
     }
 
 

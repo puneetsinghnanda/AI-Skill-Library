@@ -556,6 +556,8 @@ These commands follow the envelope, exit codes and global options of this docume
 | Command | Args (summary) | Owner | Exit codes |
 | --- | --- | --- | --- |
 | `tsl state cancel` | `<run_id> --reason <text>` (run owner or tech lead) | SDD-02 §12 | 0; 3 (E-RUN-04, E-RUN-06); 10 |
+| `tsl state retry` | `<run_id> --step <step> --reason <text> [--take-over]` (run owner) | SDD-02 §8.3 | 0; 1 (E-USE-01); 3 (E-RUN-04, E-RUN-05, E-RUN-06, E-RUN-11) |
+| `tsl state rewind` | `<run_id> --to <step> --note <text> [--take-over]` (run owner) | SDD-02 §8.3 | 0; 1 (E-USE-01); 3 (E-RUN-04, E-RUN-05, E-RUN-06, E-RUN-11) |
 | `tsl state repair` | `<run_id>` | SDD-02 §11.3 | 0; 3 (E-RUN-04) |
 | `tsl state repin` | `<run_id>` | SDD-02 §11.4 | 0; 3 (E-RUN-04, E-RUN-05) |
 | `tsl state resume --take-over` | `<run_id> --take-over` | SDD-02 §11.2 | As `state resume` |

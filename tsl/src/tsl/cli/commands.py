@@ -650,6 +650,39 @@ def state_cancel(run_id: str, reason: Annotated[str, typer.Option("--reason")]) 
     return emit_ok(f"Run {run_id} cancelled", cancel(rt(), comp(), run_id, reason))
 
 
+@state_app.command("retry")
+@command
+def state_retry(
+    run_id: str,
+    step: Annotated[str, typer.Option("--step", help="The step whose attempt never finished")],
+    reason: Annotated[str, typer.Option("--reason", help="Why it did not finish")],
+    take_over: Annotated[bool, typer.Option("--take-over")] = False,
+) -> int:
+    """Run a step again as a new attempt on the same inputs (SDD-02 §8.3)."""
+    from tsl.state.recover import retry
+
+    data, warnings = retry(rt(), comp(), run_id, step, reason, take_over)
+    return emit_ok(
+        f"{step} runs again as attempt {data['next_attempt']}", data, warnings, f"tsl next {run_id}"
+    )
+
+
+@state_app.command("rewind")
+@command
+def state_rewind(
+    run_id: str,
+    to: Annotated[str, typer.Option("--to", help="The earlier step to run again")],
+    note: Annotated[str, typer.Option("--note", help="What that step must change")],
+    take_over: Annotated[bool, typer.Option("--take-over")] = False,
+) -> int:
+    """Go back to an earlier step with a note: it and every step after it run again."""
+    from tsl.state.recover import rewind
+
+    data, warnings = rewind(rt(), comp(), run_id, to, note, take_over)
+    later = f" and {', '.join(data['rerun'])}" if data["rerun"] else ""
+    return emit_ok(f"{to}{later} run again", data, warnings, f"tsl next {run_id}")
+
+
 @state_app.command("repair")
 @command
 def state_repair(run_id: str) -> int:

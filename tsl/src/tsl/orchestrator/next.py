@@ -98,6 +98,11 @@ def pending_cause(ctx: RunCtx, sid: str) -> str:
     if st["status"] == "STALE":
         return "stale_rerun"
     a = latest(st)
+    # tsl state retry / rewind that replaced this step's last attempt (SDD-02 §8.3). Matched by
+    # attempt number: a later attempt of the same second must not take the cause again.
+    for r in reversed(ctx.state.get("recoveries", [])):
+        if r.get("step") == sid and a is not None and int(r["attempt"]) == int(a["n"]):
+            return "manual_retry" if r["kind"] == "retry" else "rewind"
     for g in reversed(ctx.state.get("gates", [])):
         if (
             g.get("step") == sid
@@ -164,11 +169,9 @@ def _open_attempt(ctx: RunCtx, sid: str, cause: str) -> None:
         if prev is not None:
             archive_attempt(ctx, sid, prev)
         fb = None
-        if prev is not None and prev.get("outcome") in (
-            "RETRY",
-            "ESCALATE",
-            "PASS",
-            "PASS-WITH-FINDINGS",
+        if prev is not None and (
+            prev.get("outcome") in ("RETRY", "ESCALATE", "PASS", "PASS-WITH-FINDINGS")
+            or cause == "rewind"  # the note, also on an attempt that never finished
         ):
             fp = feedback_path(ctx.run_id, sid, int(prev["n"]))
             fb = fp if ctx.comp.path(fp).is_file() else None
@@ -236,6 +239,22 @@ def _ensure_branches(ctx: RunCtx) -> dict[str, Any]:
         g = Git(clone)
         name = f"tsl/{ctx.ticket}/{ctx.run_id}"
         try:
+            from tsl.state.recover import run_work_pathspec
+
+            # run(), not out(): out() strips, which cuts the status column of the first line
+            dirty = g.run("status", "--porcelain", *run_work_pathspec()).stdout.rstrip("\n")
+            if g.resolve(name) is None and dirty:
+                # Another run's half-done edits would be carried into this run's branch, or
+                # break the checkout (#110). tsl state cancel leaves them to the developer.
+                first = dirty.splitlines()[0][3:]
+                raise TslError(
+                    "E-GIT-01",
+                    op="checkout",
+                    detail=f"{repo.name} has uncommitted changes ({first}"
+                    + (", ..." if len(dirty.splitlines()) > 1 else "")
+                    + "), so this run would start on them",
+                    next=f"git -C {clone} stash -u (or commit them), then tsl next {ctx.run_id}",
+                )
             base = g.resolve(f"origin/{repo.default_branch}") or g.head()
             if g.resolve(name) is None:
                 g.run("checkout", "-q", "-b", name, base)

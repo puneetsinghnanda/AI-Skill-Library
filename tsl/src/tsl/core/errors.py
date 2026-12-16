@@ -349,7 +349,8 @@ CATALOGUE: dict[str, ErrorDef] = {
             "E-LOCK-01",
             BLOCKED,
             "{ticket} / {workflow} is locked by {holder} in {run_id}.",
-            "Resume if yours; else ask a tech lead to release (tsl state unlock)",
+            "Resume it if it is yours, or end it with tsl state cancel <run> --reason ... (frees "
+            "the lock at once); else ask a tech lead to release it (tsl state unlock)",
         ),
         _d(
             "E-LOCK-02",

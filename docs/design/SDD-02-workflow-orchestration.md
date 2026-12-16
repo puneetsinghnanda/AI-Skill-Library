@@ -363,7 +363,7 @@ New fields are additive to Doc 5 §3.4.
 | `prs[]` | list | `{repo, number, url, draft}` |
 | `created_at`, `updated_at`, `heartbeat_at` | ISO 8601 UTC | |
 
-`cause` values: `first`, `retry_checks`, `retry_review`, `retry_verifier`, `input_answered`, `gate_changes`, `gate_reject`, `stale_rerun`, `repin`. The `cause` is also sent in `step.decided` (§12). SDD-11 needs it to tell a first try from a retry.
+`cause` values: `first`, `retry_checks`, `retry_review`, `retry_verifier`, `input_answered`, `gate_changes`, `gate_reject`, `stale_rerun`, `repin`, `manual_retry` and `rewind` (§8.3). The `cause` is also sent in `step.decided` (§12). SDD-11 needs it to tell a first try from a retry.
 
 ```json
 {
@@ -596,6 +596,34 @@ Rules:
 - The next artifact's envelope must list `resolves: [{id: F-2, how: "..."}]` for every id in `must_resolve` (additive envelope field). Missing entries fail H2.
 - `tsl review prepare` gives the reviewer the previous findings, so it can check they are fixed.
 - If the same finding id (same severity and the same citation) comes back on the next attempt, `tsl decide` escalates at once instead of spending the remaining budget.
+
+### 8.3 Recovering a run after a step failed
+
+A run never has to start again because one step failed: the steps that passed stay as they are, reviewed and recorded (issue #110). What to use depends on how the step failed:
+
+| The step | Use | What happens |
+| --- | --- | --- |
+| Was judged by `tsl decide` and can still retry (RETRY) | Nothing: `tsl next` opens the next attempt | The retry budgets (§8.1) |
+| Escalated (ESCALATE, budget used up or band Low) | The escalation gate `G-escalate-<step>-a<n>`: approve, `changes` (re-run with the comment), reject or abort (§9) | Signed by the gate's role |
+| Never finished: the session closed, a network or tool failure, a timeout, before `tsl decide` | `tsl state retry <run_id> --step <step> --reason <why>` | A new attempt on exactly the same inputs, from scratch (cause `manual_retry`); the unfinished attempt's files move to `history/` |
+| Ran on something wrong: an earlier step's output was wrong, or a later step showed it | `tsl state rewind <run_id> --to <earlier step> --note <what must change>` | That step runs again from its last attempt with the note as feedback (cause `rewind`); every step after it that had run is STALE and runs again (`stale_rerun`), and workflow gates after it are decided again |
+| Cannot go on: aborted (E-SEC, E-POL), the rework limit reached, or a fresh start is wanted | `tsl state cancel <run_id> --reason <why>`, then `tsl state start` | The lock is released at once; `state start` on a locked ticket says so. Cancel leaves the product clones as they are and names the run's local branches, which keep its checkpoint commits; a new run's first code step refuses a product clone with uncommitted changes, so it never starts on another run's half-done code (stash or commit them first) |
+
+Rules:
+
+- **No command changes a step's inputs.** A step's inputs are the hashed outputs of the steps before it. The only new input `rewind` allows is the note: it is written to `runs/<run_id>/feedback/<step>.a<n>.json` (`feedback.v1`, kind `rework`) with its `comment_sha256`, as a gate's `changes` comment is, and the next attempt's record carries it.
+- **Every later step runs again** after a rewind. Keeping some of them would need a judgement of what the note changes; re-running is simpler and always correct.
+- **Budget:** each `retry` or `rewind` adds 1 to the step's `rework`, which `max_rework` (2 by default) also limits for gate decisions. After that the run is cancelled and a new one started.
+- **Who:** the run owner only, with the run's lock held and no other live session (`--take-over` as for `state resume`). `retry` needs a step whose attempt is undecided; `rewind` a step that has run. `rewind` is refused while the run waits for answers (answer them) or at a workflow gate (the approver's `changes` or `reject` is the way back there). At an escalation gate it is allowed: the waiting gate is withdrawn (status `WITHDRAWN`, never signed later) and the run is RUNNING again. Neither works after the pull request is opened.
+- **Local secret files stay.** Retry's and rewind's stashes and the clean-clone check leave the engineer's local secret files alone (`.env`, keys: the sensitive-file list of the pre-tool hook).
+- **A gate's `changes` comment replaces** the feedback `tsl decide` wrote for that attempt (the approver may overrule its findings); only a rewind's note is added to it.
+- **A rewind never takes another step's commits off the branch:** it is refused when a committed code step outside the rewound set started after the reset point (rewind to the earliest of them instead). When a product repo fails part way, the error lists what was already stashed or moved back; the run state is unchanged.
+- **Only the run's branch.** tsl changes git only on its own run's branch: before a retry or rewind stashes or resets anything, each product clone must have the run's branch (`tsl/<ticket>/<run_id>`) checked out; otherwise it refuses (E-RUN-05) and names the repo and the `git switch` to run. Everything else in a clone is the developer's.
+- **Product repos lose nothing.** A retried code step starts clean: the unfinished attempt's uncommitted edits are stashed (`git stash list` shows `tsl <run_id>: <step> a<n>`). A rewind past a code step that committed (DONE, ACCEPTED) moves each run branch back to where the earliest rewound code step started (its `checks.json` `product_changes[].base_sha`) and sets `branch.head_sha` to it; the commits stay under `refs/tsl/replaced/<run_id>/<step>-a<n>`, and uncommitted edits are stashed first.
+- **Escalations:** a rewind is refused when the escalation gate it would withdraw is already signed (`tsl state resume` applies that decision). It resets the target step's checks, review and verifier budgets as a gate's `changes` does. An escalation of a step the rewind does not touch keeps the run PAUSED_APPROVAL for its approver.
+- **Starting point:** a rewound step starts from its last attempt only when that attempt was decided; one that never finished is no starting point. The cause is matched to the attempt the recovery replaced, so later attempts keep their own cause. The note is added to the feedback `tsl decide` already wrote for that attempt, never in its place.
+- **Session:** after `--take-over`, this session is the run's active session, as after `tsl state resume --take-over`.
+- **Records:** `state.json` lists each use in `recoveries` (`kind`, `step`, the `attempt` it replaces, `reason` or `note_sha256`, `invalidated`, `by`, `at`). The new attempt's `cause` is in its record and in `step.decided`; `step.invalidated` is sent with reason `manual_retry` or `rewind`.
 
 ## 9. Pauses: input and approval
 
