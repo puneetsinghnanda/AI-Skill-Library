@@ -1516,3 +1516,78 @@ def test_concurrent_deliveries_for_one_pr_do_not_deadlock(
         with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             codes = list(pool.map(lambda j: send(client, j[0], j[1]).status_code, jobs))
         assert codes == [200] * len(jobs)
+
+
+def test_same_second_list_only_adds(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+    owner_db: Engine,
+) -> None:
+    """Lists from the same second may arrive in any order: the shorter one does not remove."""
+    run_id = _linked_run(client, token, people, world, migrated)
+    n = random.randint(10_000, 99_999)
+    a, b = _gh(9101, "rev-a"), _gh(9102, "rev-b")
+    t0, t1, t2 = now_iso(-300), now_iso(-200), now_iso(-100)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    for p in [
+        _pr_event("opened", n, t0, [], marker),
+        _pr_event("review_requested", n, t1, [a, b]),
+        _pr_event("review_requested", n, t1, [a]),  # same second, delivered last
+    ]:
+        assert send(client, "pull_request", p).status_code == 200
+    assert _rows(owner_db, n) == {9101: ("rev-a", None, True), 9102: ("rev-b", None, True)}
+    assert (
+        send(client, "pull_request", _pr_event("review_request_removed", n, t2, [a])).status_code
+        == 200
+    )
+    assert _rows(owner_db, n) == {9101: ("rev-a", None, True)}  # a newer list removes
+
+
+def test_request_before_pr_row_is_kept_until_opened(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+    owner_db: Engine,
+) -> None:
+    """`gh pr create --reviewer`: the request may be delivered before `opened`, whose own list
+    is empty. The request's list is kept and applied once the PR row exists."""
+    from app.admin import main as admin_main
+
+    run_id = _linked_run(client, token, people, world, migrated)
+    n = random.randint(10_000, 99_999)
+    rev = _gh(9201, "late-rev")
+    early = _pr_event("review_requested", n, now_iso(-100), [rev])
+    assert send(client, "pull_request", early).status_code == 200
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    assert (
+        send(client, "pull_request", _pr_event("opened", n, now_iso(-110), [], marker)).status_code
+        == 200
+    )
+    assert _rows(owner_db, n) == {9201: ("late-rev", None, True)}
+    with owner_db.connect() as c:
+        assert (
+            c.execute(
+                text("SELECT count(*) FROM pr_review_lists_pending WHERE number = :n"), {"n": n}
+            ).scalar_one()
+            == 0
+        )
+
+    # A kept list names a person: erasing them drops it.
+    gid = random.randint(1_000_000, 9_999_999)
+    pseudonym = _github_user(owner_db, migrated, gid, "kept-rev", "Kept Reviewer")
+    other = random.randint(10_000, 99_999)
+    kept = _pr_event("review_requested", other, now_iso(), [_gh(gid, "kept-rev"), rev])
+    assert send(client, "pull_request", kept).status_code == 200
+    q = text("SELECT count(*) FROM pr_review_lists_pending WHERE number = :n")
+    with owner_db.connect() as c:
+        assert c.execute(q, {"n": other}).scalar_one() == 1
+    assert admin_main(["user", "erase", pseudonym], migrated) == 0
+    with owner_db.connect() as c:
+        assert c.execute(q, {"n": other}).scalar_one() == 0

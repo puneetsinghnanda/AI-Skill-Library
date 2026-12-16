@@ -1486,7 +1486,7 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
                       waiting: true,
                     },
                   ],
-            reviewers_recorded: true,
+            reviewers_recorded: r.pr.state !== 'merged',
           },
         ]
       : [],

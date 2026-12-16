@@ -117,6 +117,12 @@ def run(s: Settings) -> dict[str, Any]:
         out["otel_partitions"] = conn.execute(
             text("SELECT insights_drop_partitions_before('otel_events', :d)"), {"d": ot_cut}
         ).scalar_one()
+        # Review lists kept for a PR whose row never came (not a run's PR): logins are names.
+        out["pr_review_lists_pending"] = conn.execute(
+            text(
+                "DELETE FROM pr_review_lists_pending WHERE received_at < now() - interval '2 days'"
+            )
+        ).rowcount
         out["webhook_deliveries"] = conn.execute(
             text(
                 "DELETE FROM webhook_deliveries WHERE received_at < now() - make_interval(days "

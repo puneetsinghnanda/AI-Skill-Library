@@ -227,6 +227,8 @@ describe('Run detail (board RunDetail)', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual(['eng-7a1cApproved', 'Reviewer 1Commented']);
+    // Reviewed before reviewers were stored: the list is marked as possibly partial.
+    expect(screen.getByText('Earlier reviews not recorded')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Show names/ }));
     expect(await screen.findByText(/signed by Morgan Demo, tech lead/)).toBeInTheDocument();
     reviewers = screen.getByRole('list', { name: 'Reviewers of orders-api #77' });
@@ -246,6 +248,7 @@ describe('Run detail (board RunDetail)', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual(['eng-7a1cReview requested · was changes requested', 'eng-91c0Review requested']);
+    expect(screen.queryByText('Earlier reviews not recorded')).toBeNull();
   });
 
   it('shows run metrics per step and for the run (D1)', async () => {

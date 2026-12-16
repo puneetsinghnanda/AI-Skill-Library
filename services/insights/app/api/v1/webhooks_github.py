@@ -370,30 +370,51 @@ def _reviewer_row(conn: Connection, pr_id: str, gid: int, login: str, sets: str,
     )
 
 
-def _review_snapshot(conn: Connection, pr_ids: list[str], pr: dict[str, Any]) -> None:
-    """Replace the requested flags with the PR's requested_reviewers, if this list is newest.
+def _pr_lock(conn: Connection, full_name: str, number: int) -> None:
+    """Serialize deliveries for one PR (released at commit).
 
-    Every pull_request* payload carries the list and the PR's updated_at; a payload without
-    them changes nothing (a missing list is not an empty one)."""
+    A review request handled while `opened` is still saving would see no PR row and keep its
+    list for later, but `opened` could already have looked for kept lists. Taken before any row
+    lock, so the lock order stays: this, then the PR rows, then reviewer rows."""
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+        {"k": f"pr:{full_name}#{number}"},
+    )
+
+
+def _listed(pr: dict[str, Any]) -> tuple[Any, list[tuple[int, str]]] | None:
+    """(time, reviewers) of the payload's requested_reviewers; None if it carries no list."""
     listed = pr.get("requested_reviewers")
-    if not isinstance(listed, list) or not pr.get("updated_at") or not pr_ids:
-        return
-    at = parse_iso(str(pr["updated_at"]))
+    if not isinstance(listed, list) or not pr.get("updated_at"):
+        return None  # a missing list is not an empty one
     people = [p for p in (_person(u, pr.get("user")) for u in listed) if p is not None]
+    return parse_iso(str(pr["updated_at"])), people
+
+
+def _apply_list(
+    conn: Connection, pr_ids: list[str], at: Any, people: list[tuple[int, str]]
+) -> None:
+    """Set the requested flags from a requested_reviewers list, if it is not older than the
+    stored one. GitHub stamps whole seconds and does not order deliveries: a list from the same
+    second as the stored one only adds reviewers (which of the two came last is unknown)."""
     for pr_id in pr_ids:
-        newest = conn.execute(
-            text(
-                "UPDATE pull_requests SET reviewers_snapshot_at = :t WHERE id = CAST(:p AS uuid) "
-                "AND (reviewers_snapshot_at IS NULL OR reviewers_snapshot_at <= :t) RETURNING 1"
-            ),
-            {"p": pr_id, "t": at},
-        ).first()
-        if newest is None:
+        stored = conn.execute(
+            text("SELECT reviewers_snapshot_at FROM pull_requests WHERE id = CAST(:p AS uuid)"),
+            {"p": pr_id},
+        ).scalar()
+        if stored is not None and at < stored:
             continue  # an older list than the one stored
+        tie = stored is not None and at == stored
+        conn.execute(
+            text("UPDATE pull_requests SET reviewers_snapshot_at = :t WHERE id = CAST(:p AS uuid)"),
+            {"p": pr_id, "t": at},
+        )
         for gid, login in people:
             _reviewer_row(
                 conn, pr_id, gid, login, "requested = true", {"st": None, "t": None, "rq": True}
             )
+        if tie:
+            continue
         conn.execute(
             text(
                 "UPDATE pr_reviewers SET requested = false, updated_at = now() "
@@ -411,12 +432,75 @@ def _review_snapshot(conn: Connection, pr_ids: list[str], pr: dict[str, Any]) ->
         )
 
 
-def _review_request(conn: Connection, payload: dict[str, Any], repos: Any) -> str:
-    """review_requested / review_request_removed: the payload's list replaces the stored one."""
+def _review_snapshot(conn: Connection, pr_ids: list[str], pr: dict[str, Any]) -> None:
+    """Apply the requested_reviewers list a pull_request* payload carries."""
+    got = _listed(pr)
+    if got is not None and pr_ids:
+        _apply_list(conn, pr_ids, got[0], got[1])
+
+
+def _keep_list(conn: Connection, full_name: str, number: int, pr: dict[str, Any]) -> None:
+    """Keep a review request's list until the PR row exists (reviewers requested after the PR
+    was created, e.g. `gh pr create --reviewer`, may be delivered before `opened`). The newest
+    list is kept; one from the same second adds its reviewers. An erased user's login is not
+    kept. Retention drops lists whose PR never became a run's PR."""
+    got = _listed(pr)
+    if got is None:
+        return
+    at, people = got
+    cur = conn.execute(
+        text(
+            "SELECT listed_at, people FROM pr_review_lists_pending "
+            "WHERE github_full_name = :g AND number = :n FOR UPDATE"
+        ),
+        {"g": full_name, "n": number},
+    ).first()
+    if cur is not None and at < cur.listed_at:
+        return
+    kept = {
+        int(p["id"]): p.get("login") for p in (cur.people if cur and at == cur.listed_at else [])
+    }
+    for gid, login in people:
+        kept[gid] = None if _portal_user(conn, gid)[1] else login
+    conn.execute(
+        text(
+            "INSERT INTO pr_review_lists_pending (github_full_name, number, listed_at, people) "
+            "VALUES (:g, :n, :t, CAST(:p AS jsonb)) ON CONFLICT (github_full_name, number) "
+            "DO UPDATE SET listed_at = EXCLUDED.listed_at, people = EXCLUDED.people, "
+            "received_at = now()"
+        ),
+        {
+            "g": full_name,
+            "n": number,
+            "t": at,
+            "p": json.dumps([{"id": g, "login": lg} for g, lg in sorted(kept.items())]),
+        },
+    )
+
+
+def _apply_kept_list(conn: Connection, full_name: str, number: int, pr_ids: list[str]) -> None:
+    """Apply, then drop, a list kept for this PR before its row existed."""
+    kept = conn.execute(
+        text(
+            "DELETE FROM pr_review_lists_pending WHERE github_full_name = :g AND number = :n "
+            "RETURNING listed_at, people"
+        ),
+        {"g": full_name, "n": number},
+    ).first()
+    if kept is not None and pr_ids:
+        people = [(int(p["id"]), str(p.get("login") or "")) for p in kept.people]
+        _apply_list(conn, pr_ids, kept.listed_at, people)
+
+
+def _review_request(conn: Connection, payload: dict[str, Any], full_name: str, repos: Any) -> str:
+    """review_requested / review_request_removed: apply the payload's list, or keep it until
+    the PR row exists."""
     pr = payload.get("pull_request") or {}
-    pr_ids = _pr_ids(conn, repos, int(pr.get("number", 0)))
+    number = int(pr.get("number", 0))
+    pr_ids = _pr_ids(conn, repos, number)
     if not pr_ids:
-        return "ignored"  # not a run's PR yet; `opened` carries the same list
+        _keep_list(conn, full_name, number, pr)
+        return "kept"
     _review_snapshot(conn, pr_ids, pr)
     return "stored"
 
@@ -658,16 +742,22 @@ def handle(
             if not repos:
                 result, status = "unknown_repo", 204
             elif event == "pull_request" and action.startswith("review_request"):
-                result, status = _review_request(conn, payload, repos), 200
+                _pr_lock(conn, full_name, int(payload["pull_request"]["number"]))
+                result, status = _review_request(conn, payload, full_name, repos), 200
             elif event == "pull_request":
+                pr = payload["pull_request"]
+                _pr_lock(conn, full_name, int(pr["number"]))
                 result, status = (
                     _pull_request(conn, action, payload, full_name, repos),
                     200,
                 )
                 if result == "stored":  # the PR's requested reviewers, also those set at opening
-                    pr = payload["pull_request"]
-                    _review_snapshot(conn, _pr_ids(conn, repos, int(pr["number"])), pr)
+                    pr_ids = _pr_ids(conn, repos, int(pr["number"]))
+                    _apply_kept_list(conn, full_name, int(pr["number"]), pr_ids)
+                    _review_snapshot(conn, pr_ids, pr)
             elif event in ("pull_request_review", "pull_request_review_comment"):
+                number = int((payload.get("pull_request") or {}).get("number", 0))
+                _pr_lock(conn, full_name, number)
                 result, status = _review(conn, event, payload, repos), 200
             else:
                 result, status = _check_run(conn, payload, repos, ci_check_patterns(s)), 200

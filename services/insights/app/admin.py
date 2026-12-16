@@ -160,6 +160,13 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
                     ),
                     {"u": uid, "gid": row.old_gid},
                 )
+                if row.old_gid is not None:  # lists kept for PRs not stored yet
+                    conn.execute(
+                        text(
+                            "DELETE FROM pr_review_lists_pending WHERE people @> CAST(:j AS jsonb)"
+                        ),
+                        {"j": json.dumps([{"id": int(row.old_gid)}])},
+                    )
                 audit(conn, SVC_ENTRA_SYNC_ID, "erase_user", "user", a.pseudonym)
         _out({"pseudonym": a.pseudonym, "erased": bool(uid)})
     return 0

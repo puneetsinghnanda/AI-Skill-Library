@@ -368,25 +368,31 @@ function PrReviewers({ pr }: { pr: Run['pull_requests'][number] }) {
   }
   let unnamed = 0;
   return (
-    <ul className="plain-list stack gap-4" aria-label={`Reviewers of ${pr.repo} #${pr.number}`}>
-      {list.map((v, i) => {
-        const name = v.person.display_name ?? v.person.pseudonym ?? `Reviewer ${(unnamed += 1)}`;
-        return (
-          <li key={i} className="row between gap-8 small">
-            <span className={v.person.display_name ? '' : 'mono'}>{name}</span>
-            {v.waiting && v.state ? (
-              // Asked to review again after their review: the PR waits on them.
-              <StatusBadge
-                status={reviewerStatus(null)}
-                suffix={`was ${reviewerStatus(v.state).word.toLowerCase()}`}
-              />
-            ) : (
-              <StatusBadge status={reviewerStatus(v.state)} />
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="plain-list stack gap-4" aria-label={`Reviewers of ${pr.repo} #${pr.number}`}>
+        {list.map((v, i) => {
+          const name = v.person.display_name ?? v.person.pseudonym ?? `Reviewer ${(unnamed += 1)}`;
+          return (
+            <li key={i} className="row between gap-8 small">
+              <span className={v.person.display_name ? '' : 'mono'}>{name}</span>
+              {v.waiting && v.state ? (
+                // Asked to review again after their review: the PR waits on them.
+                <StatusBadge
+                  status={reviewerStatus(null)}
+                  suffix={`was ${reviewerStatus(v.state).word.toLowerCase()}`}
+                />
+              ) : (
+                <StatusBadge status={reviewerStatus(v.state)} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {pr.reviewers_recorded === false ? (
+        // Reviewed before reviewers were stored: the list may miss earlier reviewers.
+        <p className="m-0 xsmall text-2">Earlier reviews not recorded</p>
+      ) : null}
+    </>
   );
 }
 

@@ -13,7 +13,10 @@ Two facts per reviewer, kept apart:
   reviewers_snapshot_at) replaces the flags, so a request that arrived before `opened`, or a
   removal before its request, ends right. The reviewer is waiting when requested and the list
   is newer than their last review (GitHub drops a reviewer from the list on review and adds
-  them back on a re-request).
+  them back on a re-request). GitHub stamps whole seconds: a list from the same second as the
+  stored one only adds reviewers. A review request delivered before the PR row exists keeps its
+  list in pr_review_lists_pending until `opened` stores the row (retention drops it after 2
+  days).
 
 user_id links the reviewer to the portal user with the same GitHub id (users.sso_subject);
 sign-in links rows written before the user existed. users.github_id keeps the id of a GitHub
@@ -49,7 +52,8 @@ LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
   r record;
   no_read text[] := ARRAY['events_raw','otel_events','ingest_tokens','github_hooks','webhook_deliveries',
-                          'users','audit_log','alembic_version','pr_reviewers'];
+                          'users','audit_log','alembic_version','pr_reviewers',
+                          'pr_review_lists_pending'];
 BEGIN
   FOR r IN SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
            WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND NOT c.relispartition
@@ -109,6 +113,16 @@ def upgrade() -> None:
         "updated_at timestamptz NOT NULL DEFAULT now(), "
         "PRIMARY KEY (pr_id, github_id))"
     )
+    # Lists from review requests delivered before the PR row exists; logins are names, so the
+    # read role has no access (no_read in insights_apply_grants).
+    _exec(
+        "CREATE TABLE pr_review_lists_pending ("
+        "github_full_name text NOT NULL, number int NOT NULL, "
+        "listed_at timestamptz NOT NULL, people jsonb NOT NULL, "
+        "received_at timestamptz NOT NULL DEFAULT now(), "
+        "PRIMARY KEY (github_full_name, number))"
+    )
+    _exec("CREATE INDEX ON pr_review_lists_pending (received_at)")  # retention
     _exec("CREATE INDEX ON pr_reviewers (github_id)")  # sign-in links rows to the new user
     _exec("CREATE INDEX ON pr_reviewers (user_id)")  # erasure
     _exec("ALTER TABLE pull_requests ADD COLUMN reviewers_snapshot_at timestamptz")
