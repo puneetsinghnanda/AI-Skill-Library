@@ -1739,14 +1739,12 @@ export function improvementReport(skillId: string): ImprovementReport {
         references: [
           {
             system: 'SYS-ORD',
-            system_name: 'Order tracking',
             run_id: 'run_01J9ZK2M4Q8X7T3B5N6R0VWYCD',
             step: 'design',
             attempt: 1,
           },
           {
             system: 'SYS-ORD',
-            system_name: 'Order tracking',
             run_id: 'run_01J9ZP3K5M6N7P8Q9R0S1T2VP3',
             step: 'design',
             attempt: 1,

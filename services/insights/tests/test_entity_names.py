@@ -109,6 +109,27 @@ def test_names_unique_within_parent_ignoring_case(
     assert r.status_code == 400 and r.json()["detail"] == "Name already used"
 
 
+def test_duplicate_repo_is_not_a_name_clash(
+    client: TestClient, token: TokenFactory, people: dict[str, Person], world: Any
+) -> None:
+    h = _admin(token, people)
+    repo = {"name": "web", "github_full_name": "example-org/web"}
+    r = client.post(
+        "/v1/admin/systems",
+        headers=h,
+        json={
+            "project": world.project,
+            "code": rand_code("SYS-"),
+            "name": f"Unique {rand_code('N-')}",
+            "domain": "digital",
+            "companion_repo": "example-org/z-companion",
+            "product_repos": [repo, repo],
+        },
+    )
+    assert r.status_code == 400
+    assert r.json()["detail"] == "System code or repo already exists"
+
+
 def test_rename_project_and_system(
     client: TestClient,
     token: TokenFactory,
@@ -251,8 +272,8 @@ def test_read_api_returns_names(
             assert item["project_name"] == "Demo project"
 
 
-def test_migration_moves_encrypted_client_name(pg: PG, settings: Settings) -> None:
-    """0009 decrypts clients.display_name_enc into clients.name and drops the encrypted column."""
+def test_migration_names_existing_clients_by_code(pg: PG, settings: Settings) -> None:
+    """0009 names existing clients by their code and drops the encrypted column, with no data key."""
     from alembic.config import Config
 
     from alembic import command
@@ -268,20 +289,23 @@ def test_migration_moves_encrypted_client_name(pg: PG, settings: Settings) -> No
     cfg = Config(str(SERVICE / "alembic.ini"))
     cfg.set_main_option("script_location", str(SERVICE / "alembic"))
     cfg.attributes["url"] = url
-    cfg.attributes["settings"] = settings
     command.upgrade(cfg, "0008_product_ci_checks")
     eng = create_engine(url)
-    enc, _k = encrypt(settings, "  Harrowgate Lumen ")
+    # Two old names that clash ignoring case no longer matter: neither is read.
+    enc, _k = encrypt(settings, "Harrowgate Lumen")
+    enc2, _k = encrypt(settings, "HARROWGATE LUMEN ")
     with eng.begin() as c:
         c.execute(
-            text("INSERT INTO clients (code, display_name_enc) VALUES ('CL-MIG', :n)"), {"n": enc}
+            text(
+                "INSERT INTO clients (code, display_name_enc) VALUES ('CL-MIG', :a), ('CL-MIG2', :b)"
+            ),
+            {"a": enc, "b": enc2},
         )
     command.upgrade(cfg, "head")
     with eng.connect() as c:
-        assert (
-            c.execute(text("SELECT name FROM clients WHERE code = 'CL-MIG'")).scalar_one()
-            == "Harrowgate Lumen"
-        )
+        assert dict(
+            c.execute(text("SELECT code, name FROM clients WHERE code LIKE 'CL-MIG%'")).all()
+        ) == {"CL-MIG": "CL-MIG", "CL-MIG2": "CL-MIG2"}
         cols = set(
             c.execute(
                 text(

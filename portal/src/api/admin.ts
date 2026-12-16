@@ -350,14 +350,15 @@ function useWholeList<T>(q: {
   isPending: boolean;
   isError: boolean;
 }): { items: T[]; loading: boolean; failed: boolean } {
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, isError } = q;
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    // A failed page leaves hasNextPage true; stop there instead of asking again forever.
+    if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, isError]);
   return {
     items: q.data?.pages.flatMap((p) => p.data.items) ?? [],
-    loading: q.isPending || hasNextPage,
-    failed: q.isError,
+    loading: q.isPending || (hasNextPage && !isError),
+    failed: isError,
   };
 }
 

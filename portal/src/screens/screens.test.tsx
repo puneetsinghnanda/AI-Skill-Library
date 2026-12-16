@@ -503,4 +503,10 @@ describe('Clients, projects and systems show by name outside the admin screens (
     expect(await screen.findByText(/system Order tracking/)).toBeInTheDocument();
     expect(main()).not.toHaveTextContent('SYS-ORD');
   });
+
+  it('Improvement report names in-scope systems from the codes it stores', async () => {
+    renderApp('/insights/skills/design/improvement', { user: 'lead', view: 'engineer' });
+    expect(await screen.findAllByText(/Order tracking ·/)).not.toHaveLength(0);
+    expect(main()).not.toHaveTextContent('SYS-ORD');
+  });
 });

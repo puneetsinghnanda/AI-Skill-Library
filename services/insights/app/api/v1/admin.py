@@ -48,8 +48,13 @@ class ClientIn(BaseModel):
     aliases: list[str] = Field(default_factory=list, max_length=20)
 
 
+NAME_KEYS = frozenset({"clients_name_key", "projects_name_key", "systems_name_key"})
+
+
 def _name_taken(e: IntegrityError) -> bool:
-    return "_name_key" in str(e.orig)
+    """True when the clash is on one of the name indexes, not on a code or a repo."""
+    diag = getattr(e.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) in NAME_KEYS
 
 
 def _update_denylist(conn: Connection, names: list[str]) -> int:

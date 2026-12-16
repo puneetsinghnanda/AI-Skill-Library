@@ -248,7 +248,6 @@ def migrated(pg: PG, settings: Settings) -> Settings:
     cfg = Config(str(SERVICE / "alembic.ini"))
     cfg.set_main_option("script_location", str(SERVICE / "alembic"))
     cfg.attributes["url"] = settings.database_url("owner")
-    cfg.attributes["settings"] = settings
     command.upgrade(cfg, "head")
     su = create_engine(pg.url(db="insights"), isolation_level="AUTOCOMMIT")
     with su.connect() as c:

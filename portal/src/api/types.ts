@@ -658,7 +658,6 @@ export interface ImprovementReport {
     positions: number[];
     references: {
       system: string | null;
-      system_name?: string | null;
       run_id: string;
       step: string;
       attempt: number;

@@ -3,10 +3,10 @@
 Codes stay the only identifiers in the backend, tsl, events and grants. Names are a portal display
 layer set by admins:
 
-- ``clients.name`` replaces the encrypted ``clients.display_name_enc``. The existing value is
-  decrypted here with the service data key, so it needs the same secret store as the api. The name
-  stays on the client-name denylist (``client_denylist``), so tsl still blocks it in repos and
-  artifacts.
+- ``clients.name`` replaces the encrypted ``clients.display_name_enc``. Existing clients start with
+  their code as their name and an admin renames them; the encrypted value is not decrypted, so this
+  revision needs no data key. The old name stays on the client-name denylist
+  (``client_denylist``), so tsl still blocks it in repos and artifacts.
 - ``projects.name`` and ``systems.name`` are new and nullable: records made before this revision
   have no name until an admin sets one, and the portal shows the code until then. The admin API
   requires a name for every new record.
@@ -18,8 +18,6 @@ Revises: 0008_product_ci_checks
 """
 
 from __future__ import annotations
-
-from sqlalchemy import text
 
 from alembic import op
 
@@ -77,29 +75,10 @@ def _exec(sql: str) -> None:
         cur.close()
 
 
-def _decrypt_client_names() -> None:
-    conn = op.get_bind()
-    rows = conn.execute(text("SELECT id::text AS id, display_name_enc FROM clients")).all()
-    if not rows:
-        return
-    from app.config import get_settings
-    from app.crypto import decrypt
-
-    # Tests pass their Settings in; a deployment reads them from the environment like the api.
-    s = op.get_context().config.attributes.get("settings") or get_settings()
-    for r in rows:
-        # The key id was never stored with a client name (it is in the audit row only), so the
-        # current data key is used, as it was when the name was written.
-        name = decrypt(s, bytes(r.display_name_enc), None)
-        conn.execute(
-            text("UPDATE clients SET name = :n WHERE id = CAST(:i AS uuid)"),
-            {"n": name.strip(), "i": r.id},
-        )
-
-
 def upgrade() -> None:
     _exec("ALTER TABLE clients ADD COLUMN name text")
-    _decrypt_client_names()
+    # Codes are unique and trimmed, so they meet the name rules below; admins rename afterwards.
+    _exec("UPDATE clients SET name = code")
     _exec("ALTER TABLE clients ALTER COLUMN name SET NOT NULL")
     _exec("ALTER TABLE clients DROP COLUMN display_name_enc")
     _exec("ALTER TABLE projects ADD COLUMN name text")
