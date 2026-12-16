@@ -175,6 +175,105 @@ def test_401_refreshes_once_then_auth_error(box: Outbox) -> None:
     assert res.auth_failed and res.pending == 1
 
 
+def test_auth_failure_marks_events_auth_without_counting_attempts(box: Outbox) -> None:
+    """#117: an event held back by auth says why, and a login sends it at once (no back-off)."""
+    _fill(box, 2)
+
+    def no_token(force: bool) -> str:
+        raise TslError("E-AUTH-01")
+
+    for tok in (no_token, lambda force: "t"):  # no token, then a token the service refuses
+        box.flush(tok, lambda t, e: HttpResult(401, None), 5)
+        rows = (
+            sqlite3.connect(box.path)
+            .execute("SELECT status, attempts, last_error FROM event")
+            .fetchall()
+        )
+        assert rows == [("pending", 0, "AUTH")] * 2
+        assert box.stats()["auth_blocked"] == 2
+    res = box.flush(_tok, lambda t, e: HttpResult(202, {}), 5)
+    assert res.sent == 2 and box.stats()["auth_blocked"] == 0
+
+
+def _rows(box: Outbox) -> list[tuple[Any, ...]]:
+    return (
+        sqlite3.connect(box.path)
+        .execute("SELECT status, attempts, last_error FROM event ORDER BY rowid")
+        .fetchall()
+    )
+
+
+def _hold_for_sign_in(box: Outbox) -> None:
+    box.flush(lambda force: "t", lambda t, e: HttpResult(401, None), 5)
+    assert box.stats()["auth_blocked"] == box.stats()["pending"]
+
+
+@pytest.mark.parametrize("on_refresh", [False, True])
+def test_unreachable_sign_in_provider_is_a_network_failure(box: Outbox, on_refresh: bool) -> None:
+    """E-NET-02 from the token: back off as offline, never 'waiting on login'."""
+    _fill(box, 1)
+
+    def tok(force: bool) -> str:
+        if force or not on_refresh:
+            raise TslError("E-NET-02")
+        return "t"
+
+    res = box.flush(tok, lambda t, e: HttpResult(401, None), 5)
+    assert res.offline and not res.auth_failed
+    assert _rows(box) == [("pending", 1, "NET")]
+    assert box.stats()["auth_blocked"] == 0 and box.due() == 0
+
+
+def test_flush_without_refresh_holds_a_401_for_sign_in(box: Outbox) -> None:
+    _fill(box, 1)
+    forced: list[bool] = []
+
+    def tok(force: bool) -> str:
+        forced.append(force)
+        return "t"
+
+    res = box.flush(tok, lambda t, e: HttpResult(401, None), 5, refresh=False)
+    assert forced == [False] and res.auth_failed
+    assert _rows(box) == [("pending", 0, "AUTH")]
+
+
+def test_due_leaves_out_events_held_for_sign_in_and_backing_off(box: Outbox) -> None:
+    _fill(box, 2)
+    _hold_for_sign_in(box)
+    assert box.due() == 0
+    _fill(box, 1)
+    assert box.due() == 1
+    box.flush(_tok, lambda t, e: HttpResult(503, None), 5)  # all three back off
+    assert box.due() == 0
+
+
+def test_a_token_the_service_takes_clears_marks_of_events_left_unsent(box: Outbox) -> None:
+    """The 413 split's second half is never sent when the first half fails: it must not keep
+    saying 'waiting on login' once the service has taken the token."""
+    _fill(box, 4)
+    _hold_for_sign_in(box)
+
+    def post(tok: str, events: list[dict[str, Any]]) -> HttpResult:
+        return HttpResult(413, None) if len(events) > 2 else HttpResult(503, None)
+
+    box.flush(_tok, post, 5)
+    assert box.stats()["auth_blocked"] == 0
+    assert [r[2] for r in _rows(box)] == ["HTTP-503", "HTTP-503", None, None]
+
+
+def test_events_past_the_deadline_lose_the_mark_too(
+    box: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fill(box, 3)
+    _hold_for_sign_in(box)
+    monkeypatch.setattr(outbox_mod, "BATCH", 1)
+    clock = iter([0.0, 0.0, 99.0, 99.0])
+    monkeypatch.setattr(time, "monotonic", lambda: next(clock, 99.0))
+    res = box.flush(_tok, lambda t, e: HttpResult(202, {}), 1)
+    assert res.sent == 1 and box.stats()["pending"] == 2
+    assert box.stats()["auth_blocked"] == 0
+
+
 def test_lease_expiry_recovers_crashed_sender(box: Outbox) -> None:
     _fill(box, 1)
     c = sqlite3.connect(box.path)
