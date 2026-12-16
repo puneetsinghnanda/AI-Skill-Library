@@ -216,6 +216,41 @@ describe('Run detail (board RunDetail)', () => {
     expect(screen.queryByRole('columnheader', { name: 'AI time' })).toBeNull();
   });
 
+  it('names the pack signer and the PR reviewers only when names are shown', async () => {
+    const user = userEvent.setup();
+    renderApp('/runs/run_01J8XZ9H0J1K2M3N4P5Q6R7SZ9', { user: 'lead' });
+    await findH1(/run_01J8XZ9H/);
+    expect(await screen.findByText(/signed by eng-7a1c, tech lead/)).toBeInTheDocument();
+    let reviewers = screen.getByRole('list', { name: 'Reviewers of orders-api #77' });
+    expect(
+      within(reviewers)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['eng-7a1cApproved', 'Reviewer 1Commented']);
+    // Reviewed before reviewers were stored: the list is marked as possibly partial.
+    expect(screen.getByText('Earlier reviews not recorded')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /Show names/ }));
+    expect(await screen.findByText(/signed by Morgan Demo, tech lead/)).toBeInTheDocument();
+    reviewers = screen.getByRole('list', { name: 'Reviewers of orders-api #77' });
+    expect(
+      within(reviewers)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Morgan DemoApproved', '@client-reviewerCommented']);
+  });
+
+  it('shows who is asked to review an open PR', async () => {
+    renderApp('/runs/run_01J8XQ1R2S3T4V5W6X7Y8Z9AQ1', { user: 'engineer' });
+    await findH1(/run_01J8XQ1R/);
+    const reviewers = await screen.findByRole('list', { name: 'Reviewers of orders-api #482' });
+    expect(
+      within(reviewers)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['eng-7a1cReview requested · was changes requested', 'eng-91c0Review requested']);
+    expect(screen.queryByText('Earlier reviews not recorded')).toBeNull();
+  });
+
   it('shows run metrics per step and for the run (D1)', async () => {
     const user = userEvent.setup();
     renderApp('/runs/run_01J9ZK2M4Q8X7T3B5N6R0VWYCD', { user: 'engineer' });

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import Connection, text
 
+from app.auth.github import GITHUB_TENANT, GitHubUser
 from app.auth.github_hmac import verify
 from app.config import Settings
 from app.crypto import decrypt
@@ -31,8 +32,17 @@ router = APIRouter(tags=["ingest"])
 MARKER = re.compile(r"<!--\s*tsl:run_id=(run_[0-9A-HJKMNP-TV-Z]{26})\s*-->")
 KEEP = {
     # synchronize: a push to the PR's branch moves its head; CI results are read by that head.
-    "pull_request": {"opened", "reopened", "ready_for_review", "synchronize", "closed"},
-    "pull_request_review": {"submitted"},
+    # review_requested / review_request_removed: who is asked to review (pr_reviewers only).
+    "pull_request": {
+        "opened",
+        "reopened",
+        "ready_for_review",
+        "synchronize",
+        "closed",
+        "review_requested",
+        "review_request_removed",
+    },
+    "pull_request_review": {"submitted", "dismissed"},
     "pull_request_review_comment": {"created"},
     "check_run": {"created", "completed"},
     "release": {"published"},
@@ -281,12 +291,264 @@ def _pull_request(
     return "stored"
 
 
+REVIEW_STATES = ("approved", "changes_requested", "commented", "dismissed")
+
+# Whether a review replaces the reviewer's last review (o: stored row, EXCLUDED: this review).
+# GitHub does not order deliveries. A comment never replaces an approval, a change request or a
+# dismissal; between those the newer review wins, and a dismissal (stamped with the time of the
+# review it dismisses) wins over that review.
+REVIEWER_APPLIES = """(
+  o.review_state IS NULL
+  OR (o.review_state = 'commented' AND (EXCLUDED.review_state <> 'commented'
+                                        OR EXCLUDED.submitted_at >= o.submitted_at))
+  OR (EXCLUDED.review_state IN ('approved', 'changes_requested')
+      AND (EXCLUDED.submitted_at > o.submitted_at
+           OR (EXCLUDED.submitted_at = o.submitted_at AND o.review_state <> 'dismissed')))
+  OR (EXCLUDED.review_state = 'dismissed' AND EXCLUDED.submitted_at >= o.submitted_at)
+)"""
+
+
+def _person(user: Any, author: Any) -> tuple[int, str] | None:
+    """(GitHub id, login) of a reviewer; None for a bot, a team, or the PR's own author."""
+    if not isinstance(user, dict) or str(user.get("type") or "User") != "User":
+        return None
+    try:
+        gid = int(user["id"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    own = author.get("id") if isinstance(author, dict) else None
+    if own is not None and str(own) == str(gid):
+        return None
+    return gid, str(user.get("login") or "")[:39]
+
+
+def _pr_ids(conn: Connection, repos: Sequence[Any], number: int) -> list[str]:
+    """The stored PR rows for this number, locked in id order.
+
+    Every path locks the PR rows before it writes any pr_reviewers row (a pull_request event
+    updates its PR row first), so concurrent deliveries for one PR wait instead of deadlocking.
+    """
+    return list(
+        conn.execute(
+            text(
+                "SELECT id::text FROM pull_requests "
+                "WHERE repo_id = ANY(CAST(:ids AS uuid[])) AND number = :n ORDER BY id FOR UPDATE"
+            ),
+            {"ids": [r.id for r in repos], "n": number},
+        ).scalars()
+    )
+
+
+def _portal_user(conn: Connection, gid: int) -> tuple[str | None, bool]:
+    """(user id, erased) of the portal user with this GitHub id (the sign-in identity).
+
+    FOR KEY SHARE waits for an erasure in progress (it locks the row FOR UPDATE) and then reads
+    the erased row; an erasure that starts later waits for this delivery and then clears the
+    login it stored."""
+    row = conn.execute(
+        text(
+            "SELECT id::text AS id, erased_at FROM users "
+            "WHERE tenant_id = CAST(:t AS uuid) AND sso_subject = CAST(:o AS uuid) FOR KEY SHARE"
+        ),
+        {"t": GITHUB_TENANT, "o": GitHubUser(gid, "").sso_subject},
+    ).first()
+    return (row.id, row.erased_at is not None) if row else (None, False)
+
+
+def _reviewer_row(conn: Connection, pr_id: str, gid: int, login: str, sets: str, vals: Any) -> None:
+    """Insert or update one reviewer; an erased portal user's login is never stored."""
+    user_id, erased = _portal_user(conn, gid)
+    conn.execute(
+        text(
+            "INSERT INTO pr_reviewers AS o (pr_id, github_id, login, user_id, review_state, "
+            "submitted_at, requested) VALUES (CAST(:p AS uuid), :gid, :g, CAST(:u AS uuid), "
+            ":st, :t, :rq) ON CONFLICT (pr_id, github_id) DO UPDATE SET "
+            "login = EXCLUDED.login, user_id = coalesce(EXCLUDED.user_id, o.user_id), "
+            f"{sets}, updated_at = now()"
+        ),
+        {"p": pr_id, "gid": gid, "g": None if erased else (login or None), "u": user_id, **vals},
+    )
+
+
+PR_EVENTS = ("pull_request", "pull_request_review", "pull_request_review_comment")
+
+
+def _pr_number(payload: dict[str, Any]) -> int | None:
+    """The payload's PR number; None when it is missing or not a positive integer."""
+    pr = payload.get("pull_request")
+    n = pr.get("number") if isinstance(pr, dict) else None
+    return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None
+
+
+def _pr_lock(conn: Connection, full_name: str, number: int) -> None:
+    """Serialize deliveries for one PR (released at commit).
+
+    A review request handled while `opened` is still saving would see no PR row and keep its
+    list for later, but `opened` could already have looked for kept lists. Taken before any row
+    lock, so the lock order stays: this, then the PR rows, then reviewer rows."""
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+        {"k": f"pr:{full_name}#{number}"},
+    )
+
+
+def _listed(pr: dict[str, Any]) -> tuple[Any, list[tuple[int, str]]] | None:
+    """(time, reviewers) of the payload's requested_reviewers; None if it carries no list."""
+    listed = pr.get("requested_reviewers")
+    if not isinstance(listed, list) or not pr.get("updated_at"):
+        return None  # a missing list is not an empty one
+    people = [p for p in (_person(u, pr.get("user")) for u in listed) if p is not None]
+    return parse_iso(str(pr["updated_at"])), people
+
+
+def _apply_list(
+    conn: Connection, pr_ids: list[str], at: Any, people: list[tuple[int, str]]
+) -> None:
+    """Set the requested flags from a requested_reviewers list, if it is not older than the
+    stored one. GitHub stamps whole seconds and does not order deliveries: a list from the same
+    second as the stored one only adds reviewers (which of the two came last is unknown)."""
+    for pr_id in pr_ids:
+        stored = conn.execute(
+            text("SELECT reviewers_snapshot_at FROM pull_requests WHERE id = CAST(:p AS uuid)"),
+            {"p": pr_id},
+        ).scalar()
+        if stored is not None and at < stored:
+            continue  # an older list than the one stored
+        tie = stored is not None and at == stored
+        # A PR stored before migration 0010 is not recorded; a full list makes it recorded
+        # unless a review was counted (and so possibly missed) before.
+        conn.execute(
+            text(
+                "UPDATE pull_requests SET reviewers_snapshot_at = :t, "
+                "reviewers_tracked = reviewers_tracked OR review_count = 0 "
+                "WHERE id = CAST(:p AS uuid)"
+            ),
+            {"p": pr_id, "t": at},
+        )
+        for gid, login in people:
+            _reviewer_row(
+                conn, pr_id, gid, login, "requested = true", {"st": None, "t": None, "rq": True}
+            )
+        if tie:
+            continue
+        conn.execute(
+            text(
+                "UPDATE pr_reviewers SET requested = false, updated_at = now() "
+                "WHERE pr_id = CAST(:p AS uuid) AND requested "
+                "AND NOT (github_id = ANY(CAST(:ids AS bigint[])))"
+            ),
+            {"p": pr_id, "ids": [gid for gid, _ in people]},
+        )
+        conn.execute(
+            text(
+                "DELETE FROM pr_reviewers WHERE pr_id = CAST(:p AS uuid) "
+                "AND review_state IS NULL AND NOT requested"
+            ),
+            {"p": pr_id},
+        )
+
+
+def _review_snapshot(conn: Connection, pr_ids: list[str], pr: dict[str, Any]) -> None:
+    """Apply the requested_reviewers list a pull_request* payload carries."""
+    got = _listed(pr)
+    if got is not None and pr_ids:
+        _apply_list(conn, pr_ids, got[0], got[1])
+
+
+def _keep_list(conn: Connection, full_name: str, number: int, pr: dict[str, Any]) -> None:
+    """Keep a review request's list until the PR row exists (reviewers requested after the PR
+    was created, e.g. `gh pr create --reviewer`, may be delivered before `opened`). The newest
+    list is kept; one from the same second adds its reviewers. An erased user's login is not
+    kept. Retention drops lists whose PR never became a run's PR."""
+    got = _listed(pr)
+    if got is None:
+        return
+    at, people = got
+    cur = conn.execute(
+        text(
+            "SELECT listed_at, people FROM pr_review_lists_pending "
+            "WHERE github_full_name = :g AND number = :n FOR UPDATE"
+        ),
+        {"g": full_name, "n": number},
+    ).first()
+    if cur is not None and at < cur.listed_at:
+        return
+    kept = {
+        int(p["id"]): p.get("login") for p in (cur.people if cur and at == cur.listed_at else [])
+    }
+    for gid, login in people:
+        kept[gid] = None if _portal_user(conn, gid)[1] else login
+    conn.execute(
+        text(
+            "INSERT INTO pr_review_lists_pending (github_full_name, number, listed_at, people) "
+            "VALUES (:g, :n, :t, CAST(:p AS jsonb)) ON CONFLICT (github_full_name, number) "
+            "DO UPDATE SET listed_at = EXCLUDED.listed_at, people = EXCLUDED.people, "
+            "received_at = now()"
+        ),
+        {
+            "g": full_name,
+            "n": number,
+            "t": at,
+            "p": json.dumps([{"id": g, "login": lg} for g, lg in sorted(kept.items())]),
+        },
+    )
+
+
+def _apply_kept_list(conn: Connection, full_name: str, number: int, pr_ids: list[str]) -> None:
+    """Apply, then drop, a list kept for this PR before its row existed."""
+    kept = conn.execute(
+        text(
+            "DELETE FROM pr_review_lists_pending WHERE github_full_name = :g AND number = :n "
+            "RETURNING listed_at, people"
+        ),
+        {"g": full_name, "n": number},
+    ).first()
+    if kept is not None and pr_ids:
+        people = [(int(p["id"]), str(p.get("login") or "")) for p in kept.people]
+        _apply_list(conn, pr_ids, kept.listed_at, people)
+
+
+def _review_request(conn: Connection, payload: dict[str, Any], full_name: str, repos: Any) -> str:
+    """review_requested / review_request_removed: apply the payload's list, or keep it until
+    the PR row exists."""
+    pr = payload.get("pull_request") or {}
+    number = int(pr.get("number", 0))
+    pr_ids = _pr_ids(conn, repos, number)
+    if not pr_ids:
+        _keep_list(conn, full_name, number, pr)
+        return "kept"
+    _review_snapshot(conn, pr_ids, pr)
+    return "stored"
+
+
 def _review(conn: Connection, event: str, payload: dict[str, Any], repos: Sequence[Any]) -> str:
-    number = int((payload.get("pull_request") or {}).get("number", 0))
+    pr = payload.get("pull_request") or {}
+    number = int(pr.get("number", 0))
     ids = [r.id for r in repos]
     if event == "pull_request_review":
         review = payload.get("review") or {}
-        changes = str(review.get("state", "")).lower() == "changes_requested"
+        dismissed = str(payload.get("action")) == "dismissed"
+        state = "dismissed" if dismissed else str(review.get("state", "")).lower()
+        who = _person(review.get("user"), pr.get("user"))
+        pr_ids = _pr_ids(conn, repos, number)
+        at = _ts(review.get("submitted_at"))
+        if who is not None and state in REVIEW_STATES:
+            for pr_id in pr_ids:
+                _reviewer_row(
+                    conn,
+                    pr_id,
+                    who[0],
+                    who[1],
+                    f"review_state = CASE WHEN {REVIEWER_APPLIES} THEN EXCLUDED.review_state "
+                    "ELSE o.review_state END, "
+                    f"submitted_at = CASE WHEN {REVIEWER_APPLIES} THEN EXCLUDED.submitted_at "
+                    "ELSE o.submitted_at END",
+                    {"st": state, "t": at, "rq": False},
+                )
+        _review_snapshot(conn, pr_ids, pr)
+        if dismissed:
+            # Counters count submitted reviews; a dismissal changes only the reviewer's state.
+            return "stored" if pr_ids else "ignored"
         n = conn.execute(
             text(
                 "UPDATE pull_requests SET review_count = review_count + 1, "
@@ -294,7 +556,7 @@ def _review(conn: Connection, event: str, payload: dict[str, Any], repos: Sequen
                 "changes_requested OR :c "
                 "WHERE repo_id = ANY(CAST(:ids AS uuid[])) AND number = :n"
             ),
-            {"t": _ts(review.get("submitted_at")), "c": changes, "ids": ids, "n": number},
+            {"t": at, "c": state == "changes_requested", "ids": ids, "n": number},
         ).rowcount
     else:
         n = conn.execute(
@@ -493,14 +755,30 @@ def handle(
                 metrics.CATALOGUE_UNSYNCED.set(1)
         else:
             repos = _repos(conn, full_name)
+            number = _pr_number(payload)
             if not repos:
                 result, status = "unknown_repo", 204
+            elif event in PR_EVENTS and number is None:
+                result, status = "ignored", 204  # no PR number: nothing to join it to
+            elif event == "pull_request" and action.startswith("review_request"):
+                assert number is not None  # noqa: S101
+                _pr_lock(conn, full_name, number)
+                result, status = _review_request(conn, payload, full_name, repos), 200
             elif event == "pull_request":
+                assert number is not None  # noqa: S101
+                pr = payload["pull_request"]
+                _pr_lock(conn, full_name, number)
                 result, status = (
                     _pull_request(conn, action, payload, full_name, repos),
                     200,
                 )
+                if result == "stored":  # the PR's requested reviewers, also those set at opening
+                    pr_ids = _pr_ids(conn, repos, number)
+                    _apply_kept_list(conn, full_name, number, pr_ids)
+                    _review_snapshot(conn, pr_ids, pr)
             elif event in ("pull_request_review", "pull_request_review_comment"):
+                assert number is not None  # noqa: S101
+                _pr_lock(conn, full_name, number)
                 result, status = _review(conn, event, payload, repos), 200
             else:
                 result, status = _check_run(conn, payload, repos, ci_check_patterns(s)), 200

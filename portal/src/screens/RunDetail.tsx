@@ -29,7 +29,14 @@ import {
   type RunProgress,
   type StepView,
 } from '../lib/runProgress';
-import { bandStatus, ciStatus, outcomeStatus, packStatus, prStatus } from '../lib/status';
+import {
+  bandStatus,
+  ciStatus,
+  outcomeStatus,
+  packStatus,
+  prStatus,
+  reviewerStatus,
+} from '../lib/status';
 import { lastRecord, RecordDialog, stepTotals } from './run/record';
 
 /**
@@ -340,6 +347,58 @@ function ActivityCard({ items }: { items: ActivityItem[] }) {
   );
 }
 
+/** "Name, tech lead": the name when revealed, else the pseudonym (SDD-09 §5.3). */
+function packSigner(d: Run): string | null {
+  const s = d.pack.signer;
+  const who = s ? (s.display_name ?? s.pseudonym) : d.pack.signed_by;
+  if (!who) return null;
+  return s ? `${who}, ${askRoleLabel(s.role).toLowerCase()}` : who;
+}
+
+/** Reviewers and approvers of one PR. A reviewer with no portal user and no revealed name
+ * shows as "Reviewer N". */
+function PrReviewers({ pr }: { pr: Run['pull_requests'][number] }) {
+  const list = pr.reviewers ?? [];
+  if (!list.length) {
+    return (
+      <p className="m-0 xsmall text-2">
+        {pr.reviewers_recorded === false ? 'Reviewers not recorded for this PR' : 'No reviews yet'}
+      </p>
+    );
+  }
+  return (
+    <>
+      <ul className="plain-list stack gap-4" aria-label={`Reviewers of ${pr.repo} #${pr.number}`}>
+        {list.map((v, i) => {
+          const name =
+            v.person.display_name ?? v.person.pseudonym ?? `Reviewer ${v.reviewer_no ?? i + 1}`;
+          return (
+            <li
+              key={v.person.pseudonym ?? `reviewer-${v.reviewer_no ?? i}`}
+              className="row between gap-8 small"
+            >
+              <span className={v.person.display_name ? '' : 'mono'}>{name}</span>
+              {v.waiting && v.state ? (
+                // Asked to review again after their review: the PR waits on them.
+                <StatusBadge
+                  status={reviewerStatus(null)}
+                  suffix={`was ${reviewerStatus(v.state).word.toLowerCase()}`}
+                />
+              ) : (
+                <StatusBadge status={reviewerStatus(v.state)} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {pr.reviewers_recorded === false ? (
+        // Reviewed before reviewers were stored: the list may miss earlier reviewers.
+        <p className="m-0 xsmall text-2">Earlier reviews not recorded</p>
+      ) : null}
+    </>
+  );
+}
+
 function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
   const r = d.run;
   const p = runProgress(d);
@@ -352,6 +411,7 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
   const prAt = p.steps.find((s) => s.step.kind === 'pr')?.n;
   const engineer = r.engineer.display_name ?? r.engineer.pseudonym ?? 'unknown';
   const pack = packStatus(d.pack.status);
+  const signer = packSigner(d);
   const openN = p.steps.find((s) => s.step.step_id === open)?.n ?? 0;
 
   return (
@@ -366,7 +426,7 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
           r.workflow ? `${r.workflow}${r.workflow_version ? ` ${r.workflow_version}` : ''}` : null,
           r.system ? `system ${entityName(r.system_name, r.system)}` : null,
           `engineer ${engineer}`,
-          `context pack ${pack.word.toLowerCase()}${d.pack.signed_by ? ` (signed by ${d.pack.signed_by})` : ''}`,
+          `context pack ${pack.word.toLowerCase()}${signer ? ` (signed by ${signer})` : ''}`,
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -595,14 +655,17 @@ function RunBody({ d, showNames }: { d: Run; showNames: ReactNode }) {
               ) : (
                 <ul className="plain-list stack gap-8">
                   {d.pull_requests.map((pr) => (
-                    <li key={`${pr.repo}-${pr.number}`} className="row between gap-8">
-                      <a href={pr.url} rel="noreferrer noopener">
-                        {pr.repo} #{pr.number}
-                      </a>
-                      <span className="row gap-6">
-                        <StatusBadge status={prStatus(pr.state, pr.draft)} />
-                        <StatusBadge status={ciStatus(pr.ci_result)} />
-                      </span>
+                    <li key={`${pr.repo}-${pr.number}`} className="stack gap-6">
+                      <div className="row between gap-8">
+                        <a href={pr.url} rel="noreferrer noopener">
+                          {pr.repo} #{pr.number}
+                        </a>
+                        <span className="row gap-6">
+                          <StatusBadge status={prStatus(pr.state, pr.draft)} />
+                          <StatusBadge status={ciStatus(pr.ci_result)} />
+                        </span>
+                      </div>
+                      <PrReviewers pr={pr} />
                     </li>
                   ))}
                 </ul>

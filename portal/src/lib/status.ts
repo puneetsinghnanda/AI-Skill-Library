@@ -93,6 +93,15 @@ export function prStatus(state: string, draft: boolean | null): StatusWord {
   return draft ? { tone: 'retry', word: 'Draft' } : { tone: 'find', word: 'Open' };
 }
 
+/** A PR reviewer's last review (pr_reviewers.review_state); null before any review. */
+export function reviewerStatus(state: string | null): StatusWord {
+  if (state === 'approved') return { tone: 'pass', word: 'Approved' };
+  if (state === 'changes_requested') return { tone: 'abort', word: 'Changes requested' };
+  if (state === 'dismissed') return { tone: 'cancel', word: 'Review dismissed' };
+  if (state === 'commented') return { tone: 'navy', word: 'Commented' };
+  return { tone: 'input', word: 'Review requested' };
+}
+
 export function ciStatus(r: string | null): StatusWord {
   if (r === 'pass') return { tone: 'pass', word: 'CI passed' };
   if (r === 'fail') return { tone: 'abort', word: 'CI failed' };

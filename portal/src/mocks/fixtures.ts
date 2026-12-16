@@ -1396,6 +1396,11 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
       status: r.system === 'SYS-INV' ? 'stale' : 'fresh',
       signed_at: ago(7200),
       signed_by: 'eng-7a1c',
+      signer: {
+        pseudonym: 'eng-7a1c',
+        display_name: revealNames ? (NAMES['eng-7a1c'] ?? null) : null,
+        role: 'tech_lead',
+      },
     },
     links: { companion_runs_url: `${companion}/tree/main/runs/${r.id}` },
     steps,
@@ -1442,6 +1447,50 @@ export function runDetail(r: RunRow, me: string, revealNames: boolean): RunDetai
             draft: false,
             url: `https://github.com/demo-product-org/orders-api/pull/${r.pr.number}`,
             ci_result: 'pass',
+            // A tech lead with a portal account, and an outside reviewer known only by login.
+            reviewers:
+              r.pr.state === 'merged'
+                ? [
+                    {
+                      person: {
+                        pseudonym: 'eng-7a1c',
+                        display_name: revealNames ? (NAMES['eng-7a1c'] ?? null) : null,
+                      },
+                      state: 'approved' as const,
+                      waiting: false,
+                      reviewer_no: null,
+                    },
+                    {
+                      person: {
+                        pseudonym: null,
+                        display_name: revealNames ? '@client-reviewer' : null,
+                      },
+                      state: 'commented' as const,
+                      waiting: false,
+                      reviewer_no: 1,
+                    },
+                  ]
+                : [
+                    {
+                      person: {
+                        pseudonym: 'eng-7a1c',
+                        display_name: revealNames ? (NAMES['eng-7a1c'] ?? null) : null,
+                      },
+                      state: 'changes_requested' as const,
+                      waiting: true,
+                      reviewer_no: null,
+                    },
+                    {
+                      person: {
+                        pseudonym: 'eng-91c0',
+                        display_name: revealNames ? (NAMES['eng-91c0'] ?? null) : null,
+                      },
+                      state: null,
+                      waiting: true,
+                      reviewer_no: null,
+                    },
+                  ],
+            reviewers_recorded: r.pr.state !== 'merged',
           },
         ]
       : [],

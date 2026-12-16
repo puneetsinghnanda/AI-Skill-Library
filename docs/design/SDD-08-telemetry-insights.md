@@ -396,7 +396,7 @@ Raw insert and projection are separate transactions, so a slow projection never 
 | Claude Code OTel | `session.id` | Every event with `body.session_id` and a `run_id` upserts `run_sessions(run_id, session_id, first_seen_at, last_seen_at)`. An OTel point is attributed to the run whose `[first_seen_at, last_seen_at + 10 min]` window contains its timestamp. No match (or two matches) → stored with `run_id NULL`, session-level only |
 | GitHub `pull_request` | `tsl:run_id` marker in the PR body | §6.1 step 5 |
 | `pr.opened` event | `run_id` + `repo` + `number` | `repo` is the tsl.yaml name. It maps to `system_repos.github_full_name` through the run's system. Whichever of `pr.opened` or the webhook arrives first creates the `pull_requests` row |
-| Reviews, review comments | `repo` + PR `number` | Unique key on `pull_requests (repo_id, number)` |
+| Reviews, review comments, review requests | `repo` + PR `number` | Unique key on `pull_requests (repo_id, number)`. Reviews and requests also keep one `pr_reviewers` row per reviewer, keyed by GitHub numeric user id (logins can be renamed and reused; bots and the PR author left out). Last review: the newest `submitted_at` wins, a comment never replaces an approval, change request or dismissal, and a dismissal wins over the review it dismisses. Requested: every `pull_request*` payload carries `requested_reviewers` and `updated_at`; the newest list (`pull_requests.reviewers_snapshot_at`) sets the `requested` flags, so a removal delivered before its request still ends right; a list from the same second as the stored one only adds reviewers (GitHub stamps whole seconds). A review request delivered before the PR row exists keeps its list in `pr_review_lists_pending` (no read-role access), applied when `opened` stores the row; retention drops lists older than 2 days, and erasing a user sets their login in a kept list to null (the list and its other reviewers stay). Deliveries for one PR are serialized by a transaction advisory lock on repo and number, taken before any row lock. A reviewer is waiting when requested and the list is newer than their last review (a re-request). `user_id` is the portal user with the same GitHub id (`users.sso_subject`), linked at sign-in for rows stored earlier. Every path locks the PR rows (`FOR UPDATE`, in id order) before it writes a reviewer row, so concurrent deliveries for one PR wait instead of deadlocking; the user row is read `FOR KEY SHARE`, so a delivery and an erasure of that user wait for each other |
 | `check_run`, `ci.verified` | `repo` + `head_sha` (+ `number` for `ci.verified`) | `ci_checks`, joined to `pull_requests.head_sha` |
 | Approvals, questions | `run_id` + `gate` / `question_id` | `approvals`, `questions` |
 
@@ -456,7 +456,7 @@ flowchart LR
 | Pepper | 32 random bytes in the secret store, never in git or the database |
 | Real name and email | `users.display_name_enc`, `users.email_enc`: AES-256-GCM, key from the secret store (§9.2). `email_hmac` allows exact lookup by admins |
 | Who sees names | Only through the read API's name rule (SDD-09 §5.3). Every reveal writes `audit_log` |
-| Erasure (DPDP / GDPR request) | `users.display_name_enc`, `email_enc`, `email_hmac` set to NULL, `erased_at` set. The pseudonym stays, so aggregates still add up but nobody can map it back |
+| Erasure (DPDP / GDPR request) | `users.display_name_enc`, `email_enc`, `email_hmac`, `github_login` set to NULL, `erased_at` set; `users.github_id` set to NULL; `pr_reviewers.login` set to NULL for the user's rows and for every row with their GitHub id (a row stored, unlinked, during their first sign-in), and a later sign-in or review does not store the login again. The pseudonym stays, so aggregates still add up but nobody can map it back |
 
 Events never carry a user id; the server takes it from the token.
 
@@ -520,8 +520,8 @@ Token validation uses Microsoft's published OIDC metadata and JWKS through a mai
 | --- | --- |
 | `insights_owner` | DDL; used only by the `migrate` job |
 | `insights_app` | DML on all tables; used by `api` ingest routes and `worker` |
-| `insights_read` | `SELECT` on core tables, counter tables and views; **no** access to `events_raw`, `otel_events`, `ingest_tokens`, `github_hooks`, or the encrypted user columns. Used by read-API routes |
-| `insights_reveal` | `SELECT (id, display_name_enc, enc_key_id, erased_at) ON users` only. Used for the audited name reveal (SDD-09 §5.3) |
+| `insights_read` | `SELECT` on core tables, counter tables and views; **no** access to `events_raw`, `otel_events`, `ingest_tokens`, `github_hooks`, the encrypted user columns, `users.github_id` or `pr_reviewers.login`. Used by read-API routes |
+| `insights_reveal` | `SELECT (id, display_name_enc, enc_key_id, erased_at) ON users` and `SELECT (pr_id, github_id, user_id, login) ON pr_reviewers` only. Used for the audited name reveal (SDD-09 §5.3) |
 
 `audit_log` is append-only: `insights_app` has `INSERT` and `SELECT` on it, never `UPDATE` or `DELETE` (SEC-01 §10, SEC-T-28).
 
@@ -825,6 +825,19 @@ CREATE TABLE product_ci_runs (                             -- the product repo's
   status text NOT NULL CHECK (status IN ('pending','completed')), conclusion text,  -- NULL: none
   started_at timestamptz, completed_at timestamptz, seen_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (repo_id, check_run_id));                   -- indexes: (repo_id, head_sha), (seen_at)
+CREATE TABLE pr_reviewers (                                -- migration 0010; login is a name (§5.3 of SDD-09)
+  pr_id uuid NOT NULL REFERENCES pull_requests ON DELETE CASCADE,
+  github_id bigint NOT NULL, login text,                   -- login: display only, NULL once erased
+  user_id uuid REFERENCES users,                           -- the portal user with this GitHub id
+  review_state text CHECK (review_state IN ('approved','changes_requested','commented','dismissed')),
+  submitted_at timestamptz, requested boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (pr_id, github_id));                         -- indexes: (github_id), (user_id)
+-- pull_requests.reviewers_snapshot_at timestamptz: updated_at of the requested_reviewers list applied;
+--   reviewers_tracked boolean: false for PRs stored before migration 0010; the first requested_reviewers
+--   list applied makes it true when review_count = 0 (a PR reviewed before stays false)
+-- users.github_id bigint UNIQUE: GitHub numeric id, set at sign-in (erasure finds reviewer rows by it)
+-- pr_review_lists_pending (github_full_name, number) PK, listed_at, people jsonb [{id, login}], received_at
 -- pull_requests.pr_updated_at timestamptz: newest pull_request.updated_at applied;
 --   pr_last_action text: the action that applied it; pr_tie_pushes jsonb: {before: after} (§6.1)
 -- insights_pr_ci_result(repo uuid, head text, pending_hours int DEFAULT 30)
