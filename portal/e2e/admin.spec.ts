@@ -41,7 +41,7 @@ test.describe('admin screens', () => {
     const grant = page.getByRole('region', { name: 'Grant a role' });
     await grant.getByLabel('User pseudonym').fill('eng-0b3e');
     await grant.getByLabel('Role').selectOption('engineer');
-    await grant.getByLabel('System').fill('SYS-INV');
+    await grant.getByLabel('System').selectOption('SYS-INV');
     await grant.getByRole('button', { name: 'Grant role' }).click();
     const result = grant.getByRole('status');
     await expect(result).toContainText('Engineer granted to eng-0b3e on SYS-INV');
