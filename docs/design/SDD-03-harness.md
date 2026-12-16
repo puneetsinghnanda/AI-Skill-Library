@@ -70,7 +70,7 @@ All paths are relative to the companion repo, inside `artifacts/<ticket>/<run_id
 | `<artifact>.verification.json` | `verification.v1` (the signed check record) | `tsl decide` | Downstream H6, `tsl pr`, CI |
 | `runs/<run_id>/tool-log.jsonl` | `tool-log.v1` (new) | SDD-05 pre-tool and pre-mcp hooks | H7, CI |
 
-**Attempts (R-03).** Each attempt writes its own records. Before attempt N+1 writes anything, `tsl verify` moves the four record files of attempt N into `artifacts/<ticket>/<run_id>/history/<step>/a<N>/`. This is a git rename; the signed file is never rewritten. The current attempt always sits at the Doc 3 paths.
+**Attempts (R-03).** Each attempt writes its own records. Before attempt N+1 writes anything, `tsl verify` moves the four record files of attempt N into `artifacts/<ticket>/<run_id>/history/<step>/a<N>/`. The files are moved on disk and the run's next commit records them under `history/` (git shows a rename only when attempt N+1 has not yet written at the old path; otherwise an added file next to a changed one); the signed file is never rewritten. The current attempt always sits at the Doc 3 paths.
 
 ## 3. End-to-end flow
 

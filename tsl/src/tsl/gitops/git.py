@@ -56,6 +56,39 @@ def commit_conflict_error(paths: list[str]) -> GitError:
     )
 
 
+def _quote(arg: str) -> str:
+    """A path as one shell argument (spaces in a Windows profile name)."""
+    return f'"{arg}"' if any(c in arg for c in " \t'&;()") else arg
+
+
+def rebase_refused_error(stderr: str, repo: Path | str, started: bool) -> GitError:
+    """A sync (git rebase --autostash) that git stopped with no conflicted file: git's own
+    reason, never "both changed" (issue #109). `started` false: it stopped before it started,
+    so nothing was changed; true: tsl aborted it, so the branch is as before the sync."""
+    lines = [ln.rstrip() for ln in (stderr or "").splitlines()]
+    files = [ln.strip() for ln in lines if ln.startswith("\t")]
+    lead = "the sync stopped and was undone" if started else "the sync could not start"
+    if files:
+        first = files[0]
+        more = f" and {len(files) - 1} more" if len(files) > 1 else ""
+        return GitError(
+            "rebase",
+            f"{lead}, nothing was changed: git would have overwritten {first}{more}",
+            # Never git add it: a file removed from git on purpose (git rm --cached) would be
+            # recorded again by the next commit (Ekjot, PR #114).
+            f"move {_quote(first)} aside, or commit its removal, then repeat "
+            f"(git -C {_quote(str(repo))} status shows it)",
+        )
+    why = next(
+        (ln for ln in lines if ln.startswith(("error:", "fatal:"))), lines[0] if lines else ""
+    )
+    return GitError(
+        "rebase",
+        f"{lead}, nothing was changed: {why[:120]}",
+        f"git -C {_quote(str(repo))} status shows why; fix that, then repeat",
+    )
+
+
 def conflict_error(paths: list[str]) -> GitError:
     """Local edits that collide with what is on GitHub: say which file and how to keep GitHub's."""
     first = paths[0]
@@ -267,16 +300,147 @@ class Git:
     def unmerged(self) -> list[str]:
         return self.run("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
 
-    def rebase(self, onto: str) -> None:
+    # tsl's own folders in the companion repo: the only places a sync stages files itself.
+    RUN_DIRS = ("artifacts", "runs")
+
+    def shadowed_untracked(self) -> list[str]:
+        """Untracked files in tsl's run folders at paths the last commit tracks: a staged move or
+        delete with a new file written at the old path. An older tsl archived a retried step's
+        files with git mv (staged) and the new attempt wrote new ones in their place; a rebase's
+        autostash leaves those out, and its reset --hard then refuses to overwrite them (#109).
+        Files outside the run folders are never staged (a file untracked on purpose stays so)."""
+        raw = self.raw("ls-files", "-z", "--others", "--exclude-standard", "--", *self.RUN_DIRS)
+        others = [x for x in (raw or b"").decode("utf-8", "surrogateescape").split("\0") if x]
+        if not others:
+            return []
+        head = self.raw("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *self.RUN_DIRS)
+        if head is None:
+            return []
+        tracked = set(head.decode("utf-8", "surrogateescape").split("\0"))
+        return [x for x in others if x in tracked]
+
+    # A rebase that git stopped before it started leaves only its autostash; any of these
+    # means it started (rebase-merge or rebase-apply), or is a git am, and is never touched.
+    _STARTED = ("head-name", "onto", "git-rebase-todo", "applying", "rebasing", "next", "last")
+
+    def _unstarted_rebase(self, gd: Path | None = None) -> tuple[Path, str] | None:
+        """(state folder, autostash commit) of a rebase that stopped before it started, the
+        commit "" when it kept none; None when there is no such rebase. Git leaves
+        .git/rebase-merge (or rebase-apply) with its autostash only: HEAD and the files are
+        as they were, and git rebase --abort fails for want of head-name (run HMS-48, #109)."""
+        gd = gd or self.git_dir()
+        for name in ("rebase-merge", "rebase-apply"):
+            d = gd / name
+            if d.is_dir():
+                if any((d / f).exists() for f in self._STARTED):
+                    return None
+                a = d / "autostash"
+                return d, (a.read_text(encoding="utf-8").strip() if a.is_file() else "")
+        return None
+
+    def _stash_count(self) -> int:
+        return len(self.run("stash", "list", check=False).stdout.splitlines())
+
+    def _clear_unstarted_rebase(self, branch: str | None) -> dict[str, Any] | None:
+        """Clear a rebase that stopped before it started: git rebase --quit, which keeps its
+        autostash in git stash. That copy is dropped again only when the tracked files on disk
+        still match it exactly; otherwise (a reset that wrote some files before it failed, or
+        files written since) it stays. None when there is no such rebase; raises GitError when
+        it cannot be cleared. Returns {"stash_kept": bool}.
+
+        Only tsl's own: with `branch`, HEAD must still be that branch (an unstarted rebase never
+        left it); a rebase of any other branch is its owner's, never touched, and reported
+        (SDD-02 §11). `branch` None is for the one rebase() itself just left, in this call."""
+        found = self._unstarted_rebase()
+        if found is None:
+            return None
+        if branch is not None:
+            here = self.run("symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+            if here != f"refs/heads/{branch}":
+                raise GitError(
+                    "rebase",
+                    f"a rebase of {here or 'a detached HEAD'} stopped before it started in the "
+                    "companion repo",
+                    "It is not tsl's: clear it with git rebase --quit (or ask its owner), "
+                    "then repeat",
+                )
+        d, stash = found
+        before = self._stash_count()
+        p = self.run("rebase", "--quit", check=False)
+        if d.is_dir():
+            lines = (p.stderr or p.stdout).strip().splitlines()
+            raise GitError(
+                "rebase",
+                "could not clear a sync that stopped before it started: "
+                + (lines[-1] if lines else "?"),
+                f"git -C {_quote(str(self.cwd))} rebase --quit, then repeat",
+            )
+        kept = self._stash_count() > before
+        if kept and stash:
+            top = self.run("rev-parse", "-q", "--verify", "refs/stash", check=False).stdout.strip()
+            if top == stash and self._on_disk(stash):
+                self.run("stash", "drop", "-q", check=False)
+                kept = False
+        return {"stash_kept": kept}
+
+    def _on_disk(self, commit: str) -> bool:
+        """True when every file of `commit` that the index differs on is on disk with the same
+        content. An autostash holds a shadowed file (untracked where the index has a staged
+        delete) as present, so git diff lists it as deleted although it is on disk: its content
+        is compared by hash. Any other difference, or a failing git call, is False."""
+        p = self.run("diff", "--name-status", "-z", "--no-renames", commit, "--", check=False)
+        if p.returncode != 0:  # without --exit-code, only a failing git call is non-zero
+            return False
+        parts = [x for x in p.stdout.split("\0") if x]
+        for status, path in zip(parts[::2], parts[1::2], strict=False):
+            if status != "D" or not (self.cwd / path).is_file():
+                return False
+            blob = self.run("rev-parse", "-q", "--verify", f"{commit}:{path}", check=False)
+            here = self.run("hash-object", "--", path, check=False)
+            if blob.returncode or here.returncode or blob.stdout.strip() != here.stdout.strip():
+                return False
+        return True
+
+    def _stage(self, paths: list[str]) -> None:
+        """git add -A for many paths, read from stdin: no command-line length limit."""
+        self.run(
+            "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul", input_="\0".join(paths)
+        )
+
+    def rebase(self, onto: str, branch: str | None = None) -> None:
+        """Rebase the current branch onto `onto` with autostash. `branch` is the companion
+        branch (default: `onto` without its origin/), whose leftover unstarted rebase is
+        cleared first; one of another branch is left alone (GitError)."""
         if left := self.unmerged():
             raise conflict_error(left)
+        if branch is None and onto.startswith("origin/"):
+            branch = onto.removeprefix("origin/")
+        if branch is not None:
+            self._clear_unstarted_rebase(branch)  # one an older tsl left (#109)
+        elif self._unstarted_rebase() is not None:
+            raise GitError(
+                "rebase",
+                "a rebase that stopped before it started is in the companion repo",
+                "Clear it with git rebase --quit, then repeat",
+            )
+        if shadowed := self.shadowed_untracked():
+            # Staged, so the autostash keeps them and its reset --hard can put the old files
+            # back under them; the run's next commit stages them anyway (#109).
+            self._stage(shadowed)
         p = self.run("rebase", "-q", "--autostash", onto, check=False)
         if self.leftovers()["rebase"]:
-            # A commit of ours and one on GitHub changed the same lines: undo the sync, so no
-            # rebase is ever left half-finished by tsl itself (D2), and name the file.
             left = self.unmerged()
+            text = p.stderr or p.stdout
+            # The unstarted rebase this call just left is tsl's own, whatever the branch.
+            if not left and self._clear_unstarted_rebase(None) is not None:
+                raise rebase_refused_error(text, self.cwd, started=False)
+            # A commit of ours and one on GitHub changed the same lines: undo the sync, so no
+            # rebase is ever left half-finished by tsl itself (D2), and name the file. A rebase
+            # that stopped with no conflicted file is not a conflict: git's reason is reported.
             self.run("rebase", "--abort", check=False)
-            raise commit_conflict_error(left or ["?"])
+            if left:
+                raise commit_conflict_error(left)
+            raise rebase_refused_error(text, self.cwd, started=True)
         if left := self.unmerged():  # the autostash did not re-apply cleanly
             raise conflict_error(left)
         if p.returncode != 0:
@@ -424,6 +588,24 @@ class Git:
                     }
                 )
         head = left["rebase"]
+        if head and (cleared := self._clear_unstarted_rebase(branch)) is not None:
+            # A sync that stopped before it started (an older tsl left it, #109): nothing to undo.
+            done.append(
+                {
+                    "what": "rebase",
+                    "detail": "cleared a companion sync that stopped before it started; commits "
+                    "and files are as they were",
+                }
+            )
+            if cleared["stash_kept"]:
+                done.append(
+                    {
+                        "what": "stash",
+                        "detail": "git kept a copy of the changes it had set aside in git stash; "
+                        "the files on disk are the newer ones (tsl doctor --run shows it)",
+                    }
+                )
+            return done
         if not head:
             # An earlier repair died after its abort: finish it, but never over a file
             # written since (Yash, #78).
@@ -444,7 +626,7 @@ class Git:
         for rel in manifest["untracked"]:  # else the abort may refuse to overwrite them
             with contextlib.suppress(OSError):
                 (self.cwd / rel).unlink()
-        stashes = len(self.run("stash", "list", check=False).stdout.splitlines())
+        stashes = self._stash_count()
         p = self.run("rebase", "--abort", check=False)
         if p.returncode != 0:
             self._put_back()
@@ -471,7 +653,7 @@ class Git:
                     + "; that file is back to your last commit",
                 }
             )
-        if len(self.run("stash", "list", check=False).stdout.splitlines()) > stashes:
+        if self._stash_count() > stashes:
             done.append(
                 {
                     "what": "stash",

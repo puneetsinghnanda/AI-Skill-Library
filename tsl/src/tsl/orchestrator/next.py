@@ -134,19 +134,21 @@ def pending_cause(ctx: RunCtx, sid: str) -> str:
 
 
 def archive_attempt(ctx: RunCtx, sid: str, attempt: dict[str, Any]) -> None:
-    """Move attempt N's files into history/<step>/a<N>/ (git rename; never edited, R-03)."""
+    """Move attempt N's files into history/<step>/a<N>/ (never edited, R-03).
+
+    Moved on disk only; the run's next commit stages the run folders (git add -A) and records
+    the files under history/ (as an added file next to a changed one when attempt N+1 has
+    written at the old path by then; git shows a rename only when it has not). A staged git mv
+    left the old paths deleted in the index while attempt N+1 wrote untracked files there, and a
+    companion sync then stopped before it started (#109)."""
     cur = ctx.artifact_rel(sid)
     dest = history_dir(ctx.ticket, ctx.run_id, sid, int(attempt["n"]))
-    git = ctx.comp.git
     for suffix in (".md", *RECORD_SUFFIXES):
         src = cur if suffix == ".md" else sibling(cur, suffix)
         if ctx.comp.path(src).exists():
-            target = f"{dest}/{sid}{suffix}"
-            try:
-                git.mv(src, target)
-            except GitError:
-                ctx.comp.path(target).parent.mkdir(parents=True, exist_ok=True)
-                ctx.comp.path(src).replace(ctx.comp.path(target))
+            target = ctx.comp.path(f"{dest}/{sid}{suffix}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            ctx.comp.path(src).replace(target)
     if attempt.get("artifact") == cur:
         attempt["artifact"] = f"{dest}/{sid}.md"
     if attempt.get("record") == sibling(cur, ".verification.json"):

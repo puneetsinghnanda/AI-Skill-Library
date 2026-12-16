@@ -27,6 +27,7 @@ import {
   daysAgo,
   decimal,
   duration,
+  entityName,
   percent,
   relativeTime,
   usd,
@@ -162,7 +163,7 @@ function RunsTab({ filters, names }: { filters: EngParams; names: boolean }) {
                             <RunId id={r.run_id} short />
                           </Link>
                         </td>
-                        <td className="mono">{r.system ?? '—'}</td>
+                        <td>{entityName(r.system_name, r.system)}</td>
                         <td>{r.ticket_ref ?? '—'}</td>
                         <td>{r.workflow ?? '—'}</td>
                         <td>{r.current_step?.step_id ?? '—'}</td>
@@ -524,7 +525,7 @@ function HealthTab({ filters }: { filters: EngParams }) {
                             .join(', ') || undefined;
                     return (
                       <li key={p.system} className="row between gap-8">
-                        <span className="mono">{p.system}</span>
+                        <span>{entityName(p.system_name, p.system)}</span>
                         <StatusBadge status={st} suffix={extra} />
                       </li>
                     );
@@ -604,10 +605,10 @@ export default function InsightsEngineering() {
   const projects = me.scope.projects;
   const project = params.get('project') ?? '';
   const systemsInView = (project ? projects.filter((p) => p.code === project) : projects).flatMap(
-    (p) => p.systems.map((s) => s.code),
+    (p) => p.systems,
   );
   const rawSystem = params.get('system') ?? '';
-  const system = systemsInView.includes(rawSystem) ? rawSystem : '';
+  const system = systemsInView.some((s) => s.code === rawSystem) ? rawSystem : '';
   const period = params.get('period') === '90d' ? '90d' : '30d';
   const filters: EngParams = {
     project: project || undefined,
@@ -644,7 +645,7 @@ export default function InsightsEngineering() {
                 <option value="">All my projects</option>
                 {projects.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.code}
+                    {entityName(p.name, p.code)}
                   </option>
                 ))}
               </select>
@@ -654,8 +655,8 @@ export default function InsightsEngineering() {
               <select value={system} onChange={(e) => setFilter('system', e.target.value)}>
                 <option value="">All systems</option>
                 {systemsInView.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
+                  <option key={s.code} value={s.code}>
+                    {entityName(s.name, s.code)}
                   </option>
                 ))}
               </select>

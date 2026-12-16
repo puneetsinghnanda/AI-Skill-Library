@@ -3,6 +3,7 @@ import {
   CONSENT_SCOPES,
   PATTERNS,
   admin,
+  hasCode,
   useAdminAction,
   type ConsentScope,
 } from '../../api/admin';
@@ -18,6 +19,7 @@ import {
   type Errors,
 } from './parts';
 import { ClientsList } from './lists';
+import { ClientPicker } from './pickers';
 
 const CODE_HINT = 'CL- and 2 to 8 capital letters or digits, for example CL-ACME2.';
 
@@ -38,14 +40,17 @@ function CreateClient() {
     const next: typeof errors = {};
     if (!PATTERNS.client.test(code.trim())) next.code = `Enter a client code. ${CODE_HINT}`;
     if (!name.trim() || name.trim().length > 200)
-      next.name = 'Enter the client’s display name (up to 200 characters).';
+      next.name = 'Enter the client name (up to 200 characters).';
+    else if (hasCode(name.trim(), code.trim())) next.name = "A client name can't contain a code.";
     if (list.length > 20) next.aliases = 'Up to 20 aliases.';
+    else if (list.some((a) => hasCode(a, code.trim())))
+      next.aliases = "Aliases can't contain a code.";
     setErrors(next);
     if (Object.keys(next).length) {
       requestAnimationFrame(() => focusFirstError(form.current));
       return;
     }
-    m.mutate({ code: code.trim(), display_name: name.trim(), aliases: list });
+    m.mutate({ code: code.trim(), name: name.trim(), aliases: list });
   }
 
   return (
@@ -61,8 +66,8 @@ function CreateClient() {
         />
         <TextField
           id="client-name"
-          label="Display name"
-          hint="Stored encrypted. Its words are added to the client deny-list."
+          label="Client name"
+          hint="Shown across the portal in place of the code. Its words are added to the client deny-list, so tsl keeps it out of repos and artifacts."
           value={name}
           onChange={setName}
           error={errors.name}
@@ -81,8 +86,8 @@ function CreateClient() {
       {m.isSuccess ? (
         <Result>
           <p className="m-0">
-            Client <span className="mono">{m.data.code}</span> created. Deny-list version{' '}
-            <span className="mono">{m.data.denylist_version}</span>.
+            Client {m.data.name} (<span className="mono">{m.data.code}</span>) created. Deny-list
+            version <span className="mono">{m.data.denylist_version}</span>.
           </p>
         </Result>
       ) : null}
@@ -106,7 +111,7 @@ function RecordConsent() {
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!PATTERNS.client.test(code.trim())) next.code = `Enter a client code. ${CODE_HINT}`;
+    if (!code) next.code = 'Choose a client.';
     if (!PATTERNS.consentRef.test(ref.trim()))
       next.ref = 'Enter the consent reference: 3 to 40 capital letters, digits or hyphens.';
     if (scope.length === 0) next.scope = 'Choose at least one thing the client consented to.';
@@ -124,9 +129,9 @@ function RecordConsent() {
   return (
     <FormCard title="Record consent" id="record-consent">
       <form ref={form} className="admin-form" noValidate onSubmit={submit}>
-        <TextField
+        <ClientPicker
           id="consent-code"
-          label="Client code"
+          label="Client"
           value={code}
           onChange={setCode}
           error={errors.code}
@@ -184,8 +189,8 @@ function WithdrawConsent() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!PATTERNS.client.test(code.trim())) {
-      setError(`Enter a client code. ${CODE_HINT}`);
+    if (!code) {
+      setError('Choose a client.');
       requestAnimationFrame(() => focusFirstError(form.current));
       return;
     }
@@ -200,9 +205,9 @@ function WithdrawConsent() {
         Withdrawal stops new runs for the client’s systems. Recorded consent stays in the audit log.
       </p>
       <form ref={form} className="admin-form mt-12" noValidate onSubmit={submit}>
-        <TextField
+        <ClientPicker
           id="withdraw-code"
-          label="Client code"
+          label="Client"
           value={code}
           onChange={setCode}
           error={error}

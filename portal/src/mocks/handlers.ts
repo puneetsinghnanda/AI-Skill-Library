@@ -14,7 +14,9 @@ import {
   ROLES,
   RUN_ROWS,
   SKILLS,
+  PROJECT_NAMES,
   SYSTEMS,
+  systemName,
   USERS,
   businessFor,
   capabilityMap,
@@ -115,12 +117,20 @@ function scoped(user: DemoUser, url: URL): string[] | null {
 }
 
 function scopeMeta(user: DemoUser, codes: string[]): Meta['scope'] {
+  const projects = [
+    ...new Set(codes.map((c) => SYSTEMS.find((s) => s.code === c)?.project ?? '')),
+  ].sort();
+  const names: Record<string, string> = {};
+  for (const p of projects) if (PROJECT_NAMES[p]) names[p] = PROJECT_NAMES[p];
+  for (const c of codes) {
+    const n = systemName(c);
+    if (n) names[c] = n;
+  }
   return {
     level: user.id === 'lead' || user.id === 'admin' ? 'all' : 'systems',
-    projects: [
-      ...new Set(codes.map((c) => SYSTEMS.find((s) => s.code === c)?.project ?? '')),
-    ].sort(),
+    projects,
     systems: [...codes].sort(),
+    names,
   };
 }
 

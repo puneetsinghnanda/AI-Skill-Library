@@ -6,10 +6,10 @@ All routes are in the published OpenAPI file; every write produces an ``audit_lo
 from __future__ import annotations
 
 import os
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
@@ -17,7 +17,6 @@ from app.api.deps import portal_write
 from app.auth.principal import Principal
 from app.auth.users import CEILING, allowed_by_ceiling, audit
 from app.config import Settings
-from app.crypto import encrypt
 from app.db import tx
 from app.errors import ServiceError
 from app.ingest.denylist import name_hashes
@@ -28,6 +27,10 @@ CLIENT = r"^CL-[0-9A-Z]{2,8}$"
 PROJECT = r"^PRJ-[0-9A-Z]{2,8}$"
 SYSTEM = r"^SYS-[0-9A-Z]{2,8}$"
 REPO = r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+# Readable names are a portal display layer (C-09); codes stay the only identifiers.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+ClientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+NAME_TAKEN = "Name already used"
 CONSENT_SCOPES = Literal["code_processing", "companion_storage", "product_prs", "ci_webhook"]
 
 
@@ -41,8 +44,17 @@ def _admin(request: Request) -> Principal:
 class ClientIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str = Field(pattern=CLIENT)
-    display_name: str = Field(min_length=1, max_length=200)
+    name: ClientName
     aliases: list[str] = Field(default_factory=list, max_length=20)
+
+
+NAME_KEYS = frozenset({"clients_name_key", "projects_name_key", "systems_name_key"})
+
+
+def _name_taken(e: IntegrityError) -> bool:
+    """True when the clash is on one of the name indexes, not on a code or a repo."""
+    diag = getattr(e.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) in NAME_KEYS
 
 
 def _update_denylist(conn: Connection, names: list[str]) -> int:
@@ -71,26 +83,23 @@ def create_client(
 ) -> dict[str, Any]:
     s: Settings = request.app.state.settings
     assert p.user is not None  # noqa: S101
-    enc, key_id = encrypt(s, body.display_name)
     with tx("app", s) as conn:
         try:
             cid = conn.execute(
-                text(
-                    "INSERT INTO clients (code, display_name_enc) VALUES (:c, :n) RETURNING "
-                    "id::text"
-                ),
-                {"c": body.code, "n": enc},
+                text("INSERT INTO clients (code, name) VALUES (:c, :n) RETURNING id::text"),
+                {"c": body.code, "n": body.name},
             ).scalar_one()
-        except IntegrityError:
-            raise ServiceError("E-API-01", "Client code already exists") from None
-        version = _update_denylist(conn, [body.display_name, *body.aliases])
+        except IntegrityError as e:
+            msg = NAME_TAKEN if _name_taken(e) else "Client code already exists"
+            raise ServiceError("E-API-01", msg) from None
+        version = _update_denylist(conn, [body.name, *body.aliases])
         audit(
             conn,
             p.user.id,
             "client_create",
             "client",
             body.code,
-            after={"code": body.code, "key_id": key_id},
+            after={"code": body.code, "name": body.name},
         )
         audit(
             conn,
@@ -100,7 +109,113 @@ def create_client(
             str(version),
             detail={"client": body.code},
         )
-    return {"id": cid, "code": body.code, "denylist_version": version}
+    return {"id": cid, "code": body.code, "name": body.name, "denylist_version": version}
+
+
+class ClientRenameIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: ClientName
+
+
+class RenameIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name
+
+
+def _rename(conn: Connection, table: str, code: str, name: str) -> str | None:
+    """Set ``name`` on the row with ``code``; return the old name. Codes never change."""
+    before = conn.execute(
+        text(f"SELECT name FROM {table} WHERE code = :c FOR UPDATE"), {"c": code}
+    ).first()
+    if before is None:
+        raise ServiceError("E-API-04", f"{table[:-1].capitalize()} not found")
+    try:
+        conn.execute(text(f"UPDATE {table} SET name = :n WHERE code = :c"), {"n": name, "c": code})
+    except IntegrityError as e:
+        if _name_taken(e):
+            raise ServiceError("E-API-01", NAME_TAKEN) from None
+        raise
+    old: str | None = before.name
+    return old
+
+
+@router.patch("/v1/admin/clients/{code}", summary="Rename a client (the code never changes)")
+def rename_client(
+    body: ClientRenameIn,
+    request: Request,
+    code: str = Path(pattern=CLIENT),
+    p: Principal = Depends(_admin),
+) -> dict[str, Any]:
+    s: Settings = request.app.state.settings
+    assert p.user is not None  # noqa: S101
+    with tx("app", s) as conn:
+        old = _rename(conn, "clients", code, body.name)
+        audit(
+            conn,
+            p.user.id,
+            "client_rename",
+            "client",
+            code,
+            before={"name": old},
+            after={"name": body.name},
+        )
+        # The old name stays blocked; the new one is added (it only ever grows).
+        version = _update_denylist(conn, [body.name])
+        audit(
+            conn,
+            p.user.id,
+            "denylist_change",
+            "client_denylist",
+            str(version),
+            detail={"client": code},
+        )
+    return {"code": code, "name": body.name, "denylist_version": version}
+
+
+@router.patch("/v1/admin/projects/{code}", summary="Rename a project (the code never changes)")
+def rename_project(
+    body: RenameIn,
+    request: Request,
+    code: str = Path(pattern=PROJECT),
+    p: Principal = Depends(_admin),
+) -> dict[str, Any]:
+    s: Settings = request.app.state.settings
+    assert p.user is not None  # noqa: S101
+    with tx("app", s) as conn:
+        old = _rename(conn, "projects", code, body.name)
+        audit(
+            conn,
+            p.user.id,
+            "project_rename",
+            "project",
+            code,
+            before={"name": old},
+            after={"name": body.name},
+        )
+    return {"code": code, "name": body.name}
+
+
+@router.patch("/v1/admin/systems/{code}", summary="Rename a system (the code never changes)")
+def rename_system(
+    body: RenameIn,
+    request: Request,
+    code: str = Path(pattern=SYSTEM),
+    p: Principal = Depends(_admin),
+) -> dict[str, Any]:
+    s: Settings = request.app.state.settings
+    assert p.user is not None  # noqa: S101
+    with tx("app", s) as conn:
+        old = _rename(conn, "systems", code, body.name)
+        audit(
+            conn,
+            p.user.id,
+            "system_rename",
+            "system",
+            code,
+            before={"name": old},
+            after={"name": body.name},
+        )
+    return {"code": code, "name": body.name}
 
 
 class ConsentIn(BaseModel):
@@ -173,6 +288,7 @@ class ProjectIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     client: str = Field(pattern=CLIENT)
     code: str = Field(pattern=PROJECT)
+    name: Name
 
 
 @router.post("/v1/admin/projects", status_code=201, summary="Create a project")
@@ -189,15 +305,24 @@ def create_project(
             raise ServiceError("E-API-04", "Client not found")
         try:
             pid = conn.execute(
-                text("INSERT INTO projects (client_id, code) VALUES (:c, :p) RETURNING id::text"),
-                {"c": cid, "p": body.code},
+                text(
+                    "INSERT INTO projects (client_id, code, name) VALUES (:c, :p, :n) "
+                    "RETURNING id::text"
+                ),
+                {"c": cid, "p": body.code, "n": body.name},
             ).scalar_one()
-        except IntegrityError:
-            raise ServiceError("E-API-01", "Project code already exists") from None
+        except IntegrityError as e:
+            msg = NAME_TAKEN if _name_taken(e) else "Project code already exists"
+            raise ServiceError("E-API-01", msg) from None
         audit(
-            conn, p.user.id, "project_create", "project", body.code, after={"client": body.client}
+            conn,
+            p.user.id,
+            "project_create",
+            "project",
+            body.code,
+            after={"client": body.client, "name": body.name},
         )
-    return {"id": pid, "code": body.code, "client": body.client}
+    return {"id": pid, "code": body.code, "name": body.name, "client": body.client}
 
 
 class RepoIn(BaseModel):
@@ -211,6 +336,7 @@ class SystemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     project: str = Field(pattern=PROJECT)
     code: str = Field(pattern=SYSTEM)
+    name: Name
     domain: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
     companion_repo: str = Field(pattern=REPO)
     product_repos: list[RepoIn] = Field(default_factory=list, max_length=20)
@@ -231,12 +357,16 @@ def create_system(
         try:
             sid = conn.execute(
                 text(
-                    "INSERT INTO systems (project_id, code, domain, companion_repo) VALUES (:p, "
-                    ":c, "
-                    ""
-                    ":d, :r) RETURNING id::text"
+                    "INSERT INTO systems (project_id, code, name, domain, companion_repo) "
+                    "VALUES (:p, :c, :n, :d, :r) RETURNING id::text"
                 ),
-                {"p": pid, "c": body.code, "d": body.domain, "r": body.companion_repo},
+                {
+                    "p": pid,
+                    "c": body.code,
+                    "n": body.name,
+                    "d": body.domain,
+                    "r": body.companion_repo,
+                },
             ).scalar_one()
             for repo in body.product_repos:
                 conn.execute(
@@ -246,17 +376,22 @@ def create_system(
                     ),
                     {"s": sid, "n": repo.name, "g": repo.github_full_name, "k": repo.kind},
                 )
-        except IntegrityError:
-            raise ServiceError("E-API-01", "System code or repo already exists") from None
+        except IntegrityError as e:
+            msg = NAME_TAKEN if _name_taken(e) else "System code or repo already exists"
+            raise ServiceError("E-API-01", msg) from None
         audit(
             conn,
             p.user.id,
             "system_create",
             "system",
             body.code,
-            after={"project": body.project, "repos": [r.name for r in body.product_repos]},
+            after={
+                "project": body.project,
+                "name": body.name,
+                "repos": [r.name for r in body.product_repos],
+            },
         )
-    return {"id": sid, "code": body.code, "project": body.project}
+    return {"id": sid, "code": body.code, "name": body.name, "project": body.project}
 
 
 class GrantIn(BaseModel):

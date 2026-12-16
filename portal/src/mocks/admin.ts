@@ -12,6 +12,7 @@ type ConsentScope = 'code_processing' | 'companion_storage' | 'product_prs' | 'c
 
 interface MockClient {
   code: string;
+  name: string;
   consentRef: string | null;
   scope: ConsentScope[];
   recordedAt: string | null;
@@ -44,8 +45,14 @@ interface MockKey {
 
 interface Store {
   clients: MockClient[];
-  projects: { code: string; client: string }[];
-  systems: { code: string; project: string; domain: string; repos: string[] }[];
+  projects: { code: string; name: string | null; client: string }[];
+  systems: {
+    code: string;
+    name: string | null;
+    project: string;
+    domain: string;
+    repos: string[];
+  }[];
   users: MockUser[];
   grants: MockGrant[];
   keys: MockKey[];
@@ -64,21 +71,48 @@ function seed(): Store {
     clients: [
       {
         code: 'CL-DEMO',
+        name: 'Demo Retail',
         consentRef: 'CONSENT-0001',
         scope: ['code_processing', 'companion_storage', 'product_prs'],
         recordedAt: T0,
         withdrawnAt: null,
       },
-      { code: 'CL-SAMPLE', consentRef: null, scope: [], recordedAt: null, withdrawnAt: null },
+      {
+        code: 'CL-SAMPLE',
+        name: 'Sample Logistics',
+        consentRef: null,
+        scope: [],
+        recordedAt: null,
+        withdrawnAt: null,
+      },
     ],
     projects: [
-      { code: 'PRJ-07', client: 'CL-DEMO' },
-      { code: 'PRJ-09', client: 'CL-DEMO' },
+      { code: 'PRJ-07', name: 'Customer portal', client: 'CL-DEMO' },
+      { code: 'PRJ-09', name: 'Warehouse devices', client: 'CL-DEMO' },
     ],
     systems: [
-      { code: 'SYS-ORD', project: 'PRJ-07', domain: 'digital', repos: ['order-service'] },
-      { code: 'SYS-TKT', project: 'PRJ-07', domain: 'digital', repos: ['ticket-api'] },
-      { code: 'SYS-INV', project: 'PRJ-09', domain: 'embedded', repos: ['inventory-firmware'] },
+      {
+        code: 'SYS-ORD',
+        name: 'Order tracking',
+        project: 'PRJ-07',
+        domain: 'digital',
+        repos: ['order-service'],
+      },
+      {
+        code: 'SYS-TKT',
+        name: 'Ticket desk',
+        project: 'PRJ-07',
+        domain: 'digital',
+        repos: ['ticket-api'],
+      },
+      // Made before names existed: no name until an admin sets one.
+      {
+        code: 'SYS-INV',
+        name: null,
+        project: 'PRJ-09',
+        domain: 'embedded',
+        repos: ['inventory-firmware'],
+      },
     ],
     users: [
       { pseudonym: 'eng-4f2a', appRoles: ['Engineer', 'TechLead'], active: true },
@@ -220,6 +254,16 @@ function str(body: Record<string, unknown>, field: string, re?: RegExp, max = 20
   return v;
 }
 
+/** A name like admin.py's: trimmed, 1 to `max` characters. */
+function nameOf(body: Record<string, unknown>, max: number): string {
+  const v = body.name;
+  const t = typeof v === 'string' ? v.trim() : '';
+  if (!t || t.length > max) throw bad('name', 'Field required');
+  return t;
+}
+
+const same = (a: string | null, b: string) => a !== null && a.toLowerCase() === b.toLowerCase();
+
 function only(body: Record<string, unknown>, fields: string[]) {
   const extra = Object.keys(body).find((k) => !fields.includes(k));
   if (extra) throw bad(extra, 'Extra inputs are not permitted');
@@ -254,8 +298,8 @@ type Handler = (args: { body: Record<string, unknown>; params: PathParams; reque
   json: JsonBodyType;
 };
 
-function post(path: string, fn: Handler) {
-  return http.post(path, async ({ request, params }) => {
+function write(path: string, fn: Handler, method: 'post' | 'patch' = 'post') {
+  return http[method](path, async ({ request, params }) => {
     try {
       let body: unknown;
       try {
@@ -332,6 +376,11 @@ function keyStatus(k: MockKey): 'active' | 'revoked' | 'expired' {
 }
 
 const byCode = <T extends { code: string }>(a: T, b: T) => a.code.localeCompare(b.code);
+const nameOfCode = (code: string | null) =>
+  store.clients.find((c) => c.code === code)?.name ??
+  store.projects.find((p) => p.code === code)?.name ??
+  store.systems.find((s) => s.code === code)?.name ??
+  null;
 
 /* ------------------------------------------------------------------ routes */
 export const adminHandlers = [
@@ -342,6 +391,7 @@ export const adminHandlers = [
       .filter((c) => !consent || consentStatus(c) === consent)
       .map((c) => ({
         code: c.code,
+        name: c.name,
         consent: {
           status: consentStatus(c),
           ref: c.consentRef,
@@ -362,7 +412,9 @@ export const adminHandlers = [
       .filter((p) => !client || p.client === client)
       .map((p) => ({
         code: p.code,
+        name: p.name,
         client: p.client,
+        client_name: nameOfCode(p.client),
         systems: store.systems.filter((s) => s.project === p.code).length,
       }));
     return paginate(rows, url);
@@ -379,8 +431,11 @@ export const adminHandlers = [
       )
       .map((s) => ({
         code: s.code,
+        name: s.name,
         project: s.project,
+        project_name: nameOfCode(s.project),
         client: clientOf(s.project),
+        client_name: nameOfCode(clientOf(s.project)),
         domain: s.domain,
         companion_repo: `example-org/${s.code.toLowerCase()}-companion`,
         lifecycle_state: 'PROVISIONED',
@@ -412,6 +467,9 @@ export const adminHandlers = [
         role: g.role,
         scope_type: g.scopeType,
         scope: g.scope,
+        scope_name: ['client', 'project', 'system'].includes(g.scopeType)
+          ? nameOfCode(g.scope)
+          : null,
         status: g.revokedAt ? 'revoked' : 'active',
         granted_at: g.grantedAt,
         granted_by: g.grantedBy,
@@ -469,15 +527,18 @@ export const adminHandlers = [
     };
   }),
 
-  post('/v1/admin/clients', ({ body, request }) => {
+  write('/v1/admin/clients', ({ body, request }) => {
     adminOf(request);
-    only(body, ['code', 'display_name', 'aliases']);
+    only(body, ['code', 'name', 'aliases']);
     const code = str(body, 'code', /^CL-[0-9A-Z]{2,8}$/);
-    str(body, 'display_name');
+    const name = nameOf(body, 200);
     if (store.clients.some((c) => c.code === code))
       throw new Fail(400, 'E-API-01', 'Client code already exists');
+    if (store.clients.some((c) => same(c.name, name)))
+      throw new Fail(400, 'E-API-01', 'Name already used');
     store.clients.push({
       code,
+      name,
       consentRef: null,
       scope: [],
       recordedAt: null,
@@ -490,11 +551,36 @@ export const adminHandlers = [
     );
     return {
       status: 201,
-      json: { id: uuid(), code, denylist_version: store.denylistVersion },
+      json: { id: uuid(), code, name, denylist_version: store.denylistVersion },
     };
   }),
 
-  post('/v1/admin/clients/:code/consent', ({ body, params, request }) => {
+  write(
+    '/v1/admin/clients/:code',
+    ({ body, params, request }) => {
+      adminOf(request);
+      only(body, ['name']);
+      const code = String(params.code);
+      if (!/^CL-[0-9A-Z]{2,8}$/.test(code))
+        throw new Fail(400, 'E-API-01', 'path.code: String should match pattern');
+      const name = nameOf(body, 200);
+      const client = store.clients.find((c) => c.code === code);
+      if (!client) throw new Fail(404, 'E-API-04', 'Client not found');
+      if (store.clients.some((c) => c.code !== code && same(c.name, name)))
+        throw new Fail(400, 'E-API-01', 'Name already used');
+      client.name = name;
+      // The new name joins the deny-list; the old one stays on it.
+      store.denylistVersion += 1;
+      store.audit.push(
+        { action: 'client_rename', target: code },
+        { action: 'denylist_change', target: String(store.denylistVersion) },
+      );
+      return { json: { code, name, denylist_version: store.denylistVersion } };
+    },
+    'patch',
+  ),
+
+  write('/v1/admin/clients/:code/consent', ({ body, params, request }) => {
     adminOf(request);
     only(body, ['action', 'consent_ref', 'scope']);
     const code = String(params.code);
@@ -525,25 +611,53 @@ export const adminHandlers = [
     };
   }),
 
-  post('/v1/admin/projects', ({ body, request }) => {
+  write('/v1/admin/projects', ({ body, request }) => {
     adminOf(request);
-    only(body, ['client', 'code']);
+    only(body, ['client', 'code', 'name']);
     const client = str(body, 'client', /^CL-[0-9A-Z]{2,8}$/);
     const code = str(body, 'code', /^PRJ-[0-9A-Z]{2,8}$/);
+    const name = nameOf(body, 80);
     if (!store.clients.some((c) => c.code === client))
       throw new Fail(404, 'E-API-04', 'Client not found');
     if (store.projects.some((p) => p.code === code))
       throw new Fail(400, 'E-API-01', 'Project code already exists');
-    store.projects.push({ code, client });
+    if (store.projects.some((p) => p.client === client && same(p.name, name)))
+      throw new Fail(400, 'E-API-01', 'Name already used');
+    store.projects.push({ code, name, client });
     store.audit.push({ action: 'project_create', target: code });
-    return { status: 201, json: { id: uuid(), code, client } };
+    return { status: 201, json: { id: uuid(), code, name, client } };
   }),
 
-  post('/v1/admin/systems', ({ body, request }) => {
+  write(
+    '/v1/admin/projects/:code',
+    ({ body, params, request }) => {
+      adminOf(request);
+      only(body, ['name']);
+      const code = String(params.code);
+      if (!/^PRJ-[0-9A-Z]{2,8}$/.test(code))
+        throw new Fail(400, 'E-API-01', 'path.code: String should match pattern');
+      const name = nameOf(body, 80);
+      const project = store.projects.find((p) => p.code === code);
+      if (!project) throw new Fail(404, 'E-API-04', 'Project not found');
+      if (
+        store.projects.some(
+          (p) => p.code !== code && p.client === project.client && same(p.name, name),
+        )
+      )
+        throw new Fail(400, 'E-API-01', 'Name already used');
+      project.name = name;
+      store.audit.push({ action: 'project_rename', target: code });
+      return { json: { code, name } };
+    },
+    'patch',
+  ),
+
+  write('/v1/admin/systems', ({ body, request }) => {
     adminOf(request);
-    only(body, ['project', 'code', 'domain', 'companion_repo', 'product_repos']);
+    only(body, ['project', 'code', 'name', 'domain', 'companion_repo', 'product_repos']);
     const project = str(body, 'project', /^PRJ-[0-9A-Z]{2,8}$/);
     const code = str(body, 'code', /^SYS-[0-9A-Z]{2,8}$/);
+    const name = nameOf(body, 80);
     const domain = str(body, 'domain', /^[a-z][a-z0-9-]{1,30}$/);
     str(body, 'companion_repo', /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/, 201);
     const repos = Array.isArray(body.product_repos)
@@ -560,12 +674,38 @@ export const adminHandlers = [
       throw new Fail(404, 'E-API-04', 'Project not found');
     if (store.systems.some((s) => s.code === code))
       throw new Fail(400, 'E-API-01', 'System code or repo already exists');
-    store.systems.push({ code, project, domain, repos: names });
+    if (store.systems.some((s) => s.project === project && same(s.name, name)))
+      throw new Fail(400, 'E-API-01', 'Name already used');
+    store.systems.push({ code, name, project, domain, repos: names });
     store.audit.push({ action: 'system_create', target: code });
-    return { status: 201, json: { id: uuid(), code, project } };
+    return { status: 201, json: { id: uuid(), code, name, project } };
   }),
 
-  post('/v1/admin/role-grants', ({ body, request }) => {
+  write(
+    '/v1/admin/systems/:code',
+    ({ body, params, request }) => {
+      adminOf(request);
+      only(body, ['name']);
+      const code = String(params.code);
+      if (!/^SYS-[0-9A-Z]{2,8}$/.test(code))
+        throw new Fail(400, 'E-API-01', 'path.code: String should match pattern');
+      const name = nameOf(body, 80);
+      const system = store.systems.find((s) => s.code === code);
+      if (!system) throw new Fail(404, 'E-API-04', 'System not found');
+      if (
+        store.systems.some(
+          (s) => s.code !== code && s.project === system.project && same(s.name, name),
+        )
+      )
+        throw new Fail(400, 'E-API-01', 'Name already used');
+      system.name = name;
+      store.audit.push({ action: 'system_rename', target: code });
+      return { json: { code, name } };
+    },
+    'patch',
+  ),
+
+  write('/v1/admin/role-grants', ({ body, request }) => {
     const me = adminOf(request);
     only(body, ['user', 'role', 'scope_type', 'scope']);
     const user = str(body, 'user', /^eng-[0-9a-f]{4,8}$/);
@@ -626,7 +766,7 @@ export const adminHandlers = [
     };
   }),
 
-  post('/v1/admin/role-grants/:grantId/revoke', ({ body, params, request }) => {
+  write('/v1/admin/role-grants/:grantId/revoke', ({ body, params, request }) => {
     adminOf(request);
     only(body, ['reason']);
     str(body, 'reason');
@@ -640,7 +780,7 @@ export const adminHandlers = [
     return { json: { id, revoked_at: g.revokedAt } };
   }),
 
-  post('/v1/admin/users/:pseudonym/deactivate', ({ body, params, request }) => {
+  write('/v1/admin/users/:pseudonym/deactivate', ({ body, params, request }) => {
     adminOf(request);
     only(body, ['reason']);
     str(body, 'reason');
@@ -670,7 +810,7 @@ export const adminHandlers = [
     };
   }),
 
-  post('/v1/keys/:keyId/revoke', ({ body, params, request }) => {
+  write('/v1/keys/:keyId/revoke', ({ body, params, request }) => {
     const u = writer(request);
     only(body, ['reason', 'compromised_since', 'note']);
     const reason = str(body, 'reason');

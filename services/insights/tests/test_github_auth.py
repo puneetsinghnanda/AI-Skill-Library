@@ -256,7 +256,9 @@ def test_bootstrap_admin_then_role_grants_from_the_portal(
 def test_bearer_token_cannot_use_portal_write_routes(gc: TestClient, gh: FakeGitHub) -> None:
     admin_tok = _admin_token(gh)
     r = gc.post(
-        "/v1/admin/projects", headers=bearer(admin_tok), json={"client": "CL-X", "code": "PRJ-X"}
+        "/v1/admin/projects",
+        headers=bearer(admin_tok),
+        json={"client": "CL-X", "code": "PRJ-X", "name": "X"},
     )
     assert r.status_code == 401
 
@@ -380,7 +382,7 @@ def test_open_redirect_refused(gc: TestClient, gh: FakeGitHub) -> None:
 def test_csrf_header_and_origin_required_on_cookie_writes(gc: TestClient, gh: FakeGitHub) -> None:
     admin_tok = _admin_token(gh)
     _sign_in(gc, gh, admin_tok)
-    body = {"client": "CL-NOPE", "code": "PRJ-NOPE"}
+    body = {"client": "CL-NOPE", "code": "PRJ-NOPE", "name": "Nope"}
     r = gc.post("/v1/admin/projects", json=body)
     assert r.status_code == 403 and r.json()["code"] == "E-API-07"
     r = gc.post("/v1/admin/projects", json=body, headers={"X-Requested-With": "truminds-portal"})

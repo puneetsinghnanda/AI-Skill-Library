@@ -147,6 +147,7 @@ describe('ApiClient.post (admin screens, SDD-09 §4.16)', () => {
     const out = await api.post<'/v1/admin/projects', { code: string }>('/v1/admin/projects', {
       client: 'CL-1',
       code: 'PRJ-1',
+      name: 'One',
     });
     expect(out.code).toBe('PRJ-1');
     expect(token).toHaveBeenCalledWith({ write: true });
@@ -154,7 +155,22 @@ describe('ApiClient.post (admin screens, SDD-09 §4.16)', () => {
     expect(url).toBe('https://portal.example.invalid/v1/admin/projects');
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
-    expect(JSON.parse(String(init.body))).toEqual({ client: 'CL-1', code: 'PRJ-1' });
+    expect(JSON.parse(String(init.body))).toEqual({ client: 'CL-1', code: 'PRJ-1', name: 'One' });
+  });
+
+  it('sends an admin rename with PATCH and the Portal.Write token', async () => {
+    const { api, fetchImpl, token } = client([json({ code: 'PRJ-1', name: 'Two' })]);
+    const out = await api.patch<'/v1/admin/projects/{code}', { name: string }>(
+      '/v1/admin/projects/{code}',
+      { name: 'Two' },
+      { code: 'PRJ-1' },
+    );
+    expect(out.name).toBe('Two');
+    expect(token).toHaveBeenCalledWith({ write: true });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://portal.example.invalid/v1/admin/projects/PRJ-1');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(String(init.body))).toEqual({ name: 'Two' });
   });
 
   it('on 401 refreshes the write token once and keeps the admin on the page', async () => {

@@ -1,11 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
-import { useImprovement } from '../api/queries';
+import { useImprovement, useMe } from '../api/queries';
 import { PageTitle } from '../components/Heading';
 import { StatTile } from '../components/StatTile';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { Badge, StatusBadge } from '../components/StatusBadge';
 import { TableRegion } from '../components/TableRegion';
-import { count, decimal, localDate, percent } from '../lib/format';
+import { count, decimal, entityName, localDate, percent } from '../lib/format';
 import { RunId } from '../components/RunId';
 import { BackLink } from '../components/TitleBand';
 import { flagStatus } from '../lib/status';
@@ -20,9 +20,22 @@ function val(v: number | null | undefined): string {
  * skill owner, eng leads and admins; the server enforces it. Flag status changes stay in
  * `tsl improve plan --flag` (the portal is read-only, SDD-09 §1.3).
  */
+/**
+ * Names of the systems in the reader's own scope. The report stores codes only; a system outside
+ * the reader's scope keeps showing its code.
+ */
+function useSystemNames(): Map<string, string | null | undefined> {
+  const me = useMe();
+  const names = new Map<string, string | null | undefined>();
+  for (const p of me.data?.data.scope.projects ?? [])
+    for (const s of p.systems) names.set(s.code, s.name);
+  return names;
+}
+
 export default function ImprovementReport() {
   const { skillId = '' } = useParams();
   const report = useImprovement(skillId);
+  const systemNames = useSystemNames();
   return (
     <div className="pb-56">
       <section className="band-surface title-band on-dark">
@@ -159,8 +172,13 @@ export default function ImprovementReport() {
                               <Link to={`/runs/${ref.run_id}`} title={ref.run_id}>
                                 <RunId id={ref.run_id} short />
                               </Link>{' '}
-                              <span className="mono">
-                                {ref.system ?? ''} · {ref.step} #{ref.attempt}
+                              <span>
+                                {ref.system
+                                  ? `${entityName(systemNames.get(ref.system), ref.system)} · `
+                                  : ''}
+                                <span className="mono">
+                                  {ref.step} #{ref.attempt}
+                                </span>
                               </span>
                             </li>
                           ))}

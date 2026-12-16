@@ -134,7 +134,9 @@ def run_items(conn: Connection, sc: Scope, me_id: str, rows: Sequence[Any]) -> l
             {
                 "run_id": r.id,
                 "project": info.project_code if info else None,
+                "project_name": info.project_name if info else None,
                 "system": info.code if info else None,
+                "system_name": info.name if info else None,
                 "ticket_ref": r.ticket_ref,
                 "workflow": r.workflow_id,
                 "workflow_version": r.workflow_version,

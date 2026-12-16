@@ -332,9 +332,11 @@ All writes come from the portal admin view with the `Portal.Write` scope and app
 
 | Operation | Endpoint (proposed) | Checks | `audit_log.action` |
 | --- | --- | --- | --- |
-| Create client | `POST /v1/admin/clients` | Code pattern `^CL-[0-9A-Z]{2,8}$`; display name encrypted (SDD-08 §9.2) | `client_create` |
+| Create client | `POST /v1/admin/clients` | Code pattern `^CL-[0-9A-Z]{2,8}$`; name required (1-200 characters, unique ignoring case), shown in the portal (C-09) and added to the deny-list with the aliases | `client_create` |
+| Rename client | `PATCH /v1/admin/clients/{code}` | Name only; the code never changes. The new name joins the deny-list; the old one stays on it | `client_rename`, `denylist_change` |
 | Record or withdraw consent | `POST /v1/admin/clients/{code}/consent` | `consent_ref`, scope list (SDD-12 §7); withdrawal sets `withdrawn_at` | `consent_record`, `consent_withdraw` |
-| Create project, system | `POST /v1/admin/projects`, `POST /v1/admin/systems` | Codes only; system code unique within client; companion repo name | `project_create`, `system_create` |
+| Create project, system | `POST /v1/admin/projects`, `POST /v1/admin/systems` | Code and name; name required (1-80 characters), unique ignoring case within the client (project) or project (system); system code unique within client; companion repo name | `project_create`, `system_create` |
+| Rename project, system | `PATCH /v1/admin/projects/{code}`, `PATCH /v1/admin/systems/{code}` | Name only; the code, which tsl, events and grants use, never changes. Projects and systems made before names existed have none until renamed | `project_rename`, `system_rename` |
 | Grant role | `POST /v1/admin/role-grants` | Ceiling (SDD-07 §3.3); not to self; scope exists | `role_grant` |
 | Revoke role | `POST /v1/admin/role-grants/{id}/revoke` | Reason | `role_revoke` |
 | Deactivate user | `POST /v1/admin/users/{pseudonym}/deactivate` | Also revokes keys (`offboarded`) and grants | `user_deactivate` |
@@ -344,9 +346,9 @@ Lists for the screens and the §5.3 access review. `Portal.Read` scope and the `
 
 | List | Endpoint | Filters | Fields |
 | --- | --- | --- | --- |
-| Clients | `GET /v1/admin/clients` | `consent` = `recorded`, `withdrawn`, `none` | Code, consent status, reference, scopes, recorded and withdrawn times, project count. Never the client display name |
-| Projects | `GET /v1/admin/projects` | `client` | Code, client code, system count |
-| Systems | `GET /v1/admin/systems` | `client`, `project` | Code, project, client, domain, companion repo, lifecycle state, product repos |
+| Clients | `GET /v1/admin/clients` | `consent` = `recorded`, `withdrawn`, `none` | Code, name, consent status, reference, scopes, recorded and withdrawn times, project count |
+| Projects | `GET /v1/admin/projects` | `client` | Code, name, client code and name, system count |
+| Systems | `GET /v1/admin/systems` | `client`, `project` | Code, name, project and client (code and name), domain, companion repo, lifecycle state, product repos |
 | Role grants | `GET /v1/admin/role-grants` | `status` = `active`, `revoked`, `all` (default); `user`; `role` | Grant id, user pseudonym, role, scope type, scope code, granted at and by, revoked at |
 | Users | `GET /v1/admin/users` | `active`; `role` (active grant); `include=names` | Pseudonym, app roles, active grant roles, active. `display_name` only with `include=names` and only for a caller holding a role in RD-1 (`rd1_name_reveal_roles`), through the audited reveal path (SDD-09 §5.3) |
 | Keys of a user | `GET /v1/admin/users/{pseudonym}/keys` | `status` = `active`, `revoked`, `expired`, `all` (default) | Key id, device label, status, created, expires, revoked at and reason |
