@@ -715,12 +715,9 @@ def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, 
         if not memod.has_grant(me, {"tech_lead"}, comp.config.system.code):
             raise
     prev = ctx.state["status"]
-    # A new run must not build on this run's half-done code (Ekjot, PR #115): uncommitted
-    # product edits are stashed, as retry and rewind do. Checkpoint commits stay on the run's
-    # local branches, never pushed.
-    from tsl.state.recover import _set_aside
-
-    stashed = _set_aside(ctx, "cancel")
+    # The product clones stay as they are: the developer decides what to do with their edits,
+    # and a new run's first code step refuses a clone with uncommitted changes (#110). The run's
+    # local branches, named here, keep its checkpoint commits (never pushed).
     branches = {r: str(b["name"]) for r, b in sorted((ctx.state.get("branch") or {}).items())}
 
     def apply(st: dict[str, Any]) -> None:
@@ -744,7 +741,6 @@ def cancel(rt: Runtime, comp: Companion, run_id: str, reason: str) -> dict[str, 
         "status": "COMPLETED",
         "end_reason": "cancelled",
         "repaired": repaired,
-        "stashed": stashed,
         "branches": branches,
     }
 

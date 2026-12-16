@@ -171,6 +171,26 @@ def _clone(ctx: RunCtx, repo: str) -> Path | None:
     return Path(c) if c is not None else None
 
 
+def _on_run_branch(ctx: RunCtx, cmd: str) -> None:
+    """tsl changes git only on its own run's branch; everything else in a clone is the
+    developer's (#110). Before a stash or a reset, each product clone of the run must have the
+    run's branch checked out; E-RUN-05 otherwise, naming the repo and how to switch back."""
+    for repo, b in sorted((ctx.state.get("branch") or {}).items()):
+        clone = _clone(ctx, repo)
+        if clone is None:
+            continue
+        here = Git(clone).run("symbolic-ref", "-q", "--short", "HEAD", check=False).stdout.strip()
+        name = str(b["name"])
+        if here != name:
+            raise TslError(
+                "E-RUN-05",
+                status=f"{repo} is on {here or 'a detached HEAD'}",
+                command=cmd,
+                needed=f"{repo} on the run's branch {name}",
+                hint=f"git -C {clone} switch {name}, then repeat",
+            )
+
+
 def _set_aside(ctx: RunCtx, label: str, done: list[str] | None = None) -> list[str]:
     """Stash the uncommitted edits in each product repo of the run (git stash -u), so a replaced
     attempt's half-done changes are not built on and are not lost. Returns the repos stashed;
@@ -308,6 +328,8 @@ def retry(
             )
         _rework_left(ctx, st, cmd)
         n = int(a["n"])
+        if ctx.skill_for(step).is_code:
+            _on_run_branch(ctx, cmd)  # before any stash: never another branch's work
         stashed = _set_aside(ctx, f"{step} a{n}") if ctx.skill_for(step).is_code else []
         entry = {
             "kind": "retry",
@@ -428,6 +450,8 @@ def rewind(
                 needed="no committed code step outside the rewind after it",
                 hint="rewind to the earliest of those steps instead, or start a new run",
             )
+        if code:
+            _on_run_branch(ctx, cmd)  # before any stash or reset: never another branch
         label = f"{to}-a{n}"
         done: list[str] = []
         try:

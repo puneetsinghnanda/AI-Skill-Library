@@ -82,18 +82,22 @@ def test_going_back_past_a_committed_code_step_moves_the_branch_and_keeps_the_co
     assert _state(world, run_id)["branch"]["sample-orders"]["head_sha"] == base
 
 
-# ------------------------------------------------------------------ review of #115 (Ekjot)
-def test_cancel_sets_the_runs_edits_aside_so_a_new_run_starts_clean(world: World) -> None:
+# ------------------------------------------------------------------ review of #115
+def test_cancel_leaves_the_clone_and_a_new_run_waits_for_the_developer(world: World) -> None:
     from e2e_steps import next_action, start_run
 
     run_id, _info = _code_run(world)  # impl edited orders.js and died
     code, env = _cli(world, "state", "cancel", run_id, "--reason", "start again")
     assert code == 0, env
-    assert env["data"]["stashed"] == ["sample-orders"]
+    assert "stashed" not in env["data"]
     assert env["data"]["branches"] == {"sample-orders": f"tsl/ABC-150/{run_id}"}
-    assert git(world.product, "status", "--porcelain") == "?? .env"  # local secrets stay
-    assert f"tsl {run_id}: cancel" in git(world.product, "stash", "list")
+    assert "M api/src/routes/orders.js" in git(world.product, "status", "--porcelain")
+    assert not git(world.product, "stash", "list")  # the developer's call, not tsl's
     new = start_run(world, "code-change", "ABC-150")  # the lock was freed at once
+    _, env = next_action(world, new)
+    assert env["code"] == "E-GIT-01", env
+    assert "(api/src/routes/orders.js)" in env["message"]  # the whole name, column kept
+    git(world.product, "stash", "push", "-q")  # the developer sets it aside
     _, nxt = next_action(world, new)
     assert nxt["data"]["action"] == "run_skill", nxt
     assert git(world.product, "rev-parse", "--abbrev-ref", "HEAD") == f"tsl/ABC-150/{new}"
@@ -158,3 +162,24 @@ def test_a_partial_rewind_says_what_was_already_done(world: World, monkeypatch: 
     assert "already done: sample-orders stashed" in env["message"]
     assert "run state unchanged" in env["message"]
     assert _state(world, run_id).get("recoveries", []) == before
+
+
+def test_retry_and_rewind_never_touch_another_branch(world: World) -> None:
+    # tsl changes git only on the run's own branch: a clone switched to another branch is the
+    # developer's, so retry and rewind refuse before any stash or reset (#110).
+    run_id, _info = _code_run(world)
+    git(world.product, "switch", "-q", "-c", "my-experiment")
+    head = git(world.product, "rev-parse", "HEAD")
+    for args in (
+        ("state", "retry", run_id, "--step", "impl", "--reason", "crashed"),
+        ("state", "rewind", run_id, "--to", "impl", "--note", "smaller"),
+    ):
+        _, env = _cli(world, *args)
+        assert env["code"] == "E-RUN-05", env
+        text = json.dumps(env)
+        assert "sample-orders is on my-experiment" in text
+        assert f"switch tsl/ABC-150/{run_id}" in text
+    assert git(world.product, "rev-parse", "--abbrev-ref", "HEAD") == "my-experiment"
+    assert git(world.product, "rev-parse", "HEAD") == head
+    assert not git(world.product, "stash", "list")  # nothing set aside
+    assert "M api/src/routes/orders.js" in git(world.product, "status", "--porcelain")

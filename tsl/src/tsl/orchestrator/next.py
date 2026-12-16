@@ -239,10 +239,11 @@ def _ensure_branches(ctx: RunCtx) -> dict[str, Any]:
         try:
             from tsl.state.recover import run_work_pathspec
 
-            dirty = g.out("status", "--porcelain", *run_work_pathspec())
+            # run(), not out(): out() strips, which cuts the status column of the first line
+            dirty = g.run("status", "--porcelain", *run_work_pathspec()).stdout.rstrip("\n")
             if g.resolve(name) is None and dirty:
                 # Another run's half-done edits would be carried into this run's branch, or
-                # break the checkout (Ekjot, PR #115). tsl state cancel stashes them itself.
+                # break the checkout (#110). tsl state cancel leaves them to the developer.
                 first = dirty.splitlines()[0][3:]
                 raise TslError(
                     "E-GIT-01",
