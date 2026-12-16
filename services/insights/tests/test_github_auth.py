@@ -441,7 +441,7 @@ def test_sign_in_links_pr_reviews_and_erasure_keeps_login_out(
         user = conn.execute(
             text("SELECT id::text, pseudonym FROM users WHERE github_login = 'late-reviewer'")
         ).one()
-        linked = dict(
+        linked: dict[int, str | None] = dict(
             conn.execute(
                 text(
                     "SELECT github_id, user_id::text FROM pr_reviewers WHERE pr_id = CAST(:p AS uuid)"
@@ -455,14 +455,14 @@ def test_sign_in_links_pr_reviews_and_erasure_keeps_login_out(
     gh.users[tok]["login"] = "late-reviewer-renamed"
     gc.get("/v1/me", headers=bearer(tok))
     with owner_db.connect() as conn:
-        login = conn.execute(
+        stored_login = conn.execute(
             text("SELECT github_login FROM users WHERE id = CAST(:u AS uuid)"), {"u": user.id}
         ).scalar()
-        logins = dict(
+        logins: dict[int, str | None] = dict(
             conn.execute(
                 text("SELECT github_id, login FROM pr_reviewers WHERE pr_id = CAST(:p AS uuid)"),
                 {"p": pr_id},
             ).all()
         )
-    assert login is None
+    assert stored_login is None
     assert logins == {uid: None, uid + 1: "late-reviewer"}
