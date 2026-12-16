@@ -264,7 +264,7 @@ def resolve_github_user(
     row = conn.execute(
         text(
             "SELECT id::text, pseudonym, active, agent_role, app_roles, github_login, "
-            "erased_at FROM users "
+            "github_id, erased_at FROM users "
             "WHERE tenant_id = CAST(:t AS uuid) AND sso_subject = CAST(:o AS uuid) FOR UPDATE"
         ),
         {"t": GITHUB_TENANT, "o": sub},
@@ -275,10 +275,10 @@ def resolve_github_user(
             row = conn.execute(
                 text(
                     "INSERT INTO users (tenant_id, sso_subject, pseudonym, display_name_enc, "
-                    "enc_key_id, github_login) VALUES (CAST(:t AS uuid), CAST(:o AS uuid), :p, :n, "
-                    ":k, :g) ON CONFLICT DO NOTHING "
+                    "enc_key_id, github_login, github_id) VALUES (CAST(:t AS uuid), "
+                    "CAST(:o AS uuid), :p, :n, :k, :g, :gid) ON CONFLICT DO NOTHING "
                     "RETURNING id::text, pseudonym, active, agent_role, app_roles, github_login, "
-                    "erased_at"
+                    "github_id, erased_at"
                 ),
                 {
                     "t": GITHUB_TENANT,
@@ -287,6 +287,7 @@ def resolve_github_user(
                     "n": name_enc,
                     "k": key_id,
                     "g": gh.login,
+                    "gid": gh.id,
                 },
             ).first()
             if row is not None:
@@ -309,12 +310,15 @@ def resolve_github_user(
                 break
         if row is None:
             raise RuntimeError("pseudonym space exhausted for this user")
-    elif row.erased_at is None and row.github_login != gh.login:
-        # GitHub logins can be renamed; the numeric id is the key. An erased user's login
-        # is not stored again.
+    elif row.erased_at is None and (row.github_login != gh.login or row.github_id != gh.id):
+        # GitHub logins can be renamed; the numeric id is the key (github_id is filled in for
+        # users created before it was stored). An erased user's login and id are not stored
+        # again.
         conn.execute(
-            text("UPDATE users SET github_login = :g WHERE id = CAST(:u AS uuid)"),
-            {"g": gh.login, "u": row.id},
+            text(
+                "UPDATE users SET github_login = :g, github_id = :gid WHERE id = CAST(:u AS uuid)"
+            ),
+            {"g": gh.login, "gid": gh.id, "u": row.id},
         )
     if row.active and gh.login.lower() in s.bootstrap_admin_github_logins:
         _bootstrap_admin(conn, row.id, row.pseudonym, gh.login)

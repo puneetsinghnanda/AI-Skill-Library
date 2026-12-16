@@ -440,14 +440,19 @@ def test_read_role_privileges(owner_db: Engine, migrated: Any) -> None:
         "SELECT display_name_enc FROM users LIMIT 1",
         "SELECT 1 FROM ingest_tokens LIMIT 1",
         "SELECT secret_enc FROM github_hooks LIMIT 1",
+        "SELECT login FROM pr_reviewers LIMIT 1",  # a name: the reveal role only
+        "SELECT github_id FROM users LIMIT 1",
     ):
         with eng.connect() as c, pytest.raises(ProgrammingError):
             c.execute(text(sql))
     with eng.connect() as c:
         assert c.execute(text("SELECT count(*) FROM mv_skill_daily")).scalar_one() >= 0
+        c.execute(text("SELECT pr_id, github_id, user_id, review_state FROM pr_reviewers LIMIT 1"))
     rev = engine("reveal", migrated)
     with rev.connect() as c, pytest.raises(ProgrammingError):
         c.execute(text("SELECT email_enc FROM users LIMIT 1"))
+    with rev.connect() as c:
+        c.execute(text("SELECT pr_id, github_id, login FROM pr_reviewers LIMIT 1"))
     app_eng = engine("app", migrated)
     with app_eng.connect() as c, pytest.raises(ProgrammingError):
         c.execute(text("DELETE FROM audit_log"))

@@ -323,11 +323,16 @@ def _person(user: Any, author: Any) -> tuple[int, str] | None:
 
 
 def _pr_ids(conn: Connection, repos: Sequence[Any], number: int) -> list[str]:
+    """The stored PR rows for this number, locked in id order.
+
+    Every path locks the PR rows before it writes any pr_reviewers row (a pull_request event
+    updates its PR row first), so concurrent deliveries for one PR wait instead of deadlocking.
+    """
     return list(
         conn.execute(
             text(
                 "SELECT id::text FROM pull_requests "
-                "WHERE repo_id = ANY(CAST(:ids AS uuid[])) AND number = :n"
+                "WHERE repo_id = ANY(CAST(:ids AS uuid[])) AND number = :n ORDER BY id FOR UPDATE"
             ),
             {"ids": [r.id for r in repos], "n": number},
         ).scalars()
@@ -335,11 +340,15 @@ def _pr_ids(conn: Connection, repos: Sequence[Any], number: int) -> list[str]:
 
 
 def _portal_user(conn: Connection, gid: int) -> tuple[str | None, bool]:
-    """(user id, erased) of the portal user with this GitHub id (the sign-in identity)."""
+    """(user id, erased) of the portal user with this GitHub id (the sign-in identity).
+
+    FOR KEY SHARE waits for an erasure in progress (it locks the row FOR UPDATE) and then reads
+    the erased row; an erasure that starts later waits for this delivery and then clears the
+    login it stored."""
     row = conn.execute(
         text(
             "SELECT id::text AS id, erased_at FROM users "
-            "WHERE tenant_id = CAST(:t AS uuid) AND sso_subject = CAST(:o AS uuid)"
+            "WHERE tenant_id = CAST(:t AS uuid) AND sso_subject = CAST(:o AS uuid) FOR KEY SHARE"
         ),
         {"t": GITHUB_TENANT, "o": GitHubUser(gid, "").sso_subject},
     ).first()

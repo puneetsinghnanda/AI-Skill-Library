@@ -1237,8 +1237,8 @@ def _github_user(owner_db: Engine, s: Any, gid: int, login: str, name: str) -> s
         c.execute(
             text(
                 "INSERT INTO users (tenant_id, sso_subject, pseudonym, display_name_enc, "
-                "enc_key_id, github_login) VALUES (CAST(:t AS uuid), CAST(:o AS uuid), :p, :n, "
-                ":k, :g)"
+                "enc_key_id, github_login, github_id) VALUES (CAST(:t AS uuid), "
+                "CAST(:o AS uuid), :p, :n, :k, :g, :gid)"
             ),
             {
                 "t": GITHUB_TENANT,
@@ -1247,6 +1247,7 @@ def _github_user(owner_db: Engine, s: Any, gid: int, login: str, name: str) -> s
                 "n": enc,
                 "k": key_id,
                 "g": login,
+                "gid": gid,
             },
         )
     return pseudonym
@@ -1413,6 +1414,15 @@ def test_pr_reviewer_names_match_github_id_and_erasure(
             ).scalar_one()
         assert count == 4  # engineer, signer and both reviewers, in one audit row
 
+        # A review stored, unlinked, while the user's first sign-in was still open.
+        with owner_db.begin() as c:
+            c.execute(
+                text(
+                    "UPDATE pr_reviewers SET user_id = NULL WHERE github_id = :g "
+                    "AND pr_id = (SELECT id FROM pull_requests WHERE number = :n)"
+                ),
+                {"g": gid, "n": n},
+            )
         assert admin_main(["user", "erase", signer], migrated) == 0
         assert _rows(owner_db, n)[gid][0] is None
         with owner_db.connect() as c:
@@ -1469,3 +1479,40 @@ def test_reviewers_recorded(
         )
     pr = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]["pull_requests"][0]
     assert pr["reviewers_recorded"] is False
+
+
+def test_concurrent_deliveries_for_one_pr_do_not_deadlock(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+) -> None:
+    """Reviews (reviewer row, then PR row) and PR events (PR row, then reviewer rows) for one PR
+    arrive together: every path locks the PR row first, so none fails."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    run_id = _linked_run(client, token, people, world, migrated)
+    n = random.randint(10_000, 99_999)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    people_gh = [_gh(8000 + i, f"rev-{i}") for i in range(6)]
+    assert (
+        send(
+            client, "pull_request", _pr_event("opened", n, now_iso(-600), people_gh, marker)
+        ).status_code
+        == 200
+    )
+    jobs: list[tuple[str, dict[str, Any]]] = []
+    for i, who in enumerate(people_gh):
+        rest = [p for p in people_gh if p is not who]
+        jobs.append(
+            ("pull_request_review", _review_event(n, who, "approved", now_iso(-300 + i), rest))
+        )
+        jobs.append(
+            ("pull_request", _pr_event("review_requested", n, now_iso(-300 + i), people_gh))
+        )
+    for _ in range(3):
+        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            codes = list(pool.map(lambda j: send(client, j[0], j[1]).status_code, jobs))
+        assert codes == [200] * len(jobs)

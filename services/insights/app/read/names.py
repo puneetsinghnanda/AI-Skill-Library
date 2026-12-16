@@ -36,6 +36,25 @@ def reveal(s: Settings, user_ids: set[str]) -> dict[str, str]:
     return out
 
 
+def reveal_logins(s: Settings, pr_ids: list[str]) -> dict[tuple[str, int], str]:
+    """GitHub logins of PR reviewers with no portal user, keyed by (pr id, GitHub id).
+
+    pr_reviewers.login is granted to the reveal role only; the caller counts each login it
+    shows in the audit row (``apply_names(..., logins=)``)."""
+    if not pr_ids:
+        return {}
+    with tx("reveal", s) as conn:
+        rows = conn.execute(
+            text(
+                "SELECT pr_id::text AS pr_id, github_id, login FROM pr_reviewers "
+                "WHERE pr_id = ANY(CAST(:ids AS uuid[])) AND user_id IS NULL "
+                "AND login IS NOT NULL"
+            ),
+            {"ids": pr_ids},
+        ).all()
+    return {(r.pr_id, int(r.github_id)): str(r.login) for r in rows}
+
+
 def record_reveal(s: Settings, actor_id: str, route: str, count: int, systems: list[str]) -> None:
     if count <= 0:
         return

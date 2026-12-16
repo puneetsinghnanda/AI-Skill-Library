@@ -138,19 +138,27 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         _out(retention.run(s))
     elif a.area == "user":
         with tx("app", s) as conn:
-            uid = conn.execute(
+            row = conn.execute(
                 text(
                     "UPDATE users SET display_name_enc = NULL, email_enc = NULL, email_hmac = "
-                    "NULL, github_login = NULL, erased_at = now() "
-                    "WHERE pseudonym = :p RETURNING id::text"
+                    "NULL, github_login = NULL, github_id = NULL, erased_at = now() "
+                    "FROM (SELECT id AS old_id, github_id AS old_gid FROM users "
+                    "WHERE pseudonym = :p FOR UPDATE) o WHERE users.id = o.old_id "
+                    "RETURNING users.id::text AS id, o.old_gid"
                 ),
                 {"p": a.pseudonym},
-            ).scalar()
-            if uid:
-                # A GitHub login is a name too: PR reviewer rows keep only the GitHub id.
+            ).first()
+            uid = row.id if row else None
+            if row:
+                # A GitHub login is a name too: PR reviewer rows keep only the GitHub id. By id
+                # as well as by user: a review stored while the first sign-in was still open is
+                # not linked to the user.
                 conn.execute(
-                    text("UPDATE pr_reviewers SET login = NULL WHERE user_id = CAST(:u AS uuid)"),
-                    {"u": uid},
+                    text(
+                        "UPDATE pr_reviewers SET login = NULL "
+                        "WHERE user_id = CAST(:u AS uuid) OR github_id = :gid"
+                    ),
+                    {"u": uid, "gid": row.old_gid},
                 )
                 audit(conn, SVC_ENTRA_SYNC_ID, "erase_user", "user", a.pseudonym)
         _out({"pseudonym": a.pseudonym, "erased": bool(uid)})

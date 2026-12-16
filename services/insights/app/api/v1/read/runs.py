@@ -21,7 +21,7 @@ from app.errors import ServiceError
 from app.read.access import require_engineer_family, systems_filter
 from app.read.common import decode_cursor, envelope, limit_of, page, period, scope_meta
 from app.read.labels import status_label
-from app.read.names import apply_names
+from app.read.names import apply_names, reveal_logins
 from app.timeutil import iso, utcnow
 
 router = APIRouter(tags=["read"])
@@ -415,7 +415,7 @@ def run_detail(
         ).all()
         reviewers = conn.execute(
             text(
-                "SELECT v.pr_id::text AS pr_id, v.login, v.user_id::text AS user_id, "
+                "SELECT v.pr_id::text AS pr_id, v.github_id, v.user_id::text AS user_id, "
                 "v.review_state, u.pseudonym, "
                 # Waiting: in the PR's newest requested_reviewers list, and that list is newer
                 # than the reviewer's last review (GitHub drops a reviewer from it on review).
@@ -596,13 +596,14 @@ def run_detail(
         eligible = [(item["engineer"], r.user_id, info.code)]
         if signer is not None:
             eligible.append((signer, pack.signer_id, info.code))
+        known = reveal_logins(s, [x.id for x in prs])
         logins = 0
         for rows in by_pr.values():
             for d, v in rows:
                 if v.user_id:  # an erased user keeps the pseudonym (reveal skips them)
                     eligible.append((d["person"], v.user_id, info.code))
-                elif v.login:
-                    d["person"]["display_name"] = f"@{v.login}"
+                elif (v.pr_id, int(v.github_id)) in known:
+                    d["person"]["display_name"] = f"@{known[(v.pr_id, int(v.github_id))]}"
                     logins += 1
         apply_names(s, p.user.id, "/v1/runs/{run_id}", [item], eligible, logins=logins)
     return envelope(data, meta={"scope": scope_meta(sc)})

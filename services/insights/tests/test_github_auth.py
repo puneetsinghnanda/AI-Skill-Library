@@ -439,7 +439,10 @@ def test_sign_in_links_pr_reviews_and_erasure_keeps_login_out(
     assert gc.get("/v1/me", headers=bearer(tok)).status_code == 403  # created, no role yet
     with owner_db.connect() as conn:
         user = conn.execute(
-            text("SELECT id::text, pseudonym FROM users WHERE github_login = 'late-reviewer'")
+            text(
+                "SELECT id::text, pseudonym, github_id FROM users "
+                "WHERE github_login = 'late-reviewer'"
+            )
         ).one()
         linked: dict[int, str | None] = dict(
             conn.execute(
@@ -449,6 +452,7 @@ def test_sign_in_links_pr_reviews_and_erasure_keeps_login_out(
                 {"p": pr_id},
             ).all()
         )
+    assert user.github_id == uid
     assert linked == {uid: user.id, uid + 1: None}  # same login, other GitHub id: not linked
 
     assert admin_main(["user", "erase", user.pseudonym], gh_settings) == 0

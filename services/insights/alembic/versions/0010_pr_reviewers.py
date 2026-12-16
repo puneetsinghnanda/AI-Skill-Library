@@ -16,7 +16,12 @@ Two facts per reviewer, kept apart:
   them back on a re-request).
 
 user_id links the reviewer to the portal user with the same GitHub id (users.sso_subject);
-sign-in links rows written before the user existed. Erasing that user clears `login`.
+sign-in links rows written before the user existed. users.github_id keeps the id of a GitHub
+user (set at sign-in), so erasing that user clears `login` on every row with their id, also a
+row a webhook stored, unlinked, while their first sign-in was still open.
+
+`login` is a name: the read role gets every pr_reviewers column but `login` (column grants, as
+for users), and the reveal role reads `login` on the audited name path only (SDD-09 §5.3).
 pull_requests.reviewers_tracked is false for PRs reviewed before this migration: their
 reviewers were never stored.
 
@@ -34,6 +39,52 @@ revision = "0010_pr_reviewers"
 down_revision = "0009_entity_names"
 branch_labels = None
 depends_on = None
+
+
+# insights_apply_grants() from 0009, plus the column grants on pr_reviewers.
+# CREATE OR REPLACE keeps the function's privileges.
+GRANTS_FN = """
+CREATE OR REPLACE FUNCTION insights_apply_grants() RETURNS void
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  r record;
+  no_read text[] := ARRAY['events_raw','otel_events','ingest_tokens','github_hooks','webhook_deliveries',
+                          'users','audit_log','alembic_version','pr_reviewers'];
+BEGIN
+  FOR r IN SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND NOT c.relispartition
+  LOOP
+    IF r.relname = 'audit_log' THEN
+      EXECUTE format('GRANT SELECT, INSERT ON %I TO insights_app', r.relname);
+    ELSIF r.relkind IN ('r','p') THEN
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO insights_app', r.relname);
+    ELSE
+      EXECUTE format('GRANT SELECT ON %I TO insights_app', r.relname);
+    END IF;
+    IF NOT (r.relname = ANY (no_read)) THEN
+      EXECUTE format('GRANT SELECT ON %I TO insights_read', r.relname);
+    END IF;
+  END LOOP;
+  -- Read role: users without the encrypted columns.
+  REVOKE ALL ON users FROM insights_read;
+  GRANT SELECT (id, tenant_id, sso_subject, pseudonym, agent_role, app_roles, roles_synced_at,
+                github_login, active, created_at, erased_at) ON users TO insights_read;
+  -- Read role: PR reviewers without the GitHub login (a name).
+  REVOKE ALL ON pr_reviewers FROM insights_read;
+  GRANT SELECT (pr_id, github_id, user_id, review_state, submitted_at, requested, updated_at)
+    ON pr_reviewers TO insights_read;
+  -- Reveal role: the audited name path only (SDD-09 §5.3).
+  REVOKE ALL ON users FROM insights_reveal;
+  GRANT SELECT (id, display_name_enc, enc_key_id, erased_at) ON users TO insights_reveal;
+  REVOKE ALL ON pr_reviewers FROM insights_reveal;
+  GRANT SELECT (pr_id, github_id, user_id, login) ON pr_reviewers TO insights_reveal;
+  GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO insights_app;
+  GRANT EXECUTE ON FUNCTION insights_ensure_partition(text, date), insights_drop_partitions_before(text, date),
+        insights_partitions_ahead(text), insights_refresh_view(text), insights_purge_audit_log(timestamptz)
+        TO insights_app;
+  GRANT USAGE ON SCHEMA public TO insights_app, insights_read, insights_reveal;
+END $$;
+"""
 
 
 def _exec(sql: str) -> None:
@@ -63,6 +114,10 @@ def upgrade() -> None:
     _exec("ALTER TABLE pull_requests ADD COLUMN reviewers_snapshot_at timestamptz")
     _exec("ALTER TABLE pull_requests ADD COLUMN reviewers_tracked boolean NOT NULL DEFAULT true")
     _exec("UPDATE pull_requests SET reviewers_tracked = false WHERE review_count > 0")
+    # The GitHub numeric id of a user who signed in with GitHub (erasure finds their reviewer
+    # rows by it). Not granted to the read role.
+    _exec("ALTER TABLE users ADD COLUMN github_id bigint UNIQUE")
+    _exec(GRANTS_FN)
     _exec("SELECT insights_apply_grants()")
 
 
