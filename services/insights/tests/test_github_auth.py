@@ -409,3 +409,60 @@ def test_status_reports_environment(gc: TestClient, gh: FakeGitHub) -> None:
     assert r.status_code == 200, r.text
     assert r.json()["data"]["environment"] == "test"
     assert r.json()["data"]["identity_provider"] == "github"
+
+
+def test_sign_in_links_pr_reviews_and_erasure_keeps_login_out(
+    gc: TestClient, gh: FakeGitHub, owner_db: Engine, gh_settings: Settings, world: World
+) -> None:
+    """PR reviews stored before the account signed in link to it by GitHub id (never by login);
+    an erased user's login is not stored again on a later sign-in."""
+    from app.admin import main as admin_main
+
+    tok, uid = gh.add("late-reviewer", "Late Reviewer")
+    with owner_db.begin() as conn:
+        repo = conn.execute(text("SELECT id::text FROM system_repos LIMIT 1")).scalar_one()
+        pr_id = conn.execute(
+            text(
+                "INSERT INTO pull_requests (repo_id, number, state) "
+                "VALUES (CAST(:r AS uuid), :n, 'open') RETURNING id::text"
+            ),
+            {"r": repo, "n": random.randint(1_000_000, 9_999_999)},
+        ).scalar_one()
+        for gid, login in [(uid, "late-reviewer"), (uid + 1, "late-reviewer")]:
+            conn.execute(
+                text(
+                    "INSERT INTO pr_reviewers (pr_id, github_id, login, review_state) "
+                    "VALUES (CAST(:p AS uuid), :g, :l, 'approved')"
+                ),
+                {"p": pr_id, "g": gid, "l": login},
+            )
+    assert gc.get("/v1/me", headers=bearer(tok)).status_code == 403  # created, no role yet
+    with owner_db.connect() as conn:
+        user = conn.execute(
+            text("SELECT id::text, pseudonym FROM users WHERE github_login = 'late-reviewer'")
+        ).one()
+        linked = dict(
+            conn.execute(
+                text(
+                    "SELECT github_id, user_id::text FROM pr_reviewers WHERE pr_id = CAST(:p AS uuid)"
+                ),
+                {"p": pr_id},
+            ).all()
+        )
+    assert linked == {uid: user.id, uid + 1: None}  # same login, other GitHub id: not linked
+
+    assert admin_main(["user", "erase", user.pseudonym], gh_settings) == 0
+    gh.users[tok]["login"] = "late-reviewer-renamed"
+    gc.get("/v1/me", headers=bearer(tok))
+    with owner_db.connect() as conn:
+        login = conn.execute(
+            text("SELECT github_login FROM users WHERE id = CAST(:u AS uuid)"), {"u": user.id}
+        ).scalar()
+        logins = dict(
+            conn.execute(
+                text("SELECT github_id, login FROM pr_reviewers WHERE pr_id = CAST(:p AS uuid)"),
+                {"p": pr_id},
+            ).all()
+        )
+    assert login is None
+    assert logins == {uid: None, uid + 1: "late-reviewer"}

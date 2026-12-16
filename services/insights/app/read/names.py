@@ -57,12 +57,18 @@ def apply_names(
     route: str,
     items: list[dict[str, Any]],
     eligible: list[tuple[dict[str, Any], str | None, str]],
+    *,
+    logins: int = 0,
 ) -> None:
-    """``eligible``: (engineer dict to fill, user id, system code) for rows in ``name_systems``."""
+    """``eligible``: (person dict to fill, user id, system code) for rows in ``name_systems``.
+
+    ``logins``: names the caller already filled without decrypting (GitHub logins of PR reviewers
+    with no portal user), counted in the same audit row. All of them are in the first eligible
+    row's system (run detail is one system)."""
     ids = {uid for _d, uid, _c in eligible if uid}
     names = reveal(s, ids)
-    n = 0
-    systems: list[str] = []
+    n = logins
+    systems: list[str] = [eligible[0][2]] if logins and eligible else []
     for d, uid, code in eligible:
         if uid and uid in names:
             d["display_name"] = names[uid]

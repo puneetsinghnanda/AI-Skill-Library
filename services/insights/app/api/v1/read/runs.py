@@ -403,7 +403,8 @@ def run_detail(
         ).all()
         prs = conn.execute(
             text(
-                "SELECT pr.number, pr.state, pr.draft, pr.head_sha, sr.name AS repo, "
+                "SELECT pr.id::text AS id, pr.number, pr.state, pr.draft, pr.head_sha, "
+                "pr.reviewers_tracked, sr.name AS repo, "
                 f"sr.github_full_name, {CI_RESULT_SQL} AS ci_result "
                 "FROM pull_requests pr JOIN system_repos sr ON sr.id = pr.repo_id WHERE "
                 "pr.run_id = "
@@ -412,15 +413,28 @@ def run_detail(
             ),
             {"id": run_id, "ci_pending_hours": s.ci_pending_max_hours},
         ).all()
+        reviewers = conn.execute(
+            text(
+                "SELECT v.pr_id::text AS pr_id, v.login, v.user_id::text AS user_id, "
+                "v.review_state, u.pseudonym, "
+                # Waiting: in the PR's newest requested_reviewers list, and that list is newer
+                # than the reviewer's last review (GitHub drops a reviewer from it on review).
+                "(v.requested AND (v.submitted_at IS NULL "
+                "OR p.reviewers_snapshot_at > v.submitted_at)) AS waiting "
+                "FROM pr_reviewers v JOIN pull_requests p ON p.id = v.pr_id "
+                "LEFT JOIN users u ON u.id = v.user_id "
+                "WHERE v.pr_id = ANY(CAST(:ids AS uuid[])) "
+                "ORDER BY v.submitted_at NULLS LAST, v.github_id"
+            ),
+            {"ids": [x.id for x in prs]},
+        ).all()
         usage = conn.execute(
             text("SELECT * FROM run_usage WHERE run_id = :id"), {"id": run_id}
         ).first()
         pack = conn.execute(
             text(
-                "SELECT s.pack_status, s.pack_signed_at, u.pseudonym FROM systems s LEFT JOIN "
-                "users "
-                ""
-                "u "
+                "SELECT s.pack_status, s.pack_signed_at, s.pack_signed_by::text AS signer_id, "
+                "u.pseudonym FROM systems s LEFT JOIN users u "
                 "ON u.id = s.pack_signed_by WHERE s.id = CAST(:s AS uuid)"
             ),
             {"s": r.system_id},
@@ -514,12 +528,29 @@ def run_detail(
         }
         for a in approvals
     ]
+    # Only a tech lead can sign a pack (pack-signature.v1 role is the constant tech_lead).
+    signer = (
+        {"pseudonym": pack.pseudonym, "display_name": None, "role": "tech_lead"}
+        if pack.pseudonym
+        else None
+    )
+    # Reviewers per PR, decisions first. A login with no portal user has no pseudonym; it is
+    # shown (as @login) only on the audited name path, like any other name.
+    # `state` is the reviewer's last review (null before any); `waiting` that the PR waits on
+    # them (a request, or a re-request after their review).
+    rank = {"approved": 0, "changes_requested": 1, None: 2, "commented": 3, "dismissed": 4}
+    by_pr: dict[str, list[tuple[dict[str, Any], Any]]] = {}
+    for v in sorted(reviewers, key=lambda v: rank.get(v.review_state, 9)):
+        person = {"pseudonym": v.pseudonym, "display_name": None}
+        d = {"person": person, "state": v.review_state, "waiting": bool(v.waiting)}
+        by_pr.setdefault(v.pr_id, []).append((d, v))
     data = {
         "run": item,
         "pack": {
             "status": pack.pack_status,
             "signed_at": iso(pack.pack_signed_at),
             "signed_by": pack.pseudonym,
+            "signer": signer,
         },
         "links": {"companion_runs_url": f"{companion}/tree/main/runs/{run_id}"},
         "steps": steps_out,
@@ -546,6 +577,9 @@ def run_detail(
                 "draft": x.draft,
                 "url": f"https://github.com/{x.github_full_name}/pull/{x.number}",
                 "ci_result": x.ci_result,
+                "reviewers": [d for d, _v in by_pr.get(x.id, [])],
+                # False for a PR reviewed before reviewers were stored (migration 0010).
+                "reviewers_recorded": bool(x.reviewers_tracked),
             }
             for x in prs
         ],
@@ -560,5 +594,15 @@ def run_detail(
     }
     if include == "names" and sc.can_see_names(r.system_id):
         eligible = [(item["engineer"], r.user_id, info.code)]
-        apply_names(s, p.user.id, "/v1/runs/{run_id}", [item], eligible)
+        if signer is not None:
+            eligible.append((signer, pack.signer_id, info.code))
+        logins = 0
+        for rows in by_pr.values():
+            for d, v in rows:
+                if v.user_id:  # an erased user keeps the pseudonym (reveal skips them)
+                    eligible.append((d["person"], v.user_id, info.code))
+                elif v.login:
+                    d["person"]["display_name"] = f"@{v.login}"
+                    logins += 1
+        apply_names(s, p.user.id, "/v1/runs/{run_id}", [item], eligible, logins=logins)
     return envelope(data, meta={"scope": scope_meta(sc)})

@@ -14,7 +14,17 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from app.auth.github_hmac import signature
-from tests.conftest import Person, TokenFactory, event, new_run, now_iso, post, project, run_started
+from tests.conftest import (
+    Person,
+    TokenFactory,
+    bearer,
+    event,
+    new_run,
+    now_iso,
+    post,
+    project,
+    run_started,
+)
 
 HOOK_ID = 4242
 SECRET = "webhook-secret-for-tests-only-0001"
@@ -1178,3 +1188,284 @@ def test_ignored_and_unknown_repo(client: TestClient, hook: int) -> None:
         ).status_code
         == 200
     )
+
+
+AUTHOR = {"id": 1, "login": "pr-author", "type": "User"}
+
+
+def _gh(gid: int, login: str, kind: str = "User") -> dict[str, Any]:
+    return {"id": gid, "login": login, "type": kind}
+
+
+def _pr_event(
+    action: str, n: int, at: str, requested: list[dict[str, Any]], body: str = ""
+) -> dict[str, Any]:
+    p = pr_payload(action, n, body)
+    p["pull_request"].update({"user": AUTHOR, "updated_at": at, "requested_reviewers": requested})
+    return p
+
+
+def _review_event(
+    n: int,
+    user: dict[str, Any],
+    state: str,
+    at: str,
+    requested: list[dict[str, Any]],
+    action: str = "submitted",
+) -> dict[str, Any]:
+    return {
+        "action": action,
+        "repository": {"full_name": "example-org/orders-api"},
+        "pull_request": {
+            "number": n,
+            "user": AUTHOR,
+            "updated_at": at,
+            "requested_reviewers": requested,
+        },
+        "review": {"state": state, "submitted_at": at, "user": user},
+    }
+
+
+def _github_user(owner_db: Engine, s: Any, gid: int, login: str, name: str) -> str:
+    """A portal user who signed in with GitHub (id `gid`); returns the pseudonym."""
+    from app.auth.github import GITHUB_TENANT, GitHubUser
+    from app.crypto import encrypt
+
+    enc, key_id = encrypt(s, f"{name} (@{login})")
+    pseudonym = f"eng-{random.randrange(16**8):08x}"
+    with owner_db.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO users (tenant_id, sso_subject, pseudonym, display_name_enc, "
+                "enc_key_id, github_login) VALUES (CAST(:t AS uuid), CAST(:o AS uuid), :p, :n, "
+                ":k, :g)"
+            ),
+            {
+                "t": GITHUB_TENANT,
+                "o": GitHubUser(gid, login).sso_subject,
+                "p": pseudonym,
+                "n": enc,
+                "k": key_id,
+                "g": login,
+            },
+        )
+    return pseudonym
+
+
+def _linked_run(
+    client: TestClient, token: TokenFactory, people: Any, world: Any, migrated: Any
+) -> str:
+    run_id = new_run()
+    tok = token(people["eng"].oid, people["eng"].roles)
+    post(client, tok, [event("run.started", run_started(world.system), run_id)], strict=True)
+    project(migrated)
+    return run_id
+
+
+def _rows(owner_db: Engine, n: int) -> dict[int, tuple[Any, ...]]:
+    with owner_db.connect() as c:
+        return {
+            r.github_id: (r.login, r.review_state, r.requested)
+            for r in c.execute(
+                text(
+                    "SELECT v.github_id, v.login, v.review_state, v.requested FROM pr_reviewers v "
+                    "JOIN pull_requests p ON p.id = v.pr_id WHERE p.number = :n"
+                ),
+                {"n": n},
+            )
+        }
+
+
+def test_pr_reviewers_any_delivery_order(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+    owner_db: Engine,
+) -> None:
+    run_id = _linked_run(client, token, people, world, migrated)
+    n = random.randint(10_000, 99_999)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    lead, outside, gone, dis = (
+        _gh(9001, "lead-gh"),
+        _gh(9002, "outside-rev"),
+        _gh(9003, "gone-rev"),
+        _gh(9004, "dis-rev"),
+    )
+    at = [now_iso(-600 + 60 * i) for i in range(8)]
+    deliveries = [
+        # Reviewers picked at opening: the request arrives before `opened` (no PR row yet).
+        ("pull_request", _pr_event("review_requested", n, at[0], [lead, outside, gone, dis])),
+        ("pull_request", _pr_event("opened", n, at[0], [lead, outside, gone, dis], marker)),
+        # gone-rev: the removal (newer list) arrives before a late copy of the request.
+        ("pull_request", _pr_event("review_request_removed", n, at[2], [lead, outside, dis])),
+        ("pull_request", _pr_event("review_requested", n, at[1], [lead, outside, gone, dis])),
+        # outside-rev: the later comment arrives before the approval.
+        ("pull_request_review", _review_event(n, outside, "commented", at[4], [lead])),
+        ("pull_request_review", _review_event(n, outside, "approved", at[3], [lead, dis])),
+        # dis-rev: the dismissal arrives before the review it dismisses.
+        (
+            "pull_request_review",
+            _review_event(n, dis, "changes_requested", at[3], [lead], "dismissed"),
+        ),
+        ("pull_request_review", _review_event(n, dis, "changes_requested", at[3], [lead])),
+        # lead-gh: changes requested, then asked to review again.
+        ("pull_request_review", _review_event(n, lead, "changes_requested", at[5], [])),
+        ("pull_request", _pr_event("review_requested", n, at[6], [lead])),
+        # Bots and the PR author are not reviewers.
+        (
+            "pull_request_review",
+            _review_event(n, _gh(42, "ci[bot]", "Bot"), "approved", at[7], [lead]),
+        ),
+        ("pull_request_review", _review_event(n, AUTHOR, "commented", at[7], [lead])),
+    ]
+    for name, payload in deliveries:
+        assert send(client, name, payload).status_code == 200, payload["action"]
+    assert _rows(owner_db, n) == {
+        9001: ("lead-gh", "changes_requested", True),
+        9002: ("outside-rev", "approved", False),
+        9004: ("dis-rev", "dismissed", False),
+    }
+    h = bearer(token(people["englead"].oid, people["englead"].roles, client="portal"))
+    pr = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]["pull_requests"][0]
+    assert [(x["state"], x["waiting"]) for x in pr["reviewers"]] == [
+        ("approved", False),
+        ("changes_requested", True),  # re-requested: the PR waits on them again
+        ("dismissed", False),
+    ]
+    assert pr["reviewers_recorded"] is True
+
+
+def test_pr_reviewer_names_match_github_id_and_erasure(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+    owner_db: Engine,
+) -> None:
+    from app.admin import main as admin_main
+
+    run_id = _linked_run(client, token, people, world, migrated)
+    n = random.randint(10_000, 99_999)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    gid = random.randint(100_000, 999_999)
+    signer = _github_user(owner_db, migrated, gid, "casey-gh", "Casey Hub")
+    # A stranger who now holds a login a portal user once had: matched by id, not by login.
+    with owner_db.begin() as c:
+        c.execute(
+            text("UPDATE users SET github_login = 'old-login' WHERE pseudonym = :p"),
+            {"p": people["lead"].pseudonym},
+        )
+        old_signer = c.execute(
+            text("SELECT pack_signed_by::text FROM systems WHERE code = :c"), {"c": world.system}
+        ).scalar()
+        c.execute(
+            text(
+                "UPDATE systems SET pack_signed_by = (SELECT id FROM users WHERE pseudonym = :p) "
+                "WHERE code = :c"
+            ),
+            {"p": signer, "c": world.system},
+        )
+    try:
+        assert (
+            send(
+                client, "pull_request", _pr_event("opened", n, now_iso(-300), [], marker)
+            ).status_code
+            == 200
+        )
+        for user, state in [
+            (_gh(gid, "casey-renamed"), "approved"),
+            (_gh(7777, "old-login"), "commented"),
+        ]:
+            assert (
+                send(
+                    client, "pull_request_review", _review_event(n, user, state, now_iso(-60), [])
+                ).status_code
+                == 200
+            )
+        h = bearer(token(people["englead"].oid, people["englead"].roles, client="portal"))
+        plain = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]
+        assert [x["person"] for x in plain["pull_requests"][0]["reviewers"]] == [
+            {"pseudonym": signer, "display_name": None},
+            {"pseudonym": None, "display_name": None},
+        ]
+        assert plain["pack"]["signer"] == {
+            "pseudonym": signer,
+            "display_name": None,
+            "role": "tech_lead",
+        }
+        assert "old-login" not in json.dumps(plain)
+
+        named = client.get(f"/v1/runs/{run_id}?include=names", headers=h).json()["data"]
+        names = [x["person"]["display_name"] for x in named["pull_requests"][0]["reviewers"]]
+        assert names == ["Casey Hub (@casey-gh)", "@old-login"]  # not people["lead"]'s name
+        assert named["pack"]["signer"]["display_name"] == "Casey Hub (@casey-gh)"
+        with owner_db.connect() as c:
+            count = c.execute(
+                text(
+                    "SELECT (detail->>'count')::int FROM audit_log "
+                    "WHERE action = 'reveal_names' ORDER BY id DESC LIMIT 1"
+                )
+            ).scalar_one()
+        assert count == 4  # engineer, signer and both reviewers, in one audit row
+
+        assert admin_main(["user", "erase", signer], migrated) == 0
+        assert _rows(owner_db, n)[gid][0] is None
+        with owner_db.connect() as c:
+            assert (
+                c.execute(
+                    text("SELECT github_login FROM users WHERE pseudonym = :p"), {"p": signer}
+                ).scalar()
+                is None
+            )
+        # A later review by the erased user stores no login either.
+        later = _review_event(n, _gh(gid, "casey-renamed"), "approved", now_iso(), [])
+        assert send(client, "pull_request_review", later).status_code == 200
+        assert _rows(owner_db, n)[gid][0] is None
+        named = client.get(f"/v1/runs/{run_id}?include=names", headers=h).json()["data"]
+        first = named["pull_requests"][0]["reviewers"][0]["person"]
+        assert first == {"pseudonym": signer, "display_name": None}
+        assert "casey" not in json.dumps(named)
+    finally:
+        with owner_db.begin() as c:
+            c.execute(
+                text("UPDATE users SET github_login = NULL WHERE pseudonym = :p"),
+                {"p": people["lead"].pseudonym},
+            )
+            c.execute(
+                text("UPDATE systems SET pack_signed_by = CAST(:u AS uuid) WHERE code = :c"),
+                {"u": old_signer, "c": world.system},
+            )
+
+
+def test_reviewers_recorded(
+    client: TestClient,
+    hook: int,
+    token: TokenFactory,
+    people: dict[str, Person],
+    world: Any,
+    migrated: Any,
+    owner_db: Engine,
+) -> None:
+    run_id = _linked_run(client, token, people, world, migrated)
+    n = random.randint(10_000, 99_999)
+    marker = f"<!-- tsl:run_id={run_id} -->"
+    assert (
+        send(client, "pull_request", _pr_event("opened", n, now_iso(-60), [], marker)).status_code
+        == 200
+    )
+    bot = _review_event(n, _gh(42, "ci[bot]", "Bot"), "approved", now_iso(), [])
+    assert send(client, "pull_request_review", bot).status_code == 200
+    h = bearer(token(people["englead"].oid, people["englead"].roles, client="portal"))
+    pr = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]["pull_requests"][0]
+    assert pr["reviewers"] == [] and pr["reviewers_recorded"] is True  # only a bot reviewed
+    with owner_db.begin() as c:  # as migration 0010 marks a PR reviewed before it
+        c.execute(
+            text("UPDATE pull_requests SET reviewers_tracked = false WHERE number = :n"), {"n": n}
+        )
+    pr = client.get(f"/v1/runs/{run_id}", headers=h).json()["data"]["pull_requests"][0]
+    assert pr["reviewers_recorded"] is False

@@ -581,9 +581,18 @@ export interface StepMetricsTotals {
   tokens: TokenCounts | null;
 }
 
+/** A reviewer's last review. */
+export type PrReviewerState = 'approved' | 'changes_requested' | 'commented' | 'dismissed';
+
 export interface RunDetail {
   run: RunItem;
-  pack: { status: PackStatus | null; signed_at: Iso | null; signed_by: string | null };
+  pack: {
+    status: PackStatus | null;
+    signed_at: Iso | null;
+    /** Pseudonym of the signer; `signer` adds the name (on the name path) and role. */
+    signed_by: string | null;
+    signer: (Person & { role: RoleName }) | null;
+  };
   links: { companion_runs_url: string };
   steps: RunStep[];
   questions: {
@@ -612,6 +621,13 @@ export interface RunDetail {
     draft: boolean | null;
     url: string;
     ci_result: string | null;
+    /** Decisions first. A reviewer with no portal user has a null pseudonym; on the name path
+     * their display_name is the GitHub @login. */
+    /** `state`: last review, null before any; `waiting`: the PR waits on them (a request, or a
+     * re-request after their review). */
+    reviewers: { person: Person; state: PrReviewerState | null; waiting: boolean }[];
+    /** False when the PR was reviewed before the service stored reviewers. */
+    reviewers_recorded: boolean;
   }[];
   step_metrics: StepMetricsTotals | null;
   usage: { tokens_in: number; tokens_out: number; cost_usd: number } | null;

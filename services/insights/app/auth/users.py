@@ -263,7 +263,8 @@ def resolve_github_user(
     sub = gh.sso_subject
     row = conn.execute(
         text(
-            "SELECT id::text, pseudonym, active, agent_role, app_roles, github_login FROM users "
+            "SELECT id::text, pseudonym, active, agent_role, app_roles, github_login, "
+            "erased_at FROM users "
             "WHERE tenant_id = CAST(:t AS uuid) AND sso_subject = CAST(:o AS uuid) FOR UPDATE"
         ),
         {"t": GITHUB_TENANT, "o": sub},
@@ -276,7 +277,8 @@ def resolve_github_user(
                     "INSERT INTO users (tenant_id, sso_subject, pseudonym, display_name_enc, "
                     "enc_key_id, github_login) VALUES (CAST(:t AS uuid), CAST(:o AS uuid), :p, :n, "
                     ":k, :g) ON CONFLICT DO NOTHING "
-                    "RETURNING id::text, pseudonym, active, agent_role, app_roles, github_login"
+                    "RETURNING id::text, pseudonym, active, agent_role, app_roles, github_login, "
+                    "erased_at"
                 ),
                 {
                     "t": GITHUB_TENANT,
@@ -296,10 +298,20 @@ def resolve_github_user(
                     cand,
                     after={"provider": "github", "github_login": gh.login},
                 )
+                # PR reviews by this GitHub account stored before the account signed in.
+                conn.execute(
+                    text(
+                        "UPDATE pr_reviewers SET user_id = CAST(:u AS uuid) "
+                        "WHERE github_id = :gid AND user_id IS NULL"
+                    ),
+                    {"u": row.id, "gid": gh.id},
+                )
                 break
         if row is None:
             raise RuntimeError("pseudonym space exhausted for this user")
-    elif row.github_login != gh.login:  # GitHub logins can be renamed; the numeric id is the key
+    elif row.erased_at is None and row.github_login != gh.login:
+        # GitHub logins can be renamed; the numeric id is the key. An erased user's login
+        # is not stored again.
         conn.execute(
             text("UPDATE users SET github_login = :g WHERE id = CAST(:u AS uuid)"),
             {"g": gh.login, "u": row.id},

@@ -141,14 +141,17 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             uid = conn.execute(
                 text(
                     "UPDATE users SET display_name_enc = NULL, email_enc = NULL, email_hmac = "
-                    "NULL, "
-                    ""
-                    "erased_at = now() "
+                    "NULL, github_login = NULL, erased_at = now() "
                     "WHERE pseudonym = :p RETURNING id::text"
                 ),
                 {"p": a.pseudonym},
             ).scalar()
             if uid:
+                # A GitHub login is a name too: PR reviewer rows keep only the GitHub id.
+                conn.execute(
+                    text("UPDATE pr_reviewers SET login = NULL WHERE user_id = CAST(:u AS uuid)"),
+                    {"u": uid},
+                )
                 audit(conn, SVC_ENTRA_SYNC_ID, "erase_user", "user", a.pseudonym)
         _out({"pseudonym": a.pseudonym, "erased": bool(uid)})
     return 0

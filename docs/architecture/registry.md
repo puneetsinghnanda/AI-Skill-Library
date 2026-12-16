@@ -398,7 +398,7 @@ PostgreSQL 16. SDD-08 owns every name and the migration chain. Names are plural.
 | `devices`, `ingest_tokens`, `github_hooks` | Tables | SDD-08 §10.2 |
 | `catalogue_releases`, `skills`, `skill_versions`, `workflows`, `workflow_versions`, `workflow_steps` | Tables | SDD-08 §10.2 |
 | `pods`, `pod_versions`, `pod_agents`, `pod_agent_skills`, `pod_workflows` | Tables | SDD-08 §10.2 (from SDD-10 §8) |
-| `runs` (+ `pod_id`, `pod_version`), `run_sessions`, `steps` (+ `attempt_cause`), `check_records`, `questions`, `approvals`, `pull_requests`, `ci_checks`, `run_usage` | Tables | SDD-08 §10.2 (`attempt_cause` from SDD-11 §4.2) |
+| `runs` (+ `pod_id`, `pod_version`), `run_sessions`, `steps` (+ `attempt_cause`), `check_records`, `questions`, `approvals`, `pull_requests`, `pr_reviewers`, `ci_checks`, `run_usage` | Tables | SDD-08 §10.2 (`attempt_cause` from SDD-11 §4.2) |
 | `event_ids`, `events_raw`, `otel_events`, `webhook_deliveries` | Tables | SDD-08 §10.2 |
 | `user_daily`, `hook_daily`, `ingest_daily`, `pr_unlinked_daily` | Counter tables | SDD-08 §10.2 |
 | `agg_monthly`, `agg_user_month` | Rollup tables | SDD-08 §10.2 |

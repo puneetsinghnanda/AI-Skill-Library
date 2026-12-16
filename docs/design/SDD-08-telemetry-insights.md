@@ -396,7 +396,7 @@ Raw insert and projection are separate transactions, so a slow projection never 
 | Claude Code OTel | `session.id` | Every event with `body.session_id` and a `run_id` upserts `run_sessions(run_id, session_id, first_seen_at, last_seen_at)`. An OTel point is attributed to the run whose `[first_seen_at, last_seen_at + 10 min]` window contains its timestamp. No match (or two matches) → stored with `run_id NULL`, session-level only |
 | GitHub `pull_request` | `tsl:run_id` marker in the PR body | §6.1 step 5 |
 | `pr.opened` event | `run_id` + `repo` + `number` | `repo` is the tsl.yaml name. It maps to `system_repos.github_full_name` through the run's system. Whichever of `pr.opened` or the webhook arrives first creates the `pull_requests` row |
-| Reviews, review comments | `repo` + PR `number` | Unique key on `pull_requests (repo_id, number)` |
+| Reviews, review comments, review requests | `repo` + PR `number` | Unique key on `pull_requests (repo_id, number)`. Reviews and requests also keep one `pr_reviewers` row per reviewer, keyed by GitHub numeric user id (logins can be renamed and reused; bots and the PR author left out). Last review: the newest `submitted_at` wins, a comment never replaces an approval, change request or dismissal, and a dismissal wins over the review it dismisses. Requested: every `pull_request*` payload carries `requested_reviewers` and `updated_at`; the newest list (`pull_requests.reviewers_snapshot_at`) sets the `requested` flags, so a request delivered before `opened` or a removal before its request still ends right. A reviewer is waiting when requested and the list is newer than their last review (a re-request). `user_id` is the portal user with the same GitHub id (`users.sso_subject`), linked at sign-in for rows stored earlier |
 | `check_run`, `ci.verified` | `repo` + `head_sha` (+ `number` for `ci.verified`) | `ci_checks`, joined to `pull_requests.head_sha` |
 | Approvals, questions | `run_id` + `gate` / `question_id` | `approvals`, `questions` |
 
@@ -456,7 +456,7 @@ flowchart LR
 | Pepper | 32 random bytes in the secret store, never in git or the database |
 | Real name and email | `users.display_name_enc`, `users.email_enc`: AES-256-GCM, key from the secret store (§9.2). `email_hmac` allows exact lookup by admins |
 | Who sees names | Only through the read API's name rule (SDD-09 §5.3). Every reveal writes `audit_log` |
-| Erasure (DPDP / GDPR request) | `users.display_name_enc`, `email_enc`, `email_hmac` set to NULL, `erased_at` set. The pseudonym stays, so aggregates still add up but nobody can map it back |
+| Erasure (DPDP / GDPR request) | `users.display_name_enc`, `email_enc`, `email_hmac`, `github_login` set to NULL, `erased_at` set; `pr_reviewers.login` set to NULL for the user's rows, and a later sign-in or review does not store the login again. The pseudonym stays, so aggregates still add up but nobody can map it back |
 
 Events never carry a user id; the server takes it from the token.
 
@@ -825,6 +825,16 @@ CREATE TABLE product_ci_runs (                             -- the product repo's
   status text NOT NULL CHECK (status IN ('pending','completed')), conclusion text,  -- NULL: none
   started_at timestamptz, completed_at timestamptz, seen_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (repo_id, check_run_id));                   -- indexes: (repo_id, head_sha), (seen_at)
+CREATE TABLE pr_reviewers (                                -- migration 0010; login is a name (§5.3 of SDD-09)
+  pr_id uuid NOT NULL REFERENCES pull_requests ON DELETE CASCADE,
+  github_id bigint NOT NULL, login text,                   -- login: display only, NULL once erased
+  user_id uuid REFERENCES users,                           -- the portal user with this GitHub id
+  review_state text CHECK (review_state IN ('approved','changes_requested','commented','dismissed')),
+  submitted_at timestamptz, requested boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (pr_id, github_id));                         -- indexes: (github_id), (user_id)
+-- pull_requests.reviewers_snapshot_at timestamptz: updated_at of the requested_reviewers list applied;
+--   reviewers_tracked boolean: false for PRs reviewed before migration 0010
 -- pull_requests.pr_updated_at timestamptz: newest pull_request.updated_at applied;
 --   pr_last_action text: the action that applied it; pr_tie_pushes jsonb: {before: after} (§6.1)
 -- insights_pr_ci_result(repo uuid, head text, pending_hours int DEFAULT 30)

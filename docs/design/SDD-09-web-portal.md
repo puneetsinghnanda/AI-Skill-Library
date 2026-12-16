@@ -384,7 +384,7 @@ Route `/runs/:runId`, Engineer view only. Calls `GET /v1/runs/{run_id}`.
 | Element | Field |
 | --- | --- |
 | Full run id (copy), status badge | `run.run_id`, `status_label` |
-| Ticket, workflow + version, system, engineer, pack status and signer | `ticket_ref`, `workflow`, `workflow_version`, `system`, `engineer`, `pack{status, signed_by}` |
+| Ticket, workflow + version, system, engineer, pack status and signer (name and role) | `ticket_ref`, `workflow`, `workflow_version`, `system`, `engineer`, `pack{status, signed_by, signer{pseudonym, display_name, role}}`; `signer.display_name` only on the name path (§5.3), `role` is always `tech_lead` (pack-signature.v1) |
 | Companion repo link | `links.companion_runs_url` (`https://github.com/<companion_repo>/tree/main/runs/<run_id>`) |
 | Run progress: count line, segmented bar, stepper | `steps[]`, `run.status`, `run.current_step`; a running run re-fetches every 60 s |
 | Now card: the step the run stands on, next action with command | `run.current_step`, `next_action{text, command}` (§5.6.12) |
@@ -393,7 +393,7 @@ Route `/runs/:runId`, Engineer view only. Calls `GET /v1/runs/{run_id}`.
 | Check record panel for the chosen step | `steps[i].attempts[last].record{decided_by, key_id, verification_sha256, signals S1–S6, gate_failures, caps, reasons, findings, findings_dropped, ci_verified}` |
 | Open question card | `questions[]{question_id, step, blocking, ask_role, evidence_ref, age_s, file_url}`; no question text (X-06) |
 | Approvals | `approvals[]{gate, reason_code, requested_at, decision, approver, recorded_at}` |
-| Pull requests | `pull_requests[]{repo, number, state, url, ci_result}` |
+| Pull requests, with reviewers and approvers | `pull_requests[]{repo, number, state, url, ci_result, reviewers[]{person, state, waiting}, reviewers_recorded}`; `state` is the last review (`approved`, `changes_requested`, `commented`, `dismissed`, or null before any), decisions first; `waiting` that the PR waits on them ("Review requested", with the earlier review when re-requested). A reviewer's name, or the GitHub `@login` of one with no portal user, only on the name path (§5.3), counted in the same audit row; otherwise the pseudonym, or "Reviewer N". `reviewers_recorded` is false for a PR reviewed before reviewers were stored |
 | Tokens and cost | `usage{tokens_in, tokens_out, cost_usd}` (M-32) |
 
 ### 4.15 Persona map (board PersonaMap)
@@ -767,7 +767,8 @@ Run outside scope or unknown → `E-API-04`. `is_partial` runs show "Some events
 ```json
 {"data": {
   "run": {"run_id": "run_01J9ZK2M4Q8X7T3B5N6R0VWYCD", "status": "PAUSED_INPUT", "next_action": {}},
-  "pack": {"status": "fresh", "signed_at": "...", "signed_by": "eng-7a1c"},
+  "pack": {"status": "fresh", "signed_at": "...", "signed_by": "eng-7a1c",
+     "signer": {"pseudonym": "eng-7a1c", "display_name": null, "role": "tech_lead"}},
   "links": {"companion_runs_url": "https://github.com/<org>/<companion>/tree/main/runs/run_01J9..."},
   "steps": [{"seq": 4, "step_id": "design", "kind": "skill", "skill_id": "design", "skill_version": "1.4.0",
      "outcome": "NEEDS-INPUT", "band": null, "attempt_count": 1,
@@ -786,7 +787,9 @@ Run outside scope or unknown → `E-API-04`. `is_partial` runs show "Some events
   "approvals": [{"gate": "G-design", "reason_code": null, "requested_at": null, "decision": null,
      "approver": null, "recorded_at": null}],
   "pull_requests": [{"repo": "orders-api", "number": 482, "state": "open", "draft": false,
-     "url": "https://github.com/<org>/<repo>/pull/482", "ci_result": "pass?"}],
+     "url": "https://github.com/<org>/<repo>/pull/482", "ci_result": "pass?",
+     "reviewers": [{"person": {"pseudonym": "eng-7a1c", "display_name": null}, "state": "approved", "waiting": false}],
+     "reviewers_recorded": true}],
   "step_metrics": {"attempts": 5, "retries": 1, "measured_attempts": 5, "token_attempts": 5,
      "ai_ms": 1080000, "wait_s": 378, "calls": 115, "subagent_calls": 25,
      "tokens": {"input": 240, "output": 94450, "cache_read": 8467570, "cache_write": 364755}},
