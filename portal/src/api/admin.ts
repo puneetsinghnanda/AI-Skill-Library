@@ -117,6 +117,27 @@ export function nameWithCode(name: string | null | undefined, code: string): str
   return n ? `${n} (${code})` : code;
 }
 
+const CODE_IN_TEXT = /\b(CL|PRJ|SYS)[-_][0-9A-Z]{2,8}\b/i;
+/** Lower case, punctuation as spaces, single spaces: the deny-list's word split (SEC-01 §7.4). */
+const words = (t: string) =>
+  t
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ');
+
+/**
+ * True when a client name or alias holds a code, or is the client's own code written another way
+ * ("cl demo" for CL-DEMO). Client names go on the deny-list word by word, so a code there would
+ * block its own words ("cl", "demo") in every event, for good.
+ */
+export function hasCode(text: string, ownCode?: string): boolean {
+  if (CODE_IN_TEXT.test(text)) return true;
+  return ownCode !== undefined && words(text) !== '' && words(text) === words(ownCode);
+}
+
 export const CONSENT_SCOPES: { value: ConsentScope; label: string }[] = [
   { value: 'code_processing', label: 'Code processing' },
   { value: 'companion_storage', label: 'Companion repo storage' },

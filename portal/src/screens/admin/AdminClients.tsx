@@ -3,6 +3,7 @@ import {
   CONSENT_SCOPES,
   PATTERNS,
   admin,
+  hasCode,
   useAdminAction,
   type ConsentScope,
 } from '../../api/admin';
@@ -40,7 +41,10 @@ function CreateClient() {
     if (!PATTERNS.client.test(code.trim())) next.code = `Enter a client code. ${CODE_HINT}`;
     if (!name.trim() || name.trim().length > 200)
       next.name = 'Enter the client name (up to 200 characters).';
+    else if (hasCode(name.trim(), code.trim())) next.name = "A client name can't contain a code.";
     if (list.length > 20) next.aliases = 'Up to 20 aliases.';
+    else if (list.some((a) => hasCode(a, code.trim())))
+      next.aliases = "Aliases can't contain a code.";
     setErrors(next);
     if (Object.keys(next).length) {
       requestAnimationFrame(() => focusFirstError(form.current));

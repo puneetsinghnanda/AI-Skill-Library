@@ -10,6 +10,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   ADMIN_KEY_REASONS,
   NAME_MAX,
+  hasCode,
   ROLE_LABELS,
   admin,
   useAdminAction,
@@ -191,7 +192,11 @@ function useRename(entity: Entity) {
     const e =
       !v || v.length > NAME_MAX[entity]
         ? `Enter a name (up to ${NAME_MAX[entity]} characters).`
-        : undefined;
+        : v === (target.name ?? '').trim()
+          ? 'Enter a new name.'
+          : entity === 'client' && hasCode(v, target.code)
+            ? "A client name can't contain a code."
+            : undefined;
     setError(e);
     if (e) return focusInvalid(box.current);
     m.mutate({ code: target.code, body: { name: v } }, { onSettled: () => setTarget(null) });

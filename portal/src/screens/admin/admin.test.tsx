@@ -107,6 +107,24 @@ describe('forms validate before anything is sent', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
+  it('Create client refuses a name or alias that holds a code', async () => {
+    const user = userEvent.setup();
+    renderApp('/admin/clients', { user: 'admin' });
+    await findH1('Clients and consent');
+    const card = screen.getByRole('region', { name: 'Create a client' });
+    await user.type(within(card).getByLabelText('Client code'), 'CL-ACME');
+    await user.type(within(card).getByLabelText('Client name'), 'CL-ACME');
+    await user.type(within(card).getByLabelText(/Other names/), 'Acme, PRJ-07');
+    await user.click(within(card).getByRole('button', { name: 'Create client' }));
+    expect(within(card).getByLabelText('Client name')).toHaveAccessibleDescription(
+      /A client name can't contain a code/,
+    );
+    expect(within(card).getByLabelText(/Other names/)).toHaveAccessibleDescription(
+      /Aliases can't contain a code/,
+    );
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
   it('Record consent needs a reference and at least one scope', async () => {
     const user = userEvent.setup();
     renderApp('/admin/clients', { user: 'admin' });
@@ -394,6 +412,16 @@ describe('lists (GET /v1/admin/..., Portal.Read)', () => {
     expect(dialog).toHaveTextContent('the old name stays on it');
     const name = within(dialog).getByLabelText('Name');
     expect(name).toHaveValue('Demo Retail');
+    // Saving the same name, or a code in any spelling, sends nothing: its words would be blocked.
+    await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    expect(name).toHaveAccessibleDescription(/Enter a new name/);
+    for (const bad of ['CL-DEMO', 'cl demo', 'CL-DEMO Retail']) {
+      await user.clear(name);
+      await user.type(name, bad);
+      await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+      expect(name).toHaveAccessibleDescription(/A client name can't contain a code/);
+    }
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
     await user.clear(name);
     await user.type(name, 'Demo Retail Group');
     await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
