@@ -82,6 +82,9 @@ def test_code_step_pr_and_ci_verify(world: World) -> None:
     assert dec is not None and dec["data"]["outcome"] == "PASS"
     rec = json.loads((world.companion / dec["data"]["verification_path"]).read_text())
     assert rec["product_changes"][0]["repo"] == "sample-orders"
+    # H-03/H-13: the record names the code its product cites were resolved against (this
+    # code step's own tree), so ci-verify re-checks them at that code.
+    assert rec["cite_shas"]["sample-orders"] == rec["product_changes"][0]["tree_sha"]
     code, nxt = next_action(world, run_id)
     assert nxt["data"]["action"] == "open_pr"
     code, prenv, _, err = world.cli(["pr", run_id, "--json"], session=SESSION)

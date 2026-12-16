@@ -317,29 +317,55 @@ def _recheck(
     review = read_json(ctx.comp.path(sibling(art_rel, ".review.json")))
     sk = ctx.skill_for(sid)
     cfg = ctx.comp.config
-    pack = rec.get("pack") or {}
-    shas = dict(pack.get("source_sha") or {})
     front = split(ctx.comp.path(art_rel).read_text(encoding="utf-8")).front
-    shas.update(front.get("pack_sha") or {})
-    shas.update({c["repo"]: c["tree_sha"] for c in checks.get("product_changes") or []})
-    repos = {r.name for r in cfg.product_repos} | {str(r["name"]) for r in cfg.read_only_repos}
-    d = evaluate(
-        DecideInput(
-            checks=checks,
-            review=review,
-            front=front,
-            rubric=sk.rubric,
-            limits=ctx.retry_limits(sid),
-            used=_used_before(ctx, sid, int(rec["attempt"])),
-            thresholds=effective_bands(
-                sk.harness.get("bands"), (cfg.harness.get("bands") or {}).get(sk.id)
-            ),
-            s5=str(rec["signals"]["S5"]),
-            requires_fresh_pack=ctx.requires_fresh_pack,
-            is_code=sk.is_code,
-            change_limits=cfg.limits(),
-            resolver=citations.Resolver(ctx.comp.root, ctx.comp.local_paths(), shas),
-            repos=repos,
-        )
+    # Replay with what tsl decide used (decide_service.decide): the answers, the feedback this
+    # attempt answered and the generated facts, and product cites at the code they were
+    # resolved against. A record names that code (cite_shas). An older one does not: the pack
+    # commit (plus this step's own tree) serves the steps before the code changed, the run head
+    # the steps after it (secrev cites code impl added), so either may match (H-03).
+    from tsl.harness.decide_service import _answered, citation_resolver
+
+    live, repos, generated = citation_resolver(ctx, ctx.comp, art_rel, front, checks)
+    fb_rel = attempt.get("feedback")
+    prev_fb = (
+        read_json(ctx.comp.path(str(fb_rel)))
+        if fb_rel and ctx.comp.path(str(fb_rel)).is_file()
+        else None
     )
-    return bool(d.outcome == rec["outcome"] and d.band == rec["band"] and d.caps == rec["caps"])
+    recorded = rec.get("cite_shas")
+    if isinstance(recorded, dict):
+        candidates = [dict(recorded)]
+    else:
+        shas = dict((rec.get("pack") or {}).get("source_sha") or {})
+        shas.update(front.get("pack_sha") or {})
+        shas.update({c["repo"]: c["tree_sha"] for c in checks.get("product_changes") or []})
+        candidates = [shas] + ([dict(live.shas)] if dict(live.shas) != shas else [])
+    limits, used = ctx.retry_limits(sid), _used_before(ctx, sid, int(rec["attempt"]))
+    thresholds = effective_bands(
+        sk.harness.get("bands"), (cfg.harness.get("bands") or {}).get(sk.id)
+    )
+    answered, change_limits = _answered(ctx), cfg.limits()
+    for shas in candidates:
+        d = evaluate(
+            DecideInput(
+                checks=checks,
+                review=review,
+                front=front,
+                rubric=sk.rubric,
+                limits=limits,
+                used=used,
+                thresholds=thresholds,
+                s5=str(rec["signals"]["S5"]),
+                requires_fresh_pack=ctx.requires_fresh_pack,
+                is_code=sk.is_code,
+                change_limits=change_limits,
+                resolver=citations.Resolver(ctx.comp.root, ctx.comp.local_paths(), shas),
+                repos=repos,
+                answered=answered,
+                prev_feedback=prev_fb,
+                generated=generated,
+            )
+        )
+        if d.outcome == rec["outcome"] and d.band == rec["band"] and d.caps == rec["caps"]:
+            return True
+    return False

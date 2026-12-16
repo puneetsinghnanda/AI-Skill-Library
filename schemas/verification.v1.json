@@ -291,6 +291,16 @@
       "type": "boolean",
       "description": "Additive (SDD-02 §9.1): a non-blocking default was accepted."
     },
+    "cite_shas": {
+      "type": "object",
+      "description": "Additive (SDD-03 §13): per product repo, the commit or tree that product citations were resolved against when this record was decided (pack commit, run branch head or the step's own tree), so tsl ci-verify re-checks them at the same code.",
+      "propertyNames": {
+        "$ref": "#/$defs/repo_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/git_sha"
+      }
+    },
     "decided_by": {
       "$ref": "#/$defs/tsl_by"
     },
