@@ -30,19 +30,35 @@ from tsl.orchestrator.run import RunCtx
 from tsl.state.session import bind, compile_policy
 from tsl.state.store import close_step, latest, open_steps
 
+
+def run_work_pathspec() -> list[str]:
+    """Pathspec of a product clone's work, without the engineer's local secret files (.env,
+    keys: session.SENSITIVE_READ): a stash or a cleanliness check never takes those away."""
+    from tsl.state.session import SENSITIVE_READ
+
+    return ["--", ".", *(f":(exclude,glob)**/{p}" for p in SENSITIVE_READ)]
+
+
 REASON_MAX = 500
 NOTE_MAX = 2000
 COMMITTED = ("DONE", "ACCEPTED")  # a code step in these left a checkpoint commit (SDD-02 §10.3)
 
 
 def rework_feedback(
-    comp: Companion, run_id: str, step: str, n: int, comment: str | None, comment_sha256: str
+    comp: Companion,
+    run_id: str,
+    step: str,
+    n: int,
+    comment: str | None,
+    comment_sha256: str,
+    keep: bool = False,
 ) -> None:
-    """feedback.v1 for attempt n of `step` with a rework comment (a gate's changes, a rewind's
-    note), read by attempt n+1. Feedback tsl decide already wrote for that attempt (its gate
-    failures and findings) is kept, with the comment added."""
+    """feedback.v1 for attempt n of `step` with a rework comment, read by attempt n+1. A gate's
+    changes comment replaces what decide wrote for that attempt (the approver may overrule its
+    findings). With `keep` (a rewind's note), decide's gate failures and findings stay and the
+    note is added."""
     p = comp.path(feedback_path(run_id, step, n))
-    fb: dict[str, Any] = dict(read_json(p)) if p.is_file() else {}
+    fb: dict[str, Any] = dict(read_json(p)) if keep and p.is_file() else {}
     fb.setdefault("schema", "feedback.v1")
     fb.setdefault("kind", "rework")
     for key in ("gate_failures", "findings", "dropped", "must_resolve"):
@@ -155,9 +171,10 @@ def _clone(ctx: RunCtx, repo: str) -> Path | None:
     return Path(c) if c is not None else None
 
 
-def _set_aside(ctx: RunCtx, label: str) -> list[str]:
+def _set_aside(ctx: RunCtx, label: str, done: list[str] | None = None) -> list[str]:
     """Stash the uncommitted edits in each product repo of the run (git stash -u), so a replaced
-    attempt's half-done changes are not built on and are not lost. Returns the repos stashed."""
+    attempt's half-done changes are not built on and are not lost. Returns the repos stashed;
+    `done` collects what was changed, for the error when a later repo fails."""
     out: list[str] = []
     for repo in sorted(ctx.state.get("branch") or {}):
         clone = _clone(ctx, repo)
@@ -165,9 +182,12 @@ def _set_aside(ctx: RunCtx, label: str) -> list[str]:
             continue
         g = Git(clone)
         try:
-            if g.out("status", "--porcelain"):
-                g.run("stash", "push", "-q", "-u", "-m", f"tsl {ctx.run_id}: {label}")
+            if g.out("status", "--porcelain", *run_work_pathspec()):
+                msg = f"tsl {ctx.run_id}: {label}"
+                g.run("stash", "push", "-q", "-u", "-m", msg, *run_work_pathspec())
                 out.append(repo)
+                if done is not None:
+                    done.append(f"{repo} stashed (git stash list: tsl {ctx.run_id}: {label})")
         except GitError as exc:
             raise exc.tsl() from None
     return out
@@ -194,7 +214,9 @@ def _start_points(ctx: RunCtx, order: list[str], committed: list[str]) -> dict[s
     return out
 
 
-def _move_back(ctx: RunCtx, starts: dict[str, str], label: str) -> list[dict[str, str]]:
+def _move_back(
+    ctx: RunCtx, starts: dict[str, str], label: str, done: list[str] | None = None
+) -> list[dict[str, str]]:
     """Move each run branch back to where the earliest rewound code step started. Its commits
     stay under refs/tsl/replaced/<run>/<label>; uncommitted edits were stashed before."""
     out: list[dict[str, str]] = []
@@ -213,6 +235,36 @@ def _move_back(ctx: RunCtx, starts: dict[str, str], label: str) -> list[dict[str
         except GitError as exc:
             raise exc.tsl() from None
         out.append({"repo": repo, "moved_to": base, "kept_at": ref})
+        if done is not None:
+            done.append(f"{repo} moved back to {base[:12]} (old commits at {ref})")
+    return out
+
+
+def _later_commits(
+    ctx: RunCtx, order: list[str], affected: set[str], starts: dict[str, str]
+) -> list[str]:
+    """Committed code steps outside the rewind whose change sits after a branch's reset point:
+    moving the branch back would take their commits off it while they stay DONE."""
+    out: list[str] = []
+    for sid in order:
+        if sid in affected or ctx.kinds().get(sid) != "skill" or not ctx.skill_for(sid).is_code:
+            continue
+        st = ctx.step(sid)
+        if st["status"] not in COMMITTED or not st.get("attempts"):
+            continue
+        rel = str((latest(st) or {}).get("artifact") or "")
+        p = ctx.comp.path(sibling(rel, ".checks.json")) if rel else None
+        changes = read_json(p).get("product_changes") or [] if p is not None and p.is_file() else []
+        for ch in changes:
+            base = starts.get(str(ch["repo"]))
+            clone = _clone(ctx, str(ch["repo"])) if base else None
+            if clone is None or base is None:
+                continue
+            started = str(ch["base_sha"])
+            after = Git(clone).ok("merge-base", "--is-ancestor", base, started)
+            if after:
+                out.append(sid)
+                break
     return out
 
 
@@ -368,13 +420,33 @@ def rewind(
             s for s in code if ctx.step(s)["status"] in COMMITTED and ctx.step(s)["attempts"]
         ]
         starts = _start_points(ctx, order, committed) if committed else {}
+        if starts and (others := _later_commits(ctx, order, affected, starts)):
+            raise TslError(
+                "E-RUN-05",
+                status=f"{', '.join(others)} committed code after {to}'s start point",
+                command=cmd,
+                needed="no committed code step outside the rewind after it",
+                hint="rewind to the earliest of those steps instead, or start a new run",
+            )
         label = f"{to}-a{n}"
-        stashed = _set_aside(ctx, f"rewind to {to}") if code else []
-        moved = _move_back(ctx, starts, label) if starts else []
+        done: list[str] = []
+        try:
+            stashed = _set_aside(ctx, f"rewind to {to}", done) if code else []
+            moved = _move_back(ctx, starts, label, done) if starts else []
+        except TslError as exc:
+            if not done:
+                raise
+            raise TslError(
+                "E-GIT-01",
+                op="rewind",
+                detail=f"{exc.message[:100]}; already done: {'; '.join(done)}; run state unchanged",
+                next="fix that, then repeat the rewind (stashes and refs/tsl/replaced keep the "
+                "work)",
+            ) from None
         sha = approvals_md.comment_sha256(text)
         # The note is the only new input: feedback on the last attempt, as a gate's changes
         # comment is, kept with what decide wrote there.
-        rework_feedback(comp, run_id, to, n, text, sha)
+        rework_feedback(comp, run_id, to, n, text, sha, keep=True)
         reran = [s["id"] for s in ctx.state["steps"] if s["id"] in later and s.get("attempts")]
         entry = {
             "kind": "rewind",

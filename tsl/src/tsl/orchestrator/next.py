@@ -237,6 +237,21 @@ def _ensure_branches(ctx: RunCtx) -> dict[str, Any]:
         g = Git(clone)
         name = f"tsl/{ctx.ticket}/{ctx.run_id}"
         try:
+            from tsl.state.recover import run_work_pathspec
+
+            dirty = g.out("status", "--porcelain", *run_work_pathspec())
+            if g.resolve(name) is None and dirty:
+                # Another run's half-done edits would be carried into this run's branch, or
+                # break the checkout (Ekjot, PR #115). tsl state cancel stashes them itself.
+                first = dirty.splitlines()[0][3:]
+                raise TslError(
+                    "E-GIT-01",
+                    op="checkout",
+                    detail=f"{repo.name} has uncommitted changes ({first}"
+                    + (", ..." if len(dirty.splitlines()) > 1 else "")
+                    + "), so this run would start on them",
+                    next=f"git -C {clone} stash -u (or commit them), then tsl next {ctx.run_id}",
+                )
             base = g.resolve(f"origin/{repo.default_branch}") or g.head()
             if g.resolve(name) is None:
                 g.run("checkout", "-q", "-b", name, base)
