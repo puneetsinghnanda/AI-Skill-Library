@@ -6,7 +6,7 @@ title: Greenfield feature
 description: Take a ticket for a new feature from requirement to a reviewed pull request, designing against the intent baseline.
 owner: wf-owner-2b
 kind: delivery
-status: draft                            # requirement-review is draft (SDD-01 §7)
+status: pilot                            # requirement-review is pilot (SDD-01 §7)
 requires_fresh_pack: true
 inputs:
   ticket: {required: true}

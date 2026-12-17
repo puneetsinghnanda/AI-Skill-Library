@@ -3,7 +3,7 @@ schema: skill-metadata.v1
 id: requirement-review
 version: 1.6.0
 agent: business-analyst
-status: draft
+status: pilot
 owner: skill-owner-3b7e
 title: Requirement review
 phase: requirements

@@ -286,8 +286,8 @@ def test_release1_catalogue_is_complete() -> None:
         assert meta["phase"] == row["phase"], row["id"]
         assert meta["title"] == row["title"], row["id"]
         expected = (
-            "draft" if row["id"] == "requirement-review" else row["target"]
-        )  # SDD-01 §13.1 keeps the reference at draft
+            "pilot" if row["id"] == "requirement-review" else row["target"]
+        )  # the reference skill is pilot until a signed eval result lets it reach its target
         assert meta["status"] == expected, row["id"]
         assert f"Skill code: {row['code']}" in (SKILLS / row["id"] / "skill.yaml").read_text(encoding="utf-8")
 
