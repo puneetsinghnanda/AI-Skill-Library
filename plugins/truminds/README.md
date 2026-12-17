@@ -85,8 +85,8 @@ and needs Mods on. Without the Mod such a run waits at the first forked step unt
 
 | Skill | Code | Role | Phase | Output | Version | Status | Eval cases |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `requirement-review` (reference, SDD-01 §13) | RR | business-analyst | requirements | `intent.v1` | 1.2.0 | draft | 13 |
-| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.1.0 | draft | 14 |
+| `requirement-review` (reference, SDD-01 §13) | RR | business-analyst | requirements | `intent.v1` | 1.2.0 | pilot | 13 |
+| `change-plan` | CP | business-analyst | design | `change-plan.v1` | 1.1.0 | pilot | 14 |
 | `story-split` | SS | business-analyst | requirements | `stories.v1` | 1.2.0 | production | 15 |
 | `impact-analysis` | IA | solution-architect | design | `impact.v1` | 1.3.0 | production | 14 |
 | `design` | DS | solution-architect | design | `design.v1` | 1.7.0 | production | 15 |
@@ -106,7 +106,8 @@ and needs Mods on. Without the Mod such a run waits at the first forked step unt
 
 Every SDLC skill body starts with the input check `` !`tsl verify $0 --inputs --json` `` and has the sections Job,
 Inputs, Rules, Method, Output, If this is a retry and Hand-over (SDD-01 §3.2). Status is the Release-1 target status
-from SDD-01 §12; `requirement-review` stays `draft` as SDD-01 §13.1 specifies. **Every SDLC skill has 10 eval
+from SDD-01 §12; `requirement-review` and `change-plan` are `pilot` (promoted 17 Dec 2026 without a signed eval
+result; see their CHANGELOGs). **Every SDLC skill has 10 eval
 cases** with the SDD-01 §10.3 mix (at least 4 normal in 2 or more systems, 2 edge, 1 conflict, 1 adversarial,
 1 forbidden-content), checked by `test_eval_case_mix_follows_sdd01_10_3`. EC-04 to EC-10 of the 16 non-reference
 skills were added for traceability GAP-03 (PATCH bump each); no signed eval result exists yet (SKL-V13).
@@ -136,9 +137,9 @@ RP-V08.
 
 | Workflow | Steps | Gates | Kind | Status |
 | --- | --- | --- | --- | --- |
-| `brownfield-change` | req → split → impact → design → G-design → threat → impl → ut → secrev → tplan → PR | G-design, PR review | delivery | draft |
-| `brownfield-small` | plan → impl → (ut ‖ secrev) → PR | PR review | delivery | draft |
-| `greenfield-feature` | req → split → design (intent baseline) → G-design → threat → impl → ut → secrev → tplan → PR | G-design, PR review | delivery | draft |
+| `brownfield-change` | req → split → impact → design → G-design → threat → impl → ut → secrev → tplan → PR | G-design, PR review | delivery | pilot |
+| `brownfield-small` | plan → impl → (ut ‖ secrev) → PR | PR review | delivery | pilot |
+| `greenfield-feature` | req → split → design (intent baseline) → G-design → threat → impl → ut → secrev → tplan → PR | G-design, PR review | delivery | pilot |
 | `defect-fix` | triage → impl → ut → PR | PR review | delivery | production |
 | `ux-review` | uxflow → a11y → G-ux-comments | comment approval | read_only | pilot |
 | `estimate` | est | none | read_only | production |
@@ -148,13 +149,13 @@ RP-V08.
 | `deploy-failure` (proposed) | dfa | none | read_only | draft |
 
 `brownfield-change` is SDD-02 §4 verbatim plus the `status` field that registry §10 row 24 made required. A
-workflow's status is never above the lowest status of its skills (SDD-01 §7), so the two workflows that start with
-`requirement-review` are `draft`. The four proposed workflows exist so the Quality and Security Pod resolves
+workflow's status is never above the lowest status of its skills (SDD-01 §7), so `brownfield-change`,
+`greenfield-feature` and `brownfield-small` are `pilot`, like `requirement-review` and `change-plan`. The four proposed workflows exist so the Quality and Security Pod resolves
 (POD-V04); SDD-02 has not confirmed them (SDD-10 O-03).
 
 ## Choosing a workflow: brownfield-change or brownfield-small
 
-`brownfield-small` is the short variant of `brownfield-change`. It has 5 steps instead of 9: one `change-plan` step does the requirement review, acceptance criteria and design, and is the only step that asks the engineer (all questions in one round). Start it with `/truminds:run brownfield-small <ticket> [ticket-file]`. Its status is draft.
+`brownfield-small` is the short variant of `brownfield-change`. It has 5 steps instead of 9: one `change-plan` step does the requirement review, acceptance criteria and design, and is the only step that asks the engineer (all questions in one round). Start it with `/truminds:run brownfield-small <ticket> [ticket-file]`. Its status is pilot.
 
 **Use `brownfield-small` when all of these hold:**
 

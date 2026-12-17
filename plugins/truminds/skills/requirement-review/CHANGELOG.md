@@ -1,6 +1,10 @@
 # Changelog: requirement-review
 
 ## 1.6.0
+- Status `pilot` (17 Dec 2026), promoted without a signed eval result: `tsl eval run` cannot
+  score this eval set yet (assertions with `&&`, `length()` or `contains()` are rejected by the
+  path parser). Sign an eval result for this version before promotion to `production`
+  (SDD-01 §7.1).
 - Roadmap 25-27 Nov, B (each step knows its tools): the step was never told its allowed
   tools and learned them from pre-tool refusals (E-POL-06), even for a read-only `grep`.
   tsl verify --inputs now lists them in data.allowed_tools, and the preamble says to use

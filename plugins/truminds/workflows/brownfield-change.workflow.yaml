@@ -1,5 +1,5 @@
 # SDD-02 §4, verbatim (no design gate; decided 30 Oct 2026). Only change: `status`, which registry §10 row 24 made a required workflow.v1 field.
-# status is draft because requirement-review is draft (SDD-01 §7: a workflow that references a draft skill must be draft).
+# status is pilot, the lowest status of its skills (requirement-review is pilot; SDD-01 §7).
 schema: workflow.v1
 id: brownfield-change
 version: 1.4.0
@@ -7,7 +7,7 @@ title: Brownfield change
 description: Take a ticket on an existing system from requirement to a reviewed pull request.
 owner: wf-owner-2b                       # pseudonym; TBD by Puneet
 kind: delivery
-status: draft
+status: pilot
 requires_fresh_pack: true
 inputs:
   ticket: {required: true}

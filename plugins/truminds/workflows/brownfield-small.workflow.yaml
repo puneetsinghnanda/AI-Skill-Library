@@ -2,7 +2,7 @@
 # One planning step (change-plan) replaces requirement-review, story-split and design: requirements,
 # acceptance criteria and design in one artifact, with one round of questions to the engineer.
 # secure-code-review still reviews the code; unit-test covers a small change.
-# status is draft because change-plan and requirement-review are draft (SDD-01 §7: a workflow that references a draft skill must be draft).
+# status is pilot, the lowest status of its skills (change-plan is pilot; SDD-01 §7).
 schema: workflow.v1
 id: brownfield-small
 version: 1.1.0
@@ -10,7 +10,7 @@ title: Brownfield change (small)
 description: Take a small ticket on an existing system (one deliverable; no schema, auth, new-service or shared-contract change) from requirement to a reviewed pull request.
 owner: wf-owner-2b                       # pseudonym; TBD by Puneet
 kind: delivery
-status: draft
+status: pilot
 requires_fresh_pack: true
 inputs:
   ticket: {required: true}

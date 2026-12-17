@@ -1,6 +1,11 @@
 # Changelog: change-plan
 
 ## 1.1.0
+- Status `pilot` (17 Dec 2026), promoted without a signed eval result: `tsl eval run` cannot
+  score this eval set yet (assertions with `&&`, `length()` or `contains()` are rejected by the
+  path parser, and the H5 checks read `context/generated/*.json`,
+  which eval work folders do not hold). Sign an eval result for this version before promotion to `production`
+  (SDD-01 §7.1).
 - New optional input `conventions` (context/conventions.md): the brief already listed the
   `conventions` section, but the file was not a declared input, so the H4 value check rejected a
   value taken from it (E-CHK-01, for example "20 per page"). Reading list and value check now agree.
