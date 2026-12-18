@@ -1,26 +1,27 @@
 ---
 name: run
 description: Start a Truminds workflow on a ticket. Only when the user types /truminds:run.
-argument-hint: <workflow> <ticket> [ticket-file]
+argument-hint: <workflow> <ticket> [ticket-file] [--driver skill|mod]
 disable-model-invocation: true
 allowed-tools: Bash(tsl *), Read, Grep, Glob, Write, Edit
 ---
 Run state from tsl (do not edit):
-!`tsl state start $0 $1 --ticket-file "$2" --json --exit-zero`
+!`tsl state start $ARGUMENTS --json --exit-zero`
 
-If "ok" is false, show "message" and "next" to the user and stop.
+If "ok" is false, show "message" and "next" to the user and stop. tsl gets every argument
+the user typed and refuses one it does not know (E-USE-01): never drop or rewrite one.
 If "data.ticket_snapshot" is null, tell the user the run has no ticket text (they can pass a
 Markdown file as the third argument next time), then carry on.
-If "data.driver" is "mod" (opt-in, TSL_DRIVER=mod), the Truminds mod runs the steps listed in
-"data.step_runners" in the background, side by side where they may run at the same time. The
-other steps (the plan step, which asks the user) run here: tell the user it started, then run the
-code loop below. It answers "wait" once a background step is next: tell the user the rest runs in
-the background, and stop. If the mod hands the run back with a prompt to continue run <run_id>,
-continue with the loop below from `tsl next <run_id> --json`. If its prompt says to take over run
-<run_id>, run `tsl next <run_id> --take-over --json` once: the run is the session's from then on,
-and the loop below runs every step that is left, one at a time. Otherwise use --take-over only
-when the user asks (the mod is not loaded, or stopped without a prompt). The mod refuses further
-tool calls from any subagent it still has running. Never pass --all: it is the mod's.
+If "data.driver" is "mod" (opt-in: --driver mod, or TSL_DRIVER=mod), the Truminds mod runs the
+steps listed in "data.step_runners" in the background, side by side where they may run at the same
+time. The other steps (the plan step, which asks the user) run here: tell the user it started,
+then run the code loop below. It answers "wait" once a background step is next: tell the user the
+rest runs in the background, and stop. If the mod hands the run back with a prompt to continue run
+<run_id>, continue with the loop below from `tsl next <run_id> --json`. If its prompt says to take
+over run <run_id>, run `tsl next <run_id> --take-over --json` once: the run is the session's from
+then on, and the loop below runs every step that is left, one at a time. Otherwise use --take-over
+only when the user asks (the mod is not loaded, or stopped without a prompt). The mod refuses
+further tool calls from any subagent it still has running. Never pass --all: it is the mod's.
 If "data.step_runners" is not empty, tell the user which steps this run hands to a forked
 subagent, and with which context. They are fixed for the whole run.
 

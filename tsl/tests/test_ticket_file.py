@@ -116,3 +116,38 @@ def test_ticket_text_with_a_secret_or_personal_data_is_refused(world: World) -> 
     ok.write_text("# x\nWrite to orders@example.com.\n", encoding="utf-8")
     code, env = _start(world, "--ticket-file", str(ok))
     assert code == 0, env
+
+
+def test_run_skill_arguments_reach_tsl_whole(world: World) -> None:
+    # /truminds:run forwards $ARGUMENTS (issue #121): the ticket file is the third positional
+    # and --driver mod after it is no longer dropped
+    src = world.base / "t.md"
+    src.write_text("# Show order history\n", encoding="utf-8")
+    code, env = _start(world, str(src), "--driver", "mod")
+    assert code == 0, env
+    assert env["data"]["ticket_snapshot"] and env["data"]["driver"] == "mod"
+    assert env["data"]["step_runners"]
+
+
+def test_driver_without_a_ticket_file_is_not_taken_for_one(world: World) -> None:
+    code, env = _start(world, "--driver", "mod")
+    assert code == 0, env
+    assert env["data"]["ticket_snapshot"] is None and env["data"]["driver"] == "mod"
+
+
+def test_arguments_tsl_does_not_know_are_refused_not_dropped(world: World) -> None:
+    src = world.base / "t.md"
+    src.write_text("# x\n", encoding="utf-8")
+    for extra in (["--drive", "mod"], [str(src), "surplus"]):
+        code, env = _start(world, *extra)
+        assert code != 0 and env["code"] == "E-USE-01", env
+        assert not (world.companion / LOCK).exists()
+
+
+def test_two_different_ticket_files_are_refused(world: World) -> None:
+    a, b = world.base / "a.md", world.base / "b.md"
+    a.write_text("# a\n", encoding="utf-8")
+    b.write_text("# b\n", encoding="utf-8")
+    code, env = _start(world, str(a), "--ticket-file", str(b))
+    assert code != 0 and env["code"] == "E-USE-01" and "give one" in env["message"], env
+    assert not (world.companion / LOCK).exists()

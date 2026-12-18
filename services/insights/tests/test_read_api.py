@@ -293,24 +293,47 @@ def test_capability_map_shared_hides_pilot(
     assert all(any(x for v in r["cells"].values() for x in v) for r in shared["rows"])
 
 
+def _skill_status(owner_db: Engine, skill_id: str, status: str) -> str:
+    """Set the status of a skill's current version; return the one it had."""
+    with owner_db.begin() as c:
+        old = c.execute(
+            text(
+                "SELECT v.status FROM skill_versions v JOIN skills k ON k.id = v.skill_id "
+                "AND k.current_version = v.version WHERE k.id = :id"
+            ),
+            {"id": skill_id},
+        ).scalar_one()
+        c.execute(
+            text(
+                "UPDATE skill_versions v SET status = :s FROM skills k WHERE k.id = v.skill_id "
+                "AND k.current_version = v.version AND k.id = :id"
+            ),
+            {"s": status, "id": skill_id},
+        )
+    return str(old)
+
+
 def test_catalogue_routes(
-    client: TestClient, token: TokenFactory, people: dict[str, Person]
+    client: TestClient, token: TokenFactory, people: dict[str, Person], owner_db: Engine
 ) -> None:
     hb, he = portal(token, people["biz"]), portal(token, people["eng"])
     s = client.get("/v1/catalogue/summary", headers=hb).json()["data"]
     assert s["skills_in_production"] >= 10 and len(s["roles"]) == 8
-    biz_ids = {
-        x["id"]
-        for x in client.get("/v1/catalogue/skills?limit=100", headers=hb).json()["data"]["items"]
-    }
-    eng_ids = {
-        x["id"]
-        for x in client.get("/v1/catalogue/skills?limit=100", headers=he).json()["data"]["items"]
-    }
-    assert (
-        "requirement-review" not in biz_ids and "requirement-review" in eng_ids
-    )  # draft: engineers only
-    assert client.get("/v1/catalogue/skills/requirement-review", headers=hb).status_code == 404
+
+    def ids(h: dict[str, str]) -> set[str]:
+        items = client.get("/v1/catalogue/skills?limit=100", headers=h).json()["data"]["items"]
+        return {x["id"] for x in items}
+
+    # pilot (requirement-review since #120): everyone sees it
+    assert "requirement-review" in ids(hb) and "requirement-review" in ids(he)
+    # no plugin skill is draft any more, so make one draft here: engineers only
+    old = _skill_status(owner_db, "requirement-review", "draft")
+    try:
+        assert "requirement-review" not in ids(hb) and "requirement-review" in ids(he)
+        assert client.get("/v1/catalogue/skills/requirement-review", headers=hb).status_code == 404
+        assert client.get("/v1/catalogue/skills/requirement-review", headers=he).status_code == 200
+    finally:
+        _skill_status(owner_db, "requirement-review", old)
     q = client.get("/v1/catalogue/skills?q=threat", headers=hb).json()["data"]["items"]
     assert [x["id"] for x in q] == ["threat-model"]
     d = client.get("/v1/catalogue/skills/design", headers=hb).json()["data"]

@@ -541,6 +541,10 @@ def review_record(
 def state_start(
     workflow: str,
     ticket: str,
+    ticket_file_arg: Annotated[
+        str | None,
+        typer.Argument(metavar="[TICKET_FILE]", help="Same as --ticket-file", show_default=False),
+    ] = None,
     system: Annotated[str | None, typer.Option("--system")] = None,
     pod: Annotated[str | None, typer.Option("--pod")] = None,
     ticket_file: Annotated[
@@ -557,6 +561,15 @@ def state_start(
     """Start a run: take the lock, write state.json, the workflow snapshot and ticket.md."""
     from tsl.state.service import start
 
+    # /truminds:run forwards all its arguments ($ARGUMENTS, issue #121), so the ticket file may
+    # come as the third positional; an argument tsl does not know fails instead of being dropped
+    if ticket_file_arg and ticket_file and ticket_file_arg != ticket_file:
+        raise TslError(
+            "E-USE-01",
+            detail=f"two ticket files ({ticket_file_arg}, --ticket-file {ticket_file}): give one",
+            cmd="state start",
+        )
+    ticket_file = ticket_file or ticket_file_arg
     data, warnings = start(
         rt(), comp(), workflow, ticket, system, pod, ticket_file or None, loop, driver
     )
