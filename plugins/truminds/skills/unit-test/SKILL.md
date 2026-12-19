@@ -45,7 +45,7 @@ change production code; if a test exposes a bug, report it under Unknown.
 6. Every changed function or endpoint gets at least one test for the normal path and one for an error or edge path.
 7. Test data is invented and obviously fake (Test Customer 001, user@example.com). No real data, no network calls.
 8. Report tests and coverage only from the verifier result tsl gives you in data; never estimate them.
-9. Edit only product-repo files inside data.change_limits and the paths the design names; write the artifact only at data.artifact_path. Never touch CI files, lock files or secrets.
+9. Edit only test files in the product repo (Rule 5), inside data.change_limits; write the artifact only at data.artifact_path. Never touch CI files, lock files or secrets.
 
 10. Citations tsl can verify:
    - Valid anchors: a generated fact id (module:..., http:..., ui:..., call:..., table:...,
@@ -94,6 +94,13 @@ Do this before you draft any question or assumption.
    candidates in an order where the wrong pick fails; an AC that needs a count or a size has data of
    that count or size (21 rows for the 21st on page 2, a 300-character text); an answer the user
    gave in this run has a test that fails if the code followed the option they did not choose.
+   A test covers an AC only if it would fail when that AC's Then is false: it sets up the AC's
+   Given (the records and statuses the AC names) and asserts its Then. A test that only checks that
+   an element, key or button exists covers no behaviour AC: write the real test, or list the AC
+   under Unknown with the reason. Where an AC names an order or a tie-break, create the items in an
+   order where the wrong rule puts a different item first.
+   Every changed page or endpoint gets at least one error or not-found test (Rule 6), written the
+   way the existing tests in that file or folder test errors.
 4. Run the local checks: `tsl verify <data.artifact_path> --self-check --local --json`.
    Before the artifact exists it only type-checks and lints the files you changed, on this
    machine, as a developer does before pushing; it counts as no attempt. A first run may install
@@ -159,8 +166,8 @@ unit-test.plan-reqs-traced (change plan), names an AC or a REQ that no
 Tests line covers: add the test, or list it under Unknown with the reason. data.hints lists
 checks that match text and can be wrong; they do not lower S2. For the hint
 unit-test.ac-values-in-tests or unit-test.plan-ac-values-in-tests, change a test only when its data really cannot reach the AC's case
-(21 rows for the 21st). If a fix changed product
-code, run the Method 4 command once more, then copy code[] again from a fresh `--inputs` run.
+(21 rows for the 21st). If a fix changed a test
+file, run the Method 4 command once more, then copy code[] again from a fresh `--inputs` run.
 Make every edit, then hand over without running the self-check again. Do not run builds or tests
 yourself, and do not run the review or the decision: tsl runs the verifier container (H3) and the
 run loop tells you if a retry is needed. Never commit, push or open a pull request; tsl pr does

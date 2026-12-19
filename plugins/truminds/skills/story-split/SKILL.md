@@ -47,7 +47,7 @@ data.artifact_path. You do not design, estimate or write code.
    - Time zone or local date: at least one AC whose instant has a local date different from its UTC date, saying which side of midnight it falls on (for UTC+05:30, local 00:00 to 05:29).
    - Size or page limit: a case just over the limit.
    - Exclusion ("never shown"): a case where the excluded item is the most recent or most tempting one.
-   - "Unchanged" or regression: one case per relevant partition (for example with and without an upcoming item).
+   - "Unchanged" or regression: one case per relevant partition (for example with and without an upcoming item), and one per behaviour the requirement keeps unchanged (each filter, each search field, each action it lists), not only the first.
    - No two ACs across stories share the same Given and Then. Keep it in one story; in the other story's body block write "covered by S-n ACm".
 
 11. Citations tsl can verify:
@@ -67,6 +67,13 @@ data.artifact_path. You do not design, estimate or write code.
      underlying fact.
    - Every item an answer decides cites that answer.
    - resolves[].how is one short sentence, repeated word for word in the body.
+
+12. Every correct implementation passes every AC. Fix in the Given each count or value the Then
+    depends on, so the Then has one right answer: "Given 25 records and the page size from REQ-n,
+    then the last page lists the 21st to the 25th record", never "each page shows the full page
+    size". Write these values as Rule 7 says (counts of records, ordinals, dates), never as a new
+    number with a unit. The Then names something a tester observes (a value shown, a response, a
+    count), never how the code computes it ("uses the same rule as").
 
 ## Look before you ask
 Do this before you draft any question or assumption.
@@ -97,7 +104,24 @@ Do this before you draft any question or assumption.
 5. Discrimination check (reasoning only; add no field). For each AC, name the likeliest wrong
    implementation (UTC date instead of local, off by one at a limit, excluded item still shown when it
    is the latest, column changed for one partition). Confirm the Given yields a different observable
-   Then under that defect. If it does not, rewrite the Given. Then apply the Rule 10 checklist.
+   Then under that defect. If it does not, change the Given's data. Wherever a requirement touches
+   one of these, check its wrong implementation too:
+   - Formatting (amounts, numbers, dates, locale): a default or plain formatter. Use a value the
+     right and wrong formats print differently, such as an amount large enough to be digit-grouped,
+     or a day and month that differ when swapped.
+   - One-to-many data (a list of items, each with related rows): a join that repeats or drops items.
+     Give one item two or more related rows and another item none, and state the expected count.
+   - Filtered counts and pages: a count or page total taken from the unfiltered set. Choose data
+     where the filtered and unfiltered totals give a different number or page count.
+   - Order and tie-breaks: creation or id order instead of the stated order. Create the items in an
+     order where the wrong rule puts a different item first.
+   - A value copied when a record is created versus read live: change the source after creation,
+     then check which value is shown.
+   - A group named in one word ("history", "contact details", "filters"): a check of only some of
+     its members. Cover every member the intent or the data model lists.
+   - Non-success states the requirement shows (loading, empty, error): a state that is lost, or a
+     default shown in its place (for example 0 while still loading).
+   Then apply the Rule 10 checklist and Rule 12.
 6. Check coverage: every known or assumed REQ appears in some story's trace.
 7. Fill the envelope from data.envelope exactly; set trace to every REQ id you covered, known to
    story ids built only from known REQs, assumed to story ids that rely on an assumed REQ.

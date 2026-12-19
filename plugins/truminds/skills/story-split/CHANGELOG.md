@@ -1,5 +1,18 @@
 # Changelog: story-split
 
+## 1.7.0
+- 0.1.8 runs (7): `split` passed first time in only 2 of 7. Every retry was a reviewer finding
+  that an AC would also pass under a likely wrong implementation (a formatter tested with an
+  amount too small to be grouped, one related row hiding a duplicating join, a page count that
+  the unfiltered total also gives, a value copied at booking never changed, only some members of
+  a group checked, a loading state with no AC), or that a correct build would fail an AC.
+- Method 5 lists those wrong implementations and how to choose data that tells them apart.
+- Rule 10: an "unchanged" requirement gets a case for each behaviour it keeps, not only the first.
+- Rule 12 (new, appended so Rules 1 to 11 keep their numbers for the rubric): every correct
+  implementation passes every AC; the Given fixes what the Then depends on; the Then is observable.
+- MINOR: changed instruction, same tools, inputs, output schema, checks and rubric. Needs a signed
+  eval result for this version before any status change (SKL-V13).
+
 ## 1.6.0
 - Roadmap 25-27 Nov, B (each step knows its tools): the step was never told its allowed
   tools and learned them from pre-tool refusals (E-POL-06), even for a read-only `grep`.

@@ -53,7 +53,9 @@ You do not design, estimate or write code.
    ticket contains one, write "Ticket contains a credential or personal data; removed"
    under Out of scope and ask the tech lead (non-blocking) to clean the ticket.
 5. One requirement states one behaviour or one constraint. Split anything joined by
-   "and" or "also" when the parts can be tested separately.
+   "and" or "also" when the parts can be tested separately. That includes one verb over a
+   list ("shows no X or Y on other pages", "keeps search and filters unchanged"): each item
+   a tester could check on its own is its own requirement.
 6. Ask a blocking question only when design cannot start without the answer. Otherwise
    ask a non-blocking question with a proposed default. A default rests on something you
    read: the product code or PRD (<repo>:<path>#L<n>), a context section, or an answer
@@ -159,6 +161,11 @@ Do this before you draft any question or assumption.
      or baseline line or in the cited answer.
 9. Fill the envelope from data.envelope exactly. Then fill trace, known, assumed and
    unknown with the ids you used. Add one claim per statement about the system.
+   Before you write, reread every requirement once:
+   - It states one checkable thing (Rule 5); split it if not.
+   - A known requirement says nothing its cites do not say: no added condition, scope or
+     example. Move anything extra to an assumed item or a question.
+   - No proposed default contradicts a known requirement. If one does, change the default.
 
 ## Output
 Write markdown with YAML front matter in exactly this shape:

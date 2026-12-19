@@ -1,5 +1,19 @@
 # Changelog: unit-test
 
+## 1.7.0
+- 0.1.8 runs (7): `ut` passed first time in 3 of 7. The reviewer findings: tests listed as
+  covering an AC that would still pass if the AC failed (no appointment booked for a count AC; a
+  test that only checks a Delete button exists; ties created in an order where a wrong tie-break
+  also passes), and a changed page with no error-path test.
+- Method 3: a test covers an AC only if it fails when the AC's Then is false; an existence-only
+  test covers no behaviour AC; order and tie-break data must separate the right rule from the
+  wrong one; every changed page or endpoint gets an error or not-found test.
+- Rule 9 said "product-repo files ... and the paths the design names", copied from implement:
+  unit-test has no design input and Rule 5 allows test files only. It now says test files.
+- Hand-over: "if a fix changed product code" now says "a test file", which is what this step edits.
+- MINOR: changed instruction, same tools, inputs, output schema, checks and rubric. Needs a signed
+  eval result for this version before any status change (SKL-V13).
+
 ## 1.6.0
 - brownfield-small now plans in one step (change-plan). New optional input `plan`
   (change-plan.v1): its acceptance criteria (AC-n) are covered and named on Tests lines in place
