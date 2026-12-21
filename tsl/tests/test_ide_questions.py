@@ -20,6 +20,7 @@ from helpers import World
 from tsl.approvals import ide_answers, ide_questions
 from tsl.core.errors import TslError
 from tsl.hooks import pre_tool
+from tsl.schemas import registry
 
 RUN = "run_01JA0B3C4D5E6F7G8H9JKMNPQR"
 QS = [
@@ -497,6 +498,32 @@ def test_a_busy_record_times_out_instead_of_hanging(
         t.start()
         t.join()
         raise err[0]
+
+
+def test_the_record_matches_its_registered_schema(tmp_path: Path) -> None:
+    """Every state an ask can be in, as the writers leave it, is valid ide-questions.v1: the
+    companion check validates this file against the schema, so a field a writer adds without the
+    schema fails there (on every push) and here first."""
+    a1 = ide_questions.raised(tmp_path, RUN, "req", 1, QS, source="next")  # raised by tsl next
+    a2 = ide_questions.raised(tmp_path, RUN, "design", 1, QS, source="hook", tool_use_id="t2")
+    ide_questions.answered(
+        tmp_path, RUN, a2, [{"question": "Q-01", "options": [], "answer": "x"}], answered_by="e"
+    )
+    for n, reason in enumerate(("dismissed", "skipped", "run-ended"), start=3):
+        ide_questions.closed(
+            tmp_path,
+            RUN,
+            ide_questions.raised(tmp_path, RUN, "plan", n, QS, source="hook", tool_use_id=f"t{n}"),
+            reason=reason,
+        )
+    ide_questions.raised(
+        tmp_path, RUN, "ut", 1, QS[:1], source="hook", tool_use_id="t9", agent_id="agent-7f3a"
+    )
+    record = ide_questions.load(tmp_path, RUN)
+    assert {a["status"] for a in record["asks"]} == {"open", "answered", "closed"}
+    assert a1 == "ASK-01" and record["asks"][0]["tool_use_id"] is None
+    assert registry.errors("ide-questions.v1", record) == []
+    assert registry.errors("ide-questions.v1", {**record, "asks": [{**record["asks"][0], "x": 1}]})
 
 
 def test_answering_an_ask_twice_records_it_once(tmp_path: Path) -> None:

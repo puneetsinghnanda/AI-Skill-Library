@@ -1,0 +1,33 @@
+{
+  "schema": "ide-questions.v2",
+  "run_id": "run_01JA0B3C4D5E6F7G8H9JKMNPQR",
+  "asks": [
+    {
+      "ask_id": "ASK-01",
+      "tool_use_id": "toolu_01A1",
+      "agent_id": null,
+      "step": "req",
+      "attempt": 1,
+      "source": "hook",
+      "asked_at": "2026-11-25T10:00:00Z",
+      "status": "answered",
+      "answered_at": "2026-11-25T10:02:30Z",
+      "closed_at": null,
+      "close_reason": null,
+      "answers": [
+        "A-01"
+      ],
+      "questions": [
+        {
+          "id": "Q-01",
+          "text": "Q-01: Extend retention to 30 days or keep 7?",
+          "options": [
+            "30 days",
+            "7 days"
+          ],
+          "blocking": true
+        }
+      ]
+    }
+  ]
+}
