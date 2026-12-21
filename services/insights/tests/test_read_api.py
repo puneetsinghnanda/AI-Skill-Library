@@ -293,24 +293,48 @@ def test_capability_map_shared_hides_pilot(
     assert all(any(x for v in r["cells"].values() for x in v) for r in shared["rows"])
 
 
+def _set_status(db: Engine, skill: str, status: str) -> str:
+    """Set the status of a skill's current version; return the status it had."""
+    with db.begin() as c:
+        old = c.execute(
+            text(
+                "SELECT v.status FROM skills k JOIN skill_versions v ON v.skill_id = k.id "
+                "AND v.version = k.current_version WHERE k.id = :id"
+            ),
+            {"id": skill},
+        ).scalar_one()
+        c.execute(
+            text(
+                "UPDATE skill_versions v SET status = :st FROM skills k WHERE k.id = :id "
+                "AND v.skill_id = k.id AND v.version = k.current_version"
+            ),
+            {"id": skill, "st": status},
+        )
+    return str(old)
+
+
 def test_catalogue_routes(
-    client: TestClient, token: TokenFactory, people: dict[str, Person]
+    client: TestClient, token: TokenFactory, people: dict[str, Person], owner_db: Engine
 ) -> None:
     hb, he = portal(token, people["biz"]), portal(token, people["eng"])
     s = client.get("/v1/catalogue/summary", headers=hb).json()["data"]
     assert s["skills_in_production"] >= 10 and len(s["roles"]) == 8
-    biz_ids = {
-        x["id"]
-        for x in client.get("/v1/catalogue/skills?limit=100", headers=hb).json()["data"]["items"]
-    }
-    eng_ids = {
-        x["id"]
-        for x in client.get("/v1/catalogue/skills?limit=100", headers=he).json()["data"]["items"]
-    }
-    assert (
-        "requirement-review" not in biz_ids and "requirement-review" in eng_ids
-    )  # draft: engineers only
-    assert client.get("/v1/catalogue/skills/requirement-review", headers=hb).status_code == 404
+
+    def ids(h: dict[str, str]) -> set[str]:
+        items = client.get("/v1/catalogue/skills?limit=100", headers=h).json()["data"]["items"]
+        return {x["id"] for x in items}
+
+    # Draft skills are for engineers only. The catalogue comes from the real plugin, which may
+    # have no draft skill (#120 promoted the last ones to pilot), so the test makes its own.
+    drafted = "ux-flow-review"
+    was = _set_status(owner_db, drafted, "draft")
+    try:
+        assert drafted not in ids(hb) and drafted in ids(he)
+        assert client.get(f"/v1/catalogue/skills/{drafted}", headers=hb).status_code == 404
+        assert client.get(f"/v1/catalogue/skills/{drafted}", headers=he).status_code == 200
+    finally:
+        _set_status(owner_db, drafted, was)
+    assert drafted in ids(hb)
     q = client.get("/v1/catalogue/skills?q=threat", headers=hb).json()["data"]["items"]
     assert [x["id"] for x in q] == ["threat-model"]
     d = client.get("/v1/catalogue/skills/design", headers=hb).json()["data"]
