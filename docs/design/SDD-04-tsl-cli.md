@@ -473,7 +473,7 @@ GitHub authentication uses the engineer's existing git credential (`git credenti
 | --- | --- | --- | --- |
 | `session-start` | — | `{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "..."}}` and/or `systemMessage` | 0 always |
 | `pre-tool` | No session index file for `session_id` → exit 0, no output, no further imports | `permissionDecision: "deny"` + reason with E-POL-01, E-POL-02 or E-HOOK-01 | 0 |
-| `pre-mcp` | Tool name in `read_tools` and no run → exit 0 | `deny` + E-POL-03 unless a signed approval exists for the action | 0 |
+| `pre-mcp` | Tool name in `read_tools` and no run → exit 0 | `deny` + E-POL-03 unless a signed approval exists for the action; `deny` + E-POL-06 for any MCP call that counts against an open step | 0 |
 | `post-write` | Path not under `artifacts/**/*.md` → exit 0 | `{"decision": "block", "reason": "E-CHK-01 ..."}` on failure | 0 |
 | `session-end` | — | none | 0 always |
 | `subagent-stop` | No `agent_id`, or no run for `session_id` → exit 0 | none | 0 always |

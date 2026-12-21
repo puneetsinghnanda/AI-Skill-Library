@@ -1,0 +1,17 @@
+{
+  "setup": "run+open-step",
+  "exit": 0,
+  "stdout": {
+    "hookSpecificOutput": {
+      "hookEventName": "PreToolUse",
+      "permissionDecision": "deny",
+      "permissionDecisionReason": "E-POL-06 Refused: tool mcp__memory__memory_list is not in step requirement-review's tools (Read, Grep, Glob, Write). Carry on with the step's tools"
+    }
+  },
+  "log_contains": "\"decision\": \"deny\"",
+  "event": {
+    "hook": "pre-mcp",
+    "decision": "deny",
+    "code": "E-POL-06"
+  }
+}

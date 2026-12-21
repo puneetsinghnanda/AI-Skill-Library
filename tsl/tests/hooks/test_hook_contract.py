@@ -49,7 +49,8 @@ def _slashes(obj: Any) -> Any:
     return out
 
 
-def _artifact(w: World, run_id: str, *, bad: bool) -> None:
+def _open_step(w: World, run_id: str) -> tuple[str, str, dict[str, Any]]:
+    """Launch the first step's skill: its `tsl verify --inputs` opens the step (H7 window)."""
     code, env = next_action(w, run_id)
     assert code == 0 and env["data"]["action"] == "run_skill", env
     art = env["data"]["artifact_path"]
@@ -59,6 +60,11 @@ def _artifact(w: World, run_id: str, *, bad: bool) -> None:
     tp.write_text(ticket_snapshot(run_id), encoding="utf-8")
     code, inp, _, err = w.cli(["verify", art, "--inputs", "--json"], session=SESSION)
     assert code == 0 and inp is not None, err
+    return art, ticket_rel, inp
+
+
+def _artifact(w: World, run_id: str, *, bad: bool) -> None:
+    art, ticket_rel, inp = _open_step(w, run_id)
     text = intent_artifact(
         inp["data"]["envelope"], ticket_rel, drop_section="Unknown" if bad else None
     )
@@ -120,6 +126,8 @@ def _setup(w: World, setup: str) -> str:
             _approval(w, run_id)
         elif p in ("good-artifact", "bad-artifact"):
             _artifact(w, run_id, bad=p == "bad-artifact")
+        elif p == "open-step":
+            _open_step(w, run_id)
         elif p == "broken-state":
             (w.companion / f"runs/{run_id}/state.json").write_text('{"status": "RUNNING"}')
         elif p == "logged-out":

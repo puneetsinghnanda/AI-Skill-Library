@@ -10,9 +10,11 @@ write_scope:                     # applies only while this session holds a run l
 bash_in_run:
   deny_patterns: ["git push", "git commit --amend", "rm -rf"]   # tsl pr does pushes, not Claude
 mcp:
-  # The Claude app's own tools (task list, panes, sessions, inline widgets): they write nothing
-  # outside this machine, so neither run approvals nor the read/write split apply to them.
-  local_tools: ["mcp__ccd_*", "mcp__visualize__*"]
+  # The Claude app's own tools (task list, panes, sessions, inline widgets) and the engineer's
+  # Claude memory: neither run approvals nor the read/write split apply to them. Named so memory
+  # never falls through to unknown_tools (issue #123). Inside an open step every MCP call that
+  # counts against the step is refused (E-POL-06), whatever its class.
+  local_tools: ["mcp__ccd_*", "mcp__visualize__*", "mcp__memory__*"]
   read_tools: ["*__get*", "*__search*", "*__list*", "*__fetch*"]
   write_tools_need_approval: ["*__create*", "*__update*", "*__edit*", "*__add*", "*__transition*", "*__delete*"]
   unknown_tools: deny            # anything not classified is treated as a write
