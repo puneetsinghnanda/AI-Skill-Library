@@ -75,7 +75,7 @@
           "properties": {
             "local_tools": {
               "type": "array",
-              "description": "Tools of the Claude app itself (task list, panes, sessions, widgets). They write nothing outside this machine and are always allowed.",
+              "description": "Tools of the Claude app itself (task list, panes, sessions, widgets) and the engineer's Claude memory. Always allowed, except a call that counts against an open step: the pre-mcp hook refuses every MCP call of a step (E-POL-06).",
               "items": {
                 "type": "string",
                 "minLength": 1,

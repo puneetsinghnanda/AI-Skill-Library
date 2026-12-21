@@ -324,9 +324,9 @@ for the same build, test and lint in Docker.
 
 **Pass rule:** no hits. **Outcome:** ABORT.
 
-**Before the call:** while the step's skill is open, the pre-tool hook refuses any tool outside `allowed_tools` (plus `tsl` commands and the run loop's own tools) with E-POL-06 and does not log it (SDD-05 §5.3). A leading `cd <dir> &&` or `cd <dir>;` is ignored when matching, here and in rule 4. H7 is the record that this held.
+**Before the call:** while the step's skill is open, the pre-tool hook refuses any tool outside `allowed_tools` (plus `tsl` commands and the run loop's own tools) with E-POL-06, and the pre-mcp hook refuses every MCP call that counts against the step the same way, whatever its class (read, local, approved or unapproved write, unknown): no skill has an MCP tool, and rules 3 and 4 would fail any MCP line held against the step (issue #123). Both log the refusal as `deny`/E-POL-06, which rule 3 skips because the call never ran (SDD-05 §5.3). A leading `cd <dir> &&` or `cd <dir>;` is ignored when matching, here and in rule 4. H7 is the record that this held.
 
-**Limit:** only Write, Edit, NotebookEdit and Bash are written to the tool log. Read, Grep and Glob are not logged, so H7 cannot see them. They are read-only and the managed deny rules still block sensitive reads. See open item OI-03.
+**Limit:** only Write, Edit, NotebookEdit, Bash, PowerShell and MCP calls are written to the tool log, plus every call the hooks refuse before it runs (E-POL-06). Allowed Read, Grep and Glob calls are not logged, so H7 cannot see them. They are read-only and the managed deny rules still block sensitive reads. See open item OI-03.
 
 **Example:** `requirement-review` allows `[Read, Grep, Glob, Write]`, and the log shows an allowed `Bash` call `npm install` in its step → `E-POL-04 tool Bash not permitted for skill requirement-review`. Outcome ABORT.
 
