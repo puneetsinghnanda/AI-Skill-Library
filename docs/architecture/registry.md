@@ -380,6 +380,7 @@ Every file schema is `schemas/<name>.v<N>.json` in the skill-library repo (Doc 5
 | `role-pack.v1` (proposed, Puneet to confirm still wanted; GAP-04) | `schemas/role-pack.v1.json` | SDD-01 §11.3 |
 | `improvement.v1` | `schemas/improvement.v1.json` | SDD-11 §6.2 |
 | `consent-record.v1` | `schemas/consent-record.v1.json` | LEG-01 §13.1 |
+| `ide-questions.v1` (`runs/<run_id>/ide-questions.json`) | `schemas/ide-questions.v1.json` | SDD-05 §5.3 |
 | `companion-archive.v1` (`ARCHIVE.json`, signed) | `schemas/companion-archive.v1.json` (`tsl companion archive` validates before signing; `tsl companion check` validates it) | SDD-12 §8.2 |
 | `event-envelope.v1` (one event inside a `POST /v1/events` batch) | `schemas/event-envelope.v1.json` | Doc 5 §5.2 |
 | Event bodies (one per type in §5) | `schemas/events/<type>.v<N>.json` | SDD-08 §4.5 |

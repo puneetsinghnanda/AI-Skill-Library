@@ -77,6 +77,62 @@ def test_rejected_review_input_is_not_schema_checked(
     assert code == 0, env["data"]["findings"]
 
 
+def _write_ide_questions(w: World, run_id: str, text: str = "Q-01: Which window?") -> Path:
+    """The record the way tsl writes it: one question asked, answered, one dismissed."""
+    from tsl.approvals import ide_questions
+
+    qs = [{"id": "Q-01", "text": text, "options": ["30 days", "24 hours"]}]
+    first = ide_questions.raised(w.companion, run_id, "req", 1, qs, source="hook", tool_use_id="t1")
+    ide_questions.answered(
+        w.companion, run_id, first, [{"question": text, "options": [], "answer": "30 days"}],
+        answered_by="eng-4f2a",
+    )  # fmt: skip
+    second = ide_questions.raised(
+        w.companion, run_id, "req", 2, qs, source="hook", tool_use_id="t2"
+    )
+    ide_questions.closed(w.companion, run_id, second, reason="dismissed")
+    return w.companion / f"runs/{run_id}/ide-questions.json"
+
+
+def test_ide_questions_record_passes_the_schema_check(
+    ran: tuple[World, str, dict[str, Any]],
+) -> None:
+    # tsl writes runs/<id>/ide-questions.json on every IDE question. It had no registered schema,
+    # so every push to the companion's main went red with E-COMP-01 "unknown schema".
+    w, run_id, _ = ran
+    rec = _write_ide_questions(w, run_id)
+    assert json.loads(rec.read_text())["schema"] == "ide-questions.v1"
+    _commit(w, "ide questions record")
+    code, env = _check(w)
+    assert code == 0, env["data"]["findings"]
+
+
+def test_a_malformed_ide_questions_record_fails_the_schema_check(
+    ran: tuple[World, str, dict[str, Any]],
+) -> None:
+    w, run_id, _ = ran
+    rec = _write_ide_questions(w, run_id)
+    obj = json.loads(rec.read_text())
+    obj["asks"][0]["status"] = "half-answered"
+    rec.write_text(json.dumps(obj))
+    _commit(w, "break the ide questions record")
+    code, env = _check(w)
+    assert (code, env["code"]) == (2, "E-COMP-01")
+    # It fails on the field, not for want of a schema.
+    assert "/asks/0/status" in json.dumps(env["data"]["findings"])
+
+
+def test_ide_questions_record_is_still_scanned_for_secrets(
+    ran: tuple[World, str, dict[str, Any]],
+) -> None:
+    w, run_id, _ = ran
+    fake = "AKIA" + "Q3VZ7KMB2XW4PLRT"
+    _write_ide_questions(w, run_id, text=f"Q-01: Which key, {fake}?")
+    _commit(w, "ide questions record with a secret")
+    code, env = _check(w)
+    assert (code, env["code"]) == (2, "E-COMP-04")
+
+
 def test_review_input_is_still_scanned_for_secrets(ran: tuple[World, str, dict[str, Any]]) -> None:
     w, run_id, _ = ran
     fake = "AKIA" + "Q3VZ7KMB2XW4PLRT"

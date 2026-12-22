@@ -455,6 +455,17 @@
       "description": "Front matter of open-questions.md plus the question blocks as tsl parses them. People fill only answer, answered_by and decision; tsl sets status."
     },
     {
+      "name": "ide-questions",
+      "version": 1,
+      "id": "ide-questions.v1",
+      "file": "ide-questions.v1.json",
+      "$id": "https://schemas.truminds.internal/ide-questions.v1.json",
+      "kind": "file",
+      "owner": "SDD-05 §5.3",
+      "title": "runs/<run_id>/ide-questions.json (ide-questions.v1)",
+      "description": "The questions a step asked the engineer in the IDE (one ask per AskUserQuestion call), with when each was asked and answered or closed. Written by tsl only; the engineer's wait is answered_at (or closed_at) minus asked_at."
+    },
+    {
       "name": "approval-signature",
       "version": 1,
       "id": "approval-signature.v1",

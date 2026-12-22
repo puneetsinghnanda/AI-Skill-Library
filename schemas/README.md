@@ -35,7 +35,7 @@ Artifact front matter is validated against its body schema (for example `design.
 
 ```bash
 cd schemas
-uv run --python 3.12 pytest          # 1146 tests
+uv run --python 3.12 pytest          # 1210 tests
 uv run --python 3.12 ruff check tests
 ```
 
@@ -59,6 +59,7 @@ All fixture data is invented: the sample order-tracking system, `example-org`, `
 | Doc 5 §3.6, SDD-01 §12–§13, Doc 3 §7 | `envelope.v1.json` and the 18 artifact body schemas (`intent.v1.json` … `status.v1.json`) |
 | Doc 5 §3.3–§3.5, SDD-02 §3, §5.3, §6, §8.2, §11.1 | `workflow.v1.json`, `workflow-lock.v1.json`, `run-state.v1.json`, `run-lock.v1.json`, `next-action.v1.json`, `feedback.v1.json` |
 | Doc 4 §3, §4.2, SDD-02 §9 | `open-questions.v1.json`, `approvals.v1.json` |
+| SDD-05 §5.3 | `ide-questions.v1.json` |
 | SDD-07 §6.4 | `approval-signature.v1.json` |
 | Doc 5 §3.7, SDD-03 §2.1, §5.5, §6, §7, §12, §16 | `checks.v1.json`, `review-package.v1.json`, `review.v1.json`, `verification.v1.json`, `tool-log.v1.json`, `audit.v1.json`, `harness-case.v1.json`, `verifier-profile.v1.json` |
 | SDD-03 §4.6, SEC-01 §6.5, §7.2–§7.3 | `secrets.v1.json`, `pii.v1.json`, `injection-markers.v1.json` |
@@ -115,6 +116,7 @@ Schemas marked `"x-fields-status": "provisional"` cover formats whose owning doc
 | [`next-action.v1`](next-action.v1.json) | 1 | file | SDD-02 §6 | The data object of tsl next --json: one action for the run skill loop, with the step, attempt, pinned skill, artifact path, resolved inputs, feedback, answers, budget and progress. |
 | [`feedback.v1`](feedback.v1.json) | 1 | file | SDD-02 §8.2 | Written by tsl decide on every RETRY and passed to attempt N+1: failed gates, verified findings, dropped finding ids and the ids the next artifact must resolve. |
 | [`open-questions.v1`](open-questions.v1.json) | 1 | file | Doc 4 §3, SDD-02 §9.1 | Front matter of open-questions.md plus the question blocks as tsl parses them. People fill only answer, answered_by and decision; tsl sets status. |
+| [`ide-questions.v1`](ide-questions.v1.json) | 1 | file | SDD-05 §5.3 | The questions a step asked the engineer in the IDE (one ask per AskUserQuestion call), with when each was asked and answered or closed. Written by tsl only; the engineer's wait is answered_at (or closed_at) minus asked_at. |
 | [`approval-signature.v1`](approval-signature.v1.json) | 1 | file | SDD-07 §6.4 | Signed block that tsl gate appends under a gate entry in approvals.md, between tsl:signature-begin and tsl:signature-end markers. Ed25519 over JCS of the block without signature. |
 | [`approvals.v1`](approvals.v1.json) | 1 | file | Doc 4 §4.2, SDD-02 §9.2 | Front matter of approvals.md plus gate entries as tsl parses them; each signed entry carries an approval-signature.v1 block. |
 | [`checks.v1`](checks.v1.json) | 1 | file | SDD-03 §6 | Code-check record written by tsl verify: hard gates H1-H7 with codes, soft checks, input hashes, verifier evidence and product changes for code steps. |
